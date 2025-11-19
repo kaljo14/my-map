@@ -117,6 +117,8 @@
         </button>
       </div>
 
+
+
       <!-- Price Distribution -->
       <div class="distribution-section">
         <h3>Price Distribution</h3>
@@ -141,12 +143,15 @@
 
     <!-- Map -->
     <div class="map-wrapper">
+
+
     <l-map
       :zoom="zoom"
       :center="center"
       :use-global-leaflet="true"
       :max-zoom="18"
       @click="onMapClick"
+      @ready="onMapReady"
     >
       <l-control-layers />
       <l-tile-layer
@@ -158,78 +163,6 @@
         layer-type="base"
         :attribution="layer.attribution"
       ></l-tile-layer>
-
-      <l-marker-cluster-group :options="{ spiderfyOnMaxZoom: true }">
-        <l-marker
-            v-for="shop in filteredBarbershops"
-            :key="shop.id"
-            :lat-lng="[shop.lat, shop.lng]"
-          >
-            <l-icon :icon-anchor="[20, 40]" class-name="barbershop-marker">
-              <div class="shop-marker-content saved">
-                💈
-              </div>
-          </l-icon>
-          <l-popup>
-              <div class="popup-content">
-                <h3 class="popup-title">{{ shop.name }}</h3>
-                <div class="popup-rating">
-                  <span class="stars">{{ getStars(shop.rating) }}</span>
-                  <span class="rating-value">{{ shop.rating }}/5.0</span>
-                </div>
-                <div class="popup-info">
-                  <div class="info-row">
-                    <strong>Price:</strong> €{{ shop.price }}
-                  </div>
-                  <div class="info-row">
-                    <strong>Services:</strong> {{ shop.services.join(", ") }}
-                  </div>
-                  <div class="info-row">
-                    <strong>Reviews:</strong> {{ shop.reviews }}
-                  </div>
-                  <div class="info-row" v-if="shop.address">
-                    <strong>Address:</strong> {{ shop.address }}
-                  </div>
-                </div>
-              </div>
-          </l-popup>
-        </l-marker>
-      </l-marker-cluster-group>
-
-      <!-- Opportunity Zone Markers -->
-      <l-marker-cluster-group v-if="showOpportunityZones" :options="{ spiderfyOnMaxZoom: true }">
-        <l-marker
-          v-for="(zone, index) in opportunityZones"
-          :key="`zone-${index}`"
-          :lat-lng="[zone.lat, zone.lng]"
-        >
-          <l-icon :icon-anchor="[20, 40]" class-name="opportunity-marker">
-            <div class="opportunity-marker-content">
-              <div class="opportunity-icon">📍</div>
-              <div class="opportunity-label">Opportunity</div>
-            </div>
-          </l-icon>
-          <l-popup>
-            <div class="popup-content">
-              <h3 class="popup-title opportunity-title">📍 Opportunity Zone</h3>
-              <div class="popup-info">
-                <div class="info-row">
-                  <strong>No barbershops within:</strong> {{ searchRadius }}km
-                </div>
-                <div class="info-row">
-                  <strong>Nearest barbershop:</strong> {{ zone.nearestDistance.toFixed(2) }}km away
-                </div>
-                <div class="info-row">
-                  <strong>Coordinates:</strong> {{ zone.lat.toFixed(4) }}, {{ zone.lng.toFixed(4) }}
-                </div>
-                <div class="opportunity-note">
-                  💡 This area has low competition and could be a good location for a new barbershop!
-                </div>
-              </div>
-            </div>
-          </l-popup>
-        </l-marker>
-      </l-marker-cluster-group>
 
       <!-- Temporary Pin for New Shop -->
       <l-marker
@@ -243,30 +176,23 @@
         </l-icon>
       </l-marker>
 
-      <!-- User Added Shops -->
-      <l-marker-cluster-group :options="{ spiderfyOnMaxZoom: true }">
-        <l-marker
-          v-for="(shop, index) in userAddedShops"
-          :key="`shop-${index}`"
-          :lat-lng="[shop.lat, shop.lng]"
-        >
-          <l-icon :icon-anchor="[20, 40]" class-name="saved-shop-marker">
-            <div class="shop-marker-content saved">
-              💈
-            </div>
-          </l-icon>
-          <l-popup>
-            <div class="popup-content">
-              <h3 class="popup-title">{{ shop.name }}</h3>
-              <div class="popup-info">
-                <div class="info-row">
-                  <strong>Added:</strong> {{ new Date(shop.timestamp).toLocaleDateString() }}
-                </div>
-              </div>
-            </div>
-          </l-popup>
-        </l-marker>
-      </l-marker-cluster-group>
+      <!-- Drawn Lines -->
+
+      
+      
+      <l-geo-json
+        v-for="(feature, index) in savedFeatures"
+        :key="`feature-${index}`"
+        :geojson="feature"
+        :options="{ style: () => ({ color: feature.properties.color || '#3b82f6', weight: 4 }) }"
+      >
+        <l-popup>
+          <div>
+            <strong>{{ feature.properties.name }}</strong><br>
+            Added: {{ new Date(feature.properties.timestamp).toLocaleDateString() }}
+          </div>
+        </l-popup>
+      </l-geo-json>
     </l-map>
 
     <!-- Add Shop Modal -->
@@ -295,7 +221,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from "vue";
+import { ref, computed, onMounted, watch } from "vue";
 import {
   LMap,
   LTileLayer,
@@ -303,13 +229,79 @@ import {
   LIcon,
   LPopup,
   LControlLayers,
+  LPolyline,
+  LGeoJson,
 } from "@vue-leaflet/vue-leaflet";
-import { LMarkerClusterGroup } from "vue-leaflet-markercluster";
+import L from "leaflet";
+import "leaflet.markercluster";
+import "leaflet-draw";
+import "leaflet-draw/dist/leaflet.draw.css";
+import "leaflet.markercluster/dist/MarkerCluster.css";
+import "leaflet.markercluster/dist/MarkerCluster.Default.css";
 
 import { baseLayers } from "@/stores/mapConfig";
 
 const zoom = ref(12);
 const center = ref<[number, number]>([42.6977, 23.3219]); // Sofia center
+const leafletMap = ref<L.Map | null>(null);
+
+// Cluster groups
+const barbershopClusterGroup = ref<L.MarkerClusterGroup | null>(null);
+const opportunityClusterGroup = ref<L.MarkerClusterGroup | null>(null);
+const userShopClusterGroup = ref<L.MarkerClusterGroup | null>(null);
+
+const onMapReady = (map: L.Map) => {
+  leafletMap.value = map;
+  
+  // Initialize cluster groups
+  barbershopClusterGroup.value = L.markerClusterGroup({ spiderfyOnMaxZoom: true });
+  opportunityClusterGroup.value = L.markerClusterGroup({ spiderfyOnMaxZoom: true });
+  userShopClusterGroup.value = L.markerClusterGroup({ spiderfyOnMaxZoom: true });
+  
+  map.addLayer(barbershopClusterGroup.value);
+  map.addLayer(userShopClusterGroup.value);
+  
+  // Initialize Draw Control
+  const drawControl = new L.Control.Draw({
+    draw: {
+      polyline: {
+        shapeOptions: {
+          color: '#3b82f6',
+          weight: 4
+        }
+      },
+      polygon: {
+        allowIntersection: false,
+        drawError: {
+          color: '#e1e100',
+          message: '<strong>Oh snap!<strong> you can\'t draw that!'
+        },
+        shapeOptions: {
+          color: '#3b82f6'
+        }
+      },
+      rectangle: false,
+      circle: false,
+      marker: false,
+      circlemarker: false
+    },
+    edit: {
+      featureGroup: new L.FeatureGroup(), // Required for edit toolbar, even if empty
+      remove: false,
+      edit: false
+    }
+  });
+  
+  map.addControl(drawControl);
+
+  map.on(L.Draw.Event.CREATED, (e: any) => {
+    const layer = e.layer;
+    saveShapeFromDraw(layer);
+  });
+  
+  // Initial marker population
+  updateMarkers(map);
+};
 
 interface Barbershop {
   id: string | number;
@@ -623,6 +615,149 @@ const saveShop = async () => {
   showShopModal.value = false;
   newShopPin.value = null;
   isAddShopMode.value = false; // Exit mode after saving
+};
+
+// Update markers in cluster groups
+const updateMarkers = (map: L.Map) => {
+  if (!barbershopClusterGroup.value || !userShopClusterGroup.value || !opportunityClusterGroup.value) return;
+  
+  // Ensure map is ready before manipulating layers
+  map.whenReady(() => {
+    // Clear existing markers
+    barbershopClusterGroup.value!.clearLayers();
+    userShopClusterGroup.value!.clearLayers();
+    opportunityClusterGroup.value!.clearLayers();
+    
+    // Add barbershop markers
+    filteredBarbershops.value.forEach((shop) => {
+      const marker = L.marker([shop.lat, shop.lng], {
+        icon: L.divIcon({
+          className: 'barbershop-marker',
+          html: `<div class="shop-marker-content saved">💈</div>`,
+          iconSize: [60, 60],
+          iconAnchor: [30, 60]
+        })
+      });
+      
+      marker.bindPopup(`
+        <div class="popup-content">
+          <h3 class="popup-title">${shop.name}</h3>
+          <div class="popup-info">
+            <div class="info-row"><strong>Rating:</strong> ${'⭐'.repeat(Math.round(shop.rating))} (${shop.rating})</div>
+            <div class="info-row"><strong>Price:</strong> ${'💰'.repeat(shop.price)}</div>
+            <div class="info-row"><strong>Services:</strong> ${shop.services.join(', ')}</div>
+            <div class="info-row"><strong>Reviews:</strong> ${shop.reviews}</div>
+            ${shop.address ? `<div class="info-row"><strong>Address:</strong> ${shop.address}</div>` : ''}
+          </div>
+        </div>
+      `);
+      
+      barbershopClusterGroup.value!.addLayer(marker);
+    });
+    
+    // Add user-added shop markers
+    userAddedShops.value.forEach((shop) => {
+      const marker = L.marker([shop.lat, shop.lng], {
+        icon: L.divIcon({
+          className: 'saved-shop-marker',
+          html: `<div class="shop-marker-content saved">💈</div>`,
+          iconSize: [60, 60],
+          iconAnchor: [30, 60]
+        })
+      });
+      
+      marker.bindPopup(`
+        <div class="popup-content">
+          <h3 class="popup-title">${shop.name}</h3>
+          <div class="popup-info">
+            <div class="info-row"><strong>Added:</strong> ${new Date(shop.timestamp).toLocaleDateString()}</div>
+          </div>
+        </div>
+      `);
+      
+      userShopClusterGroup.value!.addLayer(marker);
+    });
+    
+    // Add opportunity zone markers if visible
+    if (showOpportunityZones.value) {
+      opportunityZones.value.forEach((zone) => {
+        const marker = L.marker([zone.lat, zone.lng], {
+          icon: L.divIcon({
+            className: 'opportunity-marker',
+            html: `<div class="opportunity-marker-content"><div class="opportunity-icon">📍</div><div class="opportunity-label">Opportunity</div></div>`,
+            iconSize: [100, 60],
+            iconAnchor: [50, 60]
+          })
+        });
+        
+        marker.bindPopup(`
+          <div class="popup-content">
+            <h3 class="popup-title opportunity-title">📍 Opportunity Zone</h3>
+            <div class="popup-info">
+              <div class="info-row"><strong>No barbershops within:</strong> ${searchRadius.value}km</div>
+              <div class="info-row"><strong>Nearest barbershop:</strong> ${zone.nearestDistance.toFixed(2)}km away</div>
+              <div class="info-row"><strong>Coordinates:</strong> ${zone.lat.toFixed(4)}, ${zone.lng.toFixed(4)}</div>
+              <div class="opportunity-note">💡 This area has low competition and could be a good location for a new barbershop!</div>
+            </div>
+          </div>
+        `);
+        
+        opportunityClusterGroup.value!.addLayer(marker);
+      });
+      
+      if (!map.hasLayer(opportunityClusterGroup.value)) {
+        map.addLayer(opportunityClusterGroup.value);
+      }
+    } else {
+      if (map.hasLayer(opportunityClusterGroup.value)) {
+        map.removeLayer(opportunityClusterGroup.value);
+      }
+    }
+  });
+};
+
+// Watch for changes and update markers
+watch([filteredBarbershops, userAddedShops, showOpportunityZones, opportunityZones], () => {
+  if (leafletMap.value) {
+    updateMarkers(leafletMap.value);
+  }
+}, { deep: true });
+
+// --- Draw Lines Functionality ---
+// --- Draw Lines Functionality ---
+const savedFeatures = ref<any[]>([]); // Stores GeoJSON features
+
+// Leaflet Draw integration will handle saving
+const saveShapeFromDraw = async (layer: any) => {
+  const geoJsonFeature = layer.toGeoJSON();
+  
+  // Add properties
+  geoJsonFeature.properties = {
+    name: `Shape ${savedFeatures.value.length + 1}`,
+    timestamp: Date.now(),
+    color: "#3b82f6"
+  };
+
+  try {
+    const response = await fetch('http://localhost:8080/api/lines', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(geoJsonFeature)
+    });
+
+    if (!response.ok) {
+      throw new Error(`HTTP error! status: ${response.status}`);
+    }
+
+    const savedShape = await response.json();
+    console.log("Shape saved successfully:", savedShape);
+
+    // Add to local state
+    savedFeatures.value.push(geoJsonFeature);
+  } catch (error) {
+    console.error("Failed to save shape:", error);
+    alert("Failed to save shape. Please check the console.");
+  }
 };
 </script>
 
@@ -989,53 +1124,57 @@ const saveShop = async () => {
 }
 
 .shop-modal h3 {
-  margin: 0 0 20px;
-  color: #f8fafc;
-  font-size: 1.25rem;
-  font-weight: 600;
+  margin-top: 0;
+  color: #1e293b;
+}
+
+.form-group {
+  margin-bottom: 1.5rem;
+}
+
+.form-group label {
+  display: block;
+  margin-bottom: 0.5rem;
+  color: #64748b;
+  font-size: 0.9rem;
 }
 
 .modal-input {
   width: 100%;
-  padding: 12px;
+  padding: 0.75rem;
+  border: 1px solid #e2e8f0;
   border-radius: 8px;
-  border: 1px solid rgba(148, 163, 184, 0.2);
-  background: rgba(15, 23, 42, 0.6);
-  color: white;
   font-size: 1rem;
-  margin-bottom: 24px;
+  transition: border-color 0.2s;
 }
 
 .modal-input:focus {
   outline: none;
-  border-color: #6366f1;
-  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.1);
+  border-color: #3b82f6;
 }
 
 .modal-actions {
   display: flex;
-  gap: 12px;
   justify-content: flex-end;
+  gap: 1rem;
 }
 
 .cancel-btn {
-  padding: 10px 20px;
+  padding: 0.75rem 1.5rem;
+  background: #f1f5f9;
+  color: #64748b;
+  border: none;
   border-radius: 8px;
-  border: 1px solid rgba(148, 163, 184, 0.2);
-  background: transparent;
-  color: #cbd5e0;
   cursor: pointer;
-  font-weight: 500;
-  transition: all 0.2s;
+  font-weight: 600;
+  transition: background 0.2s;
 }
 
 .cancel-btn:hover {
-  background: rgba(148, 163, 184, 0.1);
-  color: white;
+  background: #e2e8f0;
 }
 
 .save-btn {
-  padding: 10px 20px;
   border-radius: 8px;
   border: none;
   background: linear-gradient(135deg, #6366f1, #8b5cf6);
@@ -1121,9 +1260,22 @@ const saveShop = async () => {
 }
 
 /* Marker Styles */
-.barbershop-marker {
+.barbershop-marker,
+.saved-shop-marker {
   background: transparent !important;
   border: none !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+.barbershop-marker .shop-marker-content,
+.saved-shop-marker .shop-marker-content {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
 }
 
 .marker-content {
@@ -1322,5 +1474,118 @@ const saveShop = async () => {
   font-size: 0.875rem;
   color: #1f2937;
   line-height: 1.5;
+}
+
+/* Floating Controls */
+.floating-controls {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  z-index: 1000; /* Above map controls */
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.float-btn {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+  font-size: 1.5rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s ease;
+}
+
+.float-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+}
+
+.float-btn.active {
+  background: #3b82f6;
+  color: white;
+}
+
+.draw-toolbar {
+  background: rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(8px);
+  border-radius: 12px;
+  padding: 0.75rem;
+  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 150px;
+  animation: slideIn 0.2s ease-out;
+}
+
+@keyframes slideIn {
+  from { opacity: 0; transform: translateY(-10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.toolbar-stats {
+  font-size: 0.875rem;
+  color: #64748b;
+  text-align: center;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.toolbar-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.tool-btn {
+  flex: 1;
+  padding: 0.5rem;
+  border: none;
+  border-radius: 6px;
+  background: #f1f5f9;
+  cursor: pointer;
+  font-size: 1.2rem;
+  transition: background 0.2s;
+}
+
+.tool-btn:hover {
+  background: #e2e8f0;
+}
+
+.tool-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.tool-btn.save {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.tool-btn.save:hover {
+  background: #bbf7d0;
+}
+
+.tool-btn.cancel {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.tool-btn.cancel:hover {
+  background: #fecaca;
+}
+
+/* Map Cursor Override */
+.crosshair-cursor {
+  cursor: crosshair !important;
 }
 </style>
