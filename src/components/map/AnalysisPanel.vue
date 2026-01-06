@@ -172,7 +172,7 @@
 </template>
 
 <script setup lang="ts">
-import { defineProps, defineEmits } from 'vue';
+
 import LanguageSwitcher from '../LanguageSwitcher.vue';
 
 const props = defineProps<{

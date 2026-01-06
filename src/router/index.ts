@@ -8,6 +8,11 @@ const router = createRouter({
       path: '/',
       name: 'home',
       component: HomeView
+    },
+    {
+      path: '/landingpage',
+      name: 'landing',
+      component: () => import('../components/LandingPage.vue')
     }
   ]
 })

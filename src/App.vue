@@ -1,5 +1,5 @@
 <template>
-  <div v-if="isAuthenticated">
+  <div v-if="isAuthenticated || $route.path === '/landingpage' || $route.path === '/landingpage/'">
     <RouterView />
   </div>
   <div v-else class="loading">

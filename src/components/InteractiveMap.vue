@@ -370,6 +370,10 @@ import {
   LLayerGroup,
 } from "@vue-leaflet/vue-leaflet";
 import L from "leaflet";
+import "@geoman-io/leaflet-geoman-free";
+import "@geoman-io/leaflet-geoman-free/dist/leaflet-geoman.css";
+
+import DrawingAPI from "@/api/drawings";
 
 import { LMarkerClusterGroup } from "vue-leaflet-markercluster";
 
@@ -415,8 +419,56 @@ onMounted(() => {
   fetchBarbershops();
 });
 
-const onMapReady = (map: L.Map) => {
+const onMapReady = async (map: L.Map) => {
   mapInstance.value = map;
+
+  // Initialize Geoman
+  map.pm.addControls({
+    position: 'topleft',
+    drawCircleMarker: false,
+    drawMarker: false,
+    drawCircle: false,
+    drawRectangle: true,
+    drawPolygon: true,
+    drawPolyline: true,
+    drawText: false,
+    editMode: true,
+    dragMode: false,
+    cutPolygon: false,
+    removalMode: true,
+  });
+
+  // Listen for creation
+  map.on('pm:create', async (e: any) => {
+    const layer = e.layer;
+    const geojson = layer.toGeoJSON();
+    
+    // Save to API
+    try {
+      await DrawingAPI.saveLine(geojson);
+      console.log('Line saved successfully');
+    } catch (error) {
+      console.error('Failed to save line:', error);
+    }
+    
+    // Setup event listeners for this new layer (e.g. edit/delete) if needed
+    // For now we just let it exist on the map
+  });
+
+  // Load existing lines
+  try {
+    const lines = await DrawingAPI.getLines();
+    lines.forEach(line => {
+      L.geoJSON(line.geojson, {
+        style: {
+          color: '#3388ff',
+          weight: 4
+        }
+      }).addTo(map);
+    });
+  } catch (error) {
+    console.error('Failed to load lines:', error);
+  }
 };
 
 // Use Composables

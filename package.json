@@ -11,6 +11,7 @@
     "format": "prettier --write ."
   },
   "dependencies": {
+    "@geoman-io/leaflet-geoman-free": "^2.19.0",
     "@vue-leaflet/vue-leaflet": "^0.10.1",
     "keycloak-js": "^26.2.1",
     "leaflet": "^1.9.4",
