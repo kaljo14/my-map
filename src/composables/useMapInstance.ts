@@ -46,10 +46,10 @@ async function checkMartinCatalog() {
         const res = await fetch('/api/martin/catalog');
         if (!res.ok) { console.warn('[Martin] catalog not available (/api/martin/catalog returned', res.status, ')'); return; }
         const catalog = await res.json();
-        // Martin catalog has shape: { [id]: { content_type, ... } } or an array
+        // Martin 2 nests sources under tiles. Older catalogs can be flat.
         const available: string[] = Array.isArray(catalog)
             ? catalog.map((s: any) => s.id ?? s)
-            : Object.keys(catalog);
+            : Object.keys(catalog.tiles ?? catalog);
         console.info('[Martin] available sources:', available);
 
         for (const [urlName] of Object.entries(EXPECTED_MARTIN_SOURCES)) {

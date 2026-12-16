@@ -1,0 +1,3 @@
+name: lonctus-local
+include:
+  - my-map/docker-compose.yml

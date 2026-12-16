@@ -1,0 +1,79 @@
+name: lonctus-local
+services:
+  database:
+    image: postgis/postgis:16-3.4
+    platform: linux/amd64
+    environment:
+      POSTGRES_PASSWORD: local-only
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 60
+
+  snapshot:
+    image: postgis/postgis:16-3.4
+    platform: linux/amd64
+    depends_on:
+      database:
+        condition: service_healthy
+    environment:
+      PGHOST: database
+      PGUSER: postgres
+      PGPASSWORD: local-only
+    volumes:
+      - type: bind
+        source: ../../backups/geopulse.dump
+        target: /snapshot.dump
+        read_only: true
+        bind:
+          create_host_path: false
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        if psql -d postgres -Atc "SELECT 1 FROM pg_database WHERE datname='geopulse'" | grep -qx 1; then
+          echo "Reusing the local GeoPulse database"
+          psql -d geopulse -v ON_ERROR_STOP=1 -c 'SELECT version, dirty FROM schema_migrations'
+          exit 0
+        fi
+        # The archive creates tiger and topology itself. Publish only after a complete restore.
+        if ! psql -d postgres -Atc "SELECT 1 FROM pg_database WHERE datname='restoring'" | grep -qx 1; then
+          createdb -T template0 restoring
+        fi
+        echo "Restoring GeoPulse and rebuilding map layers. This can take several minutes."
+        pg_restore --single-transaction --no-owner --no-acl -d restoring /snapshot.dump
+        psql -d postgres -v ON_ERROR_STOP=1 -c 'ALTER DATABASE restoring RENAME TO geopulse'
+
+  api:
+    build: ../../neofyis-geopulse
+    depends_on:
+      snapshot:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: postgres://postgres:local-only@database:5432/geopulse?sslmode=disable
+    ports:
+      - "127.0.0.1:18080:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/readyz"]
+      interval: 5s
+      timeout: 4s
+      retries: 60
+
+  martin:
+    # Martin 2.1 requires a newer PostGIS than this local database.
+    image: ghcr.io/maplibre/martin:1.4.0
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "http://127.0.0.1:3000/health"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    command: ["postgres://postgres:local-only@database:5432/geopulse?sslmode=disable"]
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:13000:3000"
+volumes:
+  pgdata:

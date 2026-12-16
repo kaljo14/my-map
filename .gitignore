@@ -28,3 +28,4 @@ dist-ssr
 
 # Environment variables
 .env
+/local-preview/

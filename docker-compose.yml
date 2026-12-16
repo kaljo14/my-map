@@ -1,16 +1,27 @@
-version: '3'
+name: lonctus-local
+include:
+  - local/compose.yaml
+
 services:
   frontend:
     build:
       context: .
-      args:
-        VITE_CLERK_PUBLISHABLE_KEY: ${VITE_CLERK_PUBLISHABLE_KEY:?Set VITE_CLERK_PUBLISHABLE_KEY in .env}
-    ports:
-      - '8888:80'
+      dockerfile: local/Dockerfile
+    depends_on:
+      api:
+        condition: service_healthy
+      martin:
+        condition: service_healthy
     environment:
-      - PLACES_API_URL=http://host.docker.internal:8080
-      - TILES_API_URL=http://host.docker.internal:4000
-      - MARTIN_API_URL=http://host.docker.internal:3000
-    extra_hosts:
-      - 'host.docker.internal:host-gateway'
-    restart: always
+      MAP_ORIGIN: http://127.0.0.1:8888
+    ports:
+      - "127.0.0.1:8888:8888"
+    volumes:
+      - ./src:/app/src:ro
+      - ./public:/app/public:ro
+      - ./local:/app/local:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:8888/api/martin/catalog"]
+      interval: 5s
+      timeout: 4s
+      retries: 30
