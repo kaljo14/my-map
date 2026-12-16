@@ -10,9 +10,8 @@ COPY . .
 
 ARG VITE_CLERK_PUBLISHABLE_KEY
 RUN test -n "$VITE_CLERK_PUBLISHABLE_KEY" || (echo 'VITE_CLERK_PUBLISHABLE_KEY is required at build time' >&2; exit 1)
-RUN printf 'VITE_CLERK_PUBLISHABLE_KEY=%s\n' "$VITE_CLERK_PUBLISHABLE_KEY" > .env.production
-
-RUN npm run build
+# Pass the key directly to Vite so it takes precedence over env files.
+RUN VITE_CLERK_PUBLISHABLE_KEY="$VITE_CLERK_PUBLISHABLE_KEY" npm run build
 
 # Production Stage
 FROM nginx:stable-alpine as production-stage

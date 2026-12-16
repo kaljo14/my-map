@@ -1,0 +1,34 @@
+import { resolve } from 'node:path'
+import vue from '@vitejs/plugin-vue'
+import { defineConfig } from 'vite'
+
+// Only the Compose dev server uses this entry. Keep host .env files out of it.
+export default defineConfig({
+  envDir: false,
+  optimizeDeps: { entries: ['local/stack.js'] },
+  plugins: [
+    vue(),
+    {
+      name: 'compose-map',
+      transformIndexHtml(html) {
+        return html.replace('/src/main.ts', '/local/stack.js')
+      },
+    },
+  ],
+  resolve: {
+    alias: { '@': resolve('src'), '@clerk/vue': resolve('local/guest.js') },
+  },
+  define: { 'import.meta.env.VITE_LOCAL_GUEST': 'true' },
+  server: {
+    host: '0.0.0.0',
+    port: 8888,
+    strictPort: true,
+    proxy: {
+      '/api/martin': {
+        target: 'http://martin:3000',
+        rewrite: path => path.replace(/^\/api\/martin/, ''),
+      },
+      '/api': 'http://api:8080',
+    },
+  },
+})

@@ -8,7 +8,8 @@
     </div>
 
     <div class="header-right">
-      <div class="auth-controls">
+      <div v-if="localGuest">Local guest</div>
+      <div v-else class="auth-controls">
         <RouterLink v-if="!isSignedIn" to="/sign-in" class="auth-btn login">
           {{ $t('common.login') }}
         </RouterLink>
@@ -22,6 +23,7 @@
 import { UserButton, useAuth } from '@clerk/vue'
 
 const { isSignedIn } = useAuth()
+const localGuest = import.meta.env.VITE_LOCAL_GUEST === true
 </script>
 
 <style scoped>
