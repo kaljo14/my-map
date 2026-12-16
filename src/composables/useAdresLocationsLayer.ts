@@ -33,7 +33,7 @@ export function useAdresLocationsLayer() {
     });
     const observedAt = ref<string | null>(null);
     const failed = ref(false);
-    const local = import.meta.env.VITE_LOCAL_GUEST === true;
+
 
     let activePopup: maplibregl.Popup | null = null;
     let cachedGeoJSON: GeoJSON.FeatureCollection | null = null;
@@ -111,7 +111,7 @@ export function useAdresLocationsLayer() {
     }
 
     async function load() {
-        const snapshot = local ? await AdresLocationsAPI.current() : null;
+        const snapshot = await AdresLocationsAPI.current();
         if (snapshot?.observed_at) {
             if (snapshot.clocks.address === clocks.value.address && snapshot.clocks.bgproperties === clocks.value.bgproperties) return;
             clocks.value = snapshot.clocks;
@@ -138,7 +138,7 @@ export function useAdresLocationsLayer() {
 
     async function ensureLayers(map: MapLibreMap) {
         currentMap = map;
-        if (!cachedGeoJSON || local) await load();
+        await load();
         if (!cachedGeoJSON) return;
 
         if (!map.getSource('adres-locations')) {
@@ -225,7 +225,7 @@ export function useAdresLocationsLayer() {
             failed.value = false;
         } catch (e) {
             failed.value = true;
-            if (!local) showAdresLocations.value = false;
+
             console.error('[AdresLocations] Failed to load listings:', e);
             return;
         }
