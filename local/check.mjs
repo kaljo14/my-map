@@ -28,6 +28,28 @@ for (const path of [
   assert(Array.isArray(items) && items.length, 'No rows for ' + path)
   console.log(path, items.length)
 }
+const { observed_at, offers, archive } = await read(api, '/api/local/address-offers')
+assert(Array.isArray(offers))
+if (observed_at) {
+  assert(offers.length && Number.isFinite(Date.parse(observed_at)))
+  assert.equal(new Set(offers.map(o => o.offer_id)).size, offers.length)
+  for (const o of offers) {
+    assert((o.lat === null && o.lng === null) || (Number.isFinite(o.lat) && Number.isFinite(o.lng)))
+    assert.equal(new URL(o.url).origin, 'https://address.bg')
+  }
+  assert(Array.isArray(archive))
+  const all = [...offers, ...archive]
+  assert.equal(new Set(all.map(o => o.offer_id)).size, all.length)
+  for (const o of all) {
+    assert(Array.isArray(o.history))
+    if (o.lifecycle === 'active') assert.equal(o.history[0].price_eur, o.price_eur)
+    for (let i = 1; i < o.history.length; i++) {
+      assert(Date.parse(o.history[i - 1].observed_at) >= Date.parse(o.history[i].observed_at))
+    }
+  }
+  console.log('Archived rentals', archive.length)
+  console.log('Address.bg rentals', offers.length, 'unplaced', offers.filter(o => o.lat === null).length)
+}
 const { tiles } = await read(martin, '/catalog')
 for (const source of ['sofiaplan_income_tiles', 'sofiaplan_zoning_tiles']) {
   assert(tiles?.[source], 'Missing Martin source ' + source)

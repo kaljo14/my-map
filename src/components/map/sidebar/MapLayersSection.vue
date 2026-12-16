@@ -58,6 +58,7 @@
           <span class="material-symbols-outlined">real_estate_agent</span>
         </template>
       </ToggleRow>
+      <AddressOffers v-if="localGuest && store.adresLocations.showAdresLocations" />
       <div v-if="store.retailListings.showRetailListings && isAuthenticated" class="layer-action-inline">
         <button class="add-listing-btn" @click="$emit('startAddListing')">
           <span class="material-symbols-outlined" style="font-size:14px;line-height:1">add</span>
@@ -128,6 +129,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
+import AddressOffers from './AddressOffers.vue';
 import SidebarSection from '../SidebarSection.vue';
 import ToggleRow from '../../ui/ToggleRow.vue';
 import { useLayerStore } from '@/stores/layerStore';
@@ -139,6 +141,7 @@ defineEmits<{
 
 const { t } = useI18n();
 const store = useLayerStore();
+const localGuest = import.meta.env.VITE_LOCAL_GUEST === true;
 
 const densityOptions = computed(() => [
   { value: 0,     label: t('map.filters.allAreas'),       color: '#3288bd' },

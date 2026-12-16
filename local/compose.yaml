@@ -52,6 +52,7 @@ services:
       snapshot:
         condition: service_completed_successfully
     environment:
+      LOCAL_MAP: "1"
       DATABASE_URL: postgres://postgres:local-only@database:5432/geopulse?sslmode=disable
     ports:
       - "127.0.0.1:18080:8080"
@@ -60,6 +61,26 @@ services:
       interval: 5s
       timeout: 4s
       retries: 60
+
+  address-collector: &address-job
+    profiles: [collection]
+    build:
+      context: ../../neofyis-geopulse
+      target: local-collector
+    environment:
+      LOCAL_MAP: "1"
+      PGPASSWORD: local-only
+    volumes:
+      - ../../neofyis-geopulse/scraper/scrape_address.py:/app/scraper/scrape_address.py:ro
+    depends_on:
+      api:
+        condition: service_healthy
+
+  address-scheduler:
+    <<: *address-job
+    profiles: []
+    entrypoint: ["/ingest", "schedule-local"]
+    restart: unless-stopped
 
   martin:
     # Martin 2.1 requires a newer PostGIS than this local database.
