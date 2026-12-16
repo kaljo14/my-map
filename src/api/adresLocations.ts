@@ -2,7 +2,34 @@ import httpClient from './httpClient';
 
 const ENDPOINT = '/api/adres-locations';
 
-export interface RentPoint {
+export type Portal = 'address' | 'bgproperties';
+export const portalName = (source?: Portal) => source === 'bgproperties' ? 'BulgarianProperties' : 'Address.bg';
+
+interface Terms {
+    price_from?: boolean;
+    area_max_sqm?: number | null;
+    vat?: 'included' | 'excluded' | 'unknown';
+    price_eur?: number | null;
+    area_sqm?: number | null;
+}
+
+export function rentLabel(o: Terms & { baseline?: boolean; lifecycle?: string }) {
+    if (o.price_eur == null && (o.baseline || o.lifecycle === 'historical')) return 'Price unknown';
+    return o.price_eur == null ? 'On request' : (o.price_from ? 'From ' : '') + '€' + o.price_eur.toLocaleString() + '/mo';
+}
+
+export function areaLabel(o: Terms) {
+    if (!o.area_sqm) return '';
+    return o.area_sqm + (o.area_max_sqm ? '–' + o.area_max_sqm : '') + ' m²';
+}
+
+export function category(o: AddressOffer) {
+    const types: Record<string, string> = { 'Магазин': 'Shop', 'Офис': 'Office', Offices: 'Office',
+        'Цех/Склад': 'Workshop / warehouse', 'Парцел/Терен': 'Land', 'Офис Сграда/Търговски център': 'Commercial building' };
+    return types[o.property_type ?? ''] ?? o.property_type ?? 'Other';
+}
+
+export interface RentPoint extends Terms {
     observed_at: string;
     price_eur: number | null;
     price_per_sqm: number | null;
@@ -10,16 +37,15 @@ export interface RentPoint {
     baseline: boolean;
 }
 
-export interface AdresLocation {
+export interface AdresLocation extends Terms {
+    source?: Portal;
     lifecycle?: 'active' | 'historical' | 'withdrawn';
     history?: RentPoint[];
     offer_id: number;
     url: string;
     property_type?: string;
     neighborhood?: string;
-    area_sqm?: number;
-    price_eur?: number;
-    price_per_sqm?: number;
+    price_per_sqm?: number | null;
     floor?: number;
     address_text?: string;
     lat: number;
@@ -34,16 +60,27 @@ export type AddressOffer = Omit<AdresLocation, 'lat' | 'lng'> & {
     lng: number | null;
 };
 
+// A review hint only. Portal pins may be approximate, so never merge rows.
+export function possibleMatch(a: AddressOffer, b: AddressOffer) {
+    if (!a.source || !b.source || a.source === b.source || a.lat == null || a.lng == null ||
+        b.lat == null || b.lng == null || !a.area_sqm || !b.area_sqm || a.area_max_sqm || b.area_max_sqm ||
+        !a.property_type || category(a) !== category(b) ||
+        (a.floor != null && b.floor != null && a.floor !== b.floor)) return false;
+    const metres = Math.hypot((a.lat - b.lat) * 111000, (a.lng - b.lng) * 81900);
+    return metres <= 100 && Math.abs(a.area_sqm - b.area_sqm) <= 0.03 * Math.min(a.area_sqm, b.area_sqm);
+}
+
 export function rentChange(o: AddressOffer) {
     const [current, previous] = o.history ?? [];
-    if (!current || !previous || current.price_eur == null || !previous.price_eur) return null;
+    if (!current || !previous || current.price_from !== previous.price_from ||
+        (current.vat !== previous.vat && previous.vat !== 'unknown' && current.vat !== 'unknown') || current.price_eur == null || !previous.price_eur) return null;
     const delta = Math.round((current.price_eur - previous.price_eur) * 100) / 100;
     const percent = Math.abs(delta / previous.price_eur * 100);
     return {
         delta,
         label: delta === 0 ? 'Unchanged' :
             (delta > 0 ? '↑ ' : '↓ ') + (percent < 0.1 ? '<0.1' : percent.toFixed(1)) + '%',
-        areaChanged: previous.area_sqm !== current.area_sqm,
+        areaChanged: previous.area_sqm !== current.area_sqm || previous.area_max_sqm !== current.area_max_sqm,
         previous,
     };
 }
@@ -56,13 +93,14 @@ export function sofiaDate(value: string) {
 }
 
 export function addressLink(url: string) {
+    if (/^https:\/\/www\.bulgarianproperties\.com\/[A-Za-z_]+_in_Bulgaria\/AD[0-9]+BG_[A-Za-z_]+_for_rent_in_Sofia\.html$/.test(url)) return url;
     return /^https:\/\/address\.bg\/[\p{L}0-9_-]*offer[0-9]+\/?$/u.test(url) ? url : undefined;
 }
 
 class AdresLocationsAPI {
-    async current(): Promise<{ observed_at: string | null; offers: AddressOffer[]; archive: AddressOffer[] }> {
-        const response = await httpClient.get('/api/local/address-offers');
-        if (!response.ok) throw new Error('Address.bg listings unavailable');
+    async current(): Promise<{ clocks: Record<Portal, string | null>; observed_at: string | null; offers: AddressOffer[]; archive: AddressOffer[] }> {
+        const response = await httpClient.get('/api/local/rental-offers');
+        if (!response.ok) throw new Error('Rentals unavailable');
         return response.json();
     }
 

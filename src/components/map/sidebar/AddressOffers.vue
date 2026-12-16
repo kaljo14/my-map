@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useLayerStore } from '@/stores/layerStore';
-import { addressLink, rentChange, sofiaDate, type AddressOffer } from '@/api/adresLocations';
+import { areaLabel, portalName, rentLabel, addressLink, rentChange, sofiaDate, type AddressOffer } from '@/api/adresLocations';
 
 const store = useLayerStore();
 const layer = store.adresLocations;
-const tab = ref<'map' | 'unplaced' | 'archive' | 'changes'>('changes');
+const tab = ref<'map' | 'unplaced' | 'archive' | 'changes'>('map');
 const changes = computed(() => [...layer.listings, ...layer.unplaced]
   .filter(o => rentChange(o)?.delta)
   .sort((a, b) => Date.parse(b.history![0]!.observed_at) - Date.parse(a.history![0]!.observed_at)));
@@ -18,9 +18,9 @@ const tabs = computed(() => [
   { id: 'archive', label: 'Archive', rows: layer.archive },
 ] as const);
 const query = ref('');
-const stamp = computed(() => layer.observedAt && new Date(layer.observedAt).toLocaleString('en-GB', {
+const stamp = (value: string | null) => value ? new Date(value).toLocaleString('en-GB', {
   timeZone: 'Europe/Sofia', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
-}));
+}) : 'No scan';
 const results = computed(() => {
   const match = query.value.toLowerCase().trim();
   return tabs.value.find(t => t.id === tab.value)!.rows.filter(o =>
@@ -36,10 +36,28 @@ function locate(o: AddressOffer) {
 </script>
 
 <template>
-  <section class="rentals" aria-label="Address.bg rentals">
+  <section class="rentals" aria-label="Commercial rentals">
     <p v-if="layer.failed" role="status">Refresh failed. Retrying shortly.</p>
-    <template v-if="stamp">
-      <header><strong>{{ layer.listings.length + layer.unplaced.length }} rentals</strong> {{ stamp }} · Sofia</header>
+    <template v-if="layer.observedAt">
+      <header><strong>{{ layer.listings.length + layer.unplaced.length }} rentals</strong> Sofia · Last scan</header>
+      <div v-for="(clock, source) in layer.clocks" :key="source" class="clock">
+        <span>{{ portalName(source) }}</span><time>{{ stamp(clock) }}</time>
+      </div>
+      <div class="filters">
+        <select v-model="layer.filters.source" aria-label="Rental portal">
+          <option value="">All portals</option>
+          <option value="address">Address.bg</option>
+          <option value="bgproperties">BulgarianProperties</option>
+        </select>
+        <select v-model="layer.filters.kind" aria-label="Property type">
+          <option value="">All types</option>
+          <option v-for="kind in layer.kinds" :key="kind">{{ kind }}</option>
+        </select>
+        <input v-model.number="layer.filters.maxRent" type="number" min="0" placeholder="Max € / month" aria-label="Maximum monthly rent in euros" />
+        <input v-model.number="layer.filters.minArea" type="number" min="0" placeholder="Min area m²" aria-label="Minimum area in square metres" />
+      </div>
+      <button v-if="Object.values(layer.filters).some(v => v !== '')" class="locate"
+        @click="Object.assign(layer.filters, {source:'',kind:'',maxRent:'',minArea:''})">Clear filters</button>
       <div class="switches">
         <button v-for="group in tabs" :key="group.id" :aria-pressed="tab === group.id"
           @click="tab = group.id">{{ group.label }}<br><b>{{ group.rows.length }}</b></button>
@@ -50,17 +68,25 @@ function locate(o: AddressOffer) {
       <p v-if="tab === 'archive'">Past listings · Last observed asking rents</p>
       <input v-model="query" type="search" aria-label="Search rentals" placeholder="Neighborhood, type or offer ID" />
       <div :key="tab + query" class="rows">
-        <article v-for="{ o, change } in results" :key="o.offer_id">
+        <article v-for="{ o, change } in results" :key="o.source + ':' + o.offer_id">
+          <small class="portal">{{ portalName(o.source) }}{{ o.vat && o.vat !== 'unknown' ? ' · VAT ' + o.vat : '' }}</small>
           <div>
             <b>{{ o.neighborhood || 'Sofia' }}</b>
-            <b>{{ o.price_eur == null ? 'On request' : '€' + o.price_eur.toLocaleString() + '/mo' }}</b>
+            <b>{{ rentLabel(o) }}</b>
           </div>
           <div>
-            <span>{{ o.property_type }} · {{ o.area_sqm }} m²</span>
+            <span>{{ o.property_type }} · {{ areaLabel(o) }}</span>
             <a v-if="addressLink(o.url)" :href="addressLink(o.url)" target="_blank" rel="noopener noreferrer">#{{ o.offer_id }} ↗</a>
           </div>
           <small v-if="o.missing_count && tab !== 'archive'">Missing from latest scan</small>
           <small v-if="tab === 'archive'">{{ o.lifecycle === 'withdrawn' ? 'Withdrawn' : 'Historical only' }} · Last seen {{ o.scraped_at && sofiaDate(o.scraped_at) }}</small>
+          <template v-if="tab !== 'archive'">
+            <a v-for="candidate in layer.possibleMatches.get(o.source + ':' + o.offer_id)" :key="candidate.url"
+              class="candidate" :href="addressLink(candidate.url)" target="_blank" rel="noopener noreferrer"
+              title="Same type, within 100 m and 3% of area. Locations are approximate.">
+              Possible match · {{ portalName(candidate.source) }} #{{ candidate.offer_id }} ↗
+            </a>
+          </template>
           <details>
             <summary>
               <span v-if="change" :class="{ up: change.delta > 0, down: change.delta < 0 }">
@@ -71,8 +97,8 @@ function locate(o: AddressOffer) {
             </summary>
             <div v-for="point in o.history" :key="point.observed_at" class="point">
               <time :datetime="point.observed_at">{{ sofiaDate(point.observed_at) }} {{ point.baseline ? '· Snapshot' : '' }}</time>
-              <span>{{ point.price_eur == null ? 'On request' : '€' + point.price_eur.toLocaleString() + '/mo' }}
-                <template v-if="point.area_sqm"> · {{ point.area_sqm }} m²</template>
+              <span>{{ rentLabel(point) }}
+                <template v-if="point.area_sqm"> · {{ areaLabel(point) }}</template>
                 <template v-if="point.price_per_sqm != null"> · €{{ point.price_per_sqm }}/m²</template>
               </span>
             </div>
@@ -94,7 +120,11 @@ strong, b { color:#f8f6f2; font-weight:600; font-size:13px; }
 .switches { margin:9px 0; }
 .switches button { flex:1; padding:6px; border-radius:7px; background:#26262a; color:#d5d2cd; }
 .switches [aria-pressed=true] { color:#ffb194; background:#3c2824; box-shadow:inset 0 0 0 1px #8e5541; }
-input { width:100%; padding:7px 10px; background:#0f0f12; border:1px solid #39383a; border-radius:7px; color:white; }
+.clock { display:flex; justify-content:space-between; }
+.filters { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; margin-top:8px; }
+.portal { color:#bdb7b1; letter-spacing:.02em; }
+.candidate { display:block; white-space:normal; }
+input,select { width:100%; min-width:0; padding:7px 10px; background:#0f0f12; border:1px solid #39383a; border-radius:7px; color:white; }
 .rows { max-height:clamp(210px, 34vh, 400px); overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; }
 article { padding:10px 4px; border-bottom:1px solid #323235; }
 a, .locate { color:#ffad8b; white-space:nowrap; }

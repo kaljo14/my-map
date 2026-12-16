@@ -49,7 +49,7 @@
       </ToggleRow>
 
       <ToggleRow
-        label="Address.bg Listings"
+        :label="localGuest ? 'Commercial rentals' : 'Address.bg Listings'"
         variant="sidebar"
         :model-value="store.adresLocations.showAdresLocations"
         @toggle="store.toggleAdresLocations()"
