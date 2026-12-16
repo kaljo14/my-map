@@ -1,3 +1,4 @@
+import { pickingBuilding } from './buildingPicker';
 import { watch, onUnmounted, type Ref } from 'vue';
 import Supercluster from 'supercluster';
 import { ScatterplotLayer, TextLayer, IconLayer } from '@deck.gl/layers';
@@ -134,7 +135,7 @@ export function usePlacesDeckLayer(
           autoHighlight: true,
           highlightColor: [...color, 255],
           onClick: ({ object }: any) => {
-            if (!object || !index) return;
+            if (!object || !index || pickingBuilding(map)) return;
             const clusterId = object.properties.cluster_id;
             const expansionZoom = index.getClusterExpansionZoom(clusterId);
             map.easeTo({
@@ -168,7 +169,7 @@ export function usePlacesDeckLayer(
           autoHighlight: true,
           highlightColor: [255, 255, 255, 80],
           onClick: ({ object }: any) => {
-            if (!object) return;
+            if (!object || pickingBuilding(map)) return;
             const id = String(object.properties.id);
             const place = inst.filteredPlaces.find(
               (p) => String(p.place_id || p.id) === id,
@@ -198,7 +199,7 @@ export function usePlacesDeckLayer(
           autoHighlight: true,
           highlightColor: [255, 255, 255, 80],
           onClick: ({ object }: any) => {
-            if (!object) return;
+            if (!object || pickingBuilding(map)) return;
             const id = String(object.properties.id);
             const place = inst.filteredPlaces.find(
               (p) => String(p.place_id || p.id) === id,

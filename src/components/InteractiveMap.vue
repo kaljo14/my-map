@@ -51,7 +51,7 @@
 
       <!-- Map -->
       <div class="map-wrapper" :class="{ 'drawing-cursor': isDrawingMode, 'pin-cursor': isPinMode, 'listing-cursor': isAddListingMode }">
-        <MapStats
+        <MapStats v-if="!picking"
           :isMobile="isMobile"
           :filteredCount="totalFilteredCount"
           :averageRating="averageRating"
@@ -59,6 +59,14 @@
         />
 
         <GeocodingSearch :map-instance="mapInstance" />
+
+        <template v-if="readyMap && !isDrawingMode && !isPinMode && !isAddListingMode && !activePolygon && !isComparisonOpen">
+          <BuildingPicker v-if="picking" ref="picker" :map="readyMap" :places="nearbyPlaces"
+            @close="picking = false" @retail="addAtBuilding" />
+          <button v-else class="choose-building" @click="picking = true; isSidebarOpen = false">
+            <span class="material-symbols-outlined">domain</span> Choose on map
+          </button>
+        </template>
 
         <PolygonControls
           :isDrawingMode="isDrawingMode"
@@ -104,6 +112,8 @@
     <!-- Add Retail Listing Modal -->
     <RetailListingModal
       :show="showListingModal"
+      :from-building="listingBuilding"
+      :initial-address="listingAddress"
       @close="cancelAddListing"
       @save="saveListing"
     />
@@ -142,6 +152,8 @@ import { useMapMarkers } from '@/composables/useMapMarkers';
 import { useLayerStore } from '@/stores/layerStore';
 
 // Components
+import BuildingPicker from './map/BuildingPicker.vue';
+import type { Location } from '@/composables/buildingPicker';
 import AnalysisPanel from './map/AnalysisPanel.vue';
 import ShopModal from './map/ShopModal.vue';
 import RetailListingModal from './map/RetailListingModal.vue';
@@ -224,7 +236,34 @@ const {
   mapInstance,
 );
 
+const picking = ref(false);
+const picker = ref<InstanceType<typeof BuildingPicker>>();
+const listingBuilding = ref(false);
+const listingAddress = ref('');
+const nearbyPlaces = computed(() => {
+  const places = placeInstances.filter(i => i.visible).flatMap(i =>
+    i.filteredPlaces.map(p => ({ lat: p.lat, lng: p.lng, label: p.name })));
+  const { retailListings, adresLocations } = layerStore;
+  if (retailListings.showRetailListings) {
+    for (const p of retailListings.listings) places.push({ lat: p.lat, lng: p.lng, label: p.title });
+  }
+  if (adresLocations.showAdresLocations) {
+    for (const p of adresLocations.listings) places.push({ lat: p.lat, lng: p.lng, label: p.address_text || p.property_type || 'Address.bg' });
+  }
+  return places;
+});
+
+function addAtBuilding(selection: Location, address = '') {
+  startAddListing();
+  listingBuilding.value = true;
+  listingAddress.value = address;
+  onListingMapClick(selection);
+}
+
 function startAddListing() {
+  picking.value = false;
+  listingBuilding.value = false;
+  listingAddress.value = '';
   // Ensure only one "add" mode is active at a time
   if (isDrawingMode.value) return;
   if (isPinMode.value) togglePinMode();
@@ -359,6 +398,8 @@ onMounted(async () => {
       if (comparisonPins.value.length >= 5) togglePinMode();
     } else if (isAddListingMode.value) {
       onListingMapClick(e.lngLat);
+    } else if (picker.value) {
+      picker.value.click(e);
     } else {
       onMapClick(e.lngLat);
     }
@@ -436,6 +477,30 @@ onMounted(async () => {
 
 .toggle-icon.rotated {
   transform: rotate(180deg);
+}
+
+.choose-building {
+  position: absolute;
+  bottom: 36px;
+  right: 16px;
+  z-index: 950;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  background: var(--color-bg);
+  color: var(--color-text);
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--color-border);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.choose-building:hover { border-color: var(--color-accent); }
+.choose-building span { color: var(--color-accent); font-size: 18px; }
+@media (max-width: 767px), (pointer: coarse) {
+  .choose-building { bottom: 76px; }
 }
 
 .map-wrapper {

@@ -1,3 +1,4 @@
+import { pickingBuilding } from './buildingPicker';
 import { ref } from 'vue';
 import maplibregl, { type Map as MapLibreMap } from 'maplibre-gl';
 import AdresLocationsAPI, { addressLink, rentChange, sofiaDate, type AddressOffer, type AdresLocation } from '@/api/adresLocations';
@@ -165,7 +166,7 @@ export function useAdresLocationsLayer() {
             // Click handler
             map.on('click', 'adres-locations-circle', (e) => {
                 const feature = e.features?.[0];
-                if (!feature) return;
+                if (!feature || pickingBuilding(map)) return;
                 const offer = listings.value.find(row => row.offer_id === feature.properties.offer_id);
                 if (offer) openOffer(map, offer);
             });
