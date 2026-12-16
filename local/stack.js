@@ -27,3 +27,12 @@ watch(
   { once: true },
 )
 router.isReady().then(() => app.mount('#app'))
+
+// Only read the local projection here. The Compose scheduler collects independently.
+function refreshAddress() {
+  if (!document.hidden && layers.adresLocations.showAdresLocations) {
+    layers.adresLocations.refresh(layers.mapInstance)
+  }
+}
+window.setInterval(refreshAddress, 60_000)
+document.addEventListener('visibilitychange', refreshAddress)

@@ -12,13 +12,30 @@ Open [the Sofia map](http://127.0.0.1:8888/). Compose runs in the background. St
 
 Use a local Docker engine with Compose 2.20+ and the existing sibling paths `../neofyis-geopulse` and `../backups/geopulse.dump`. The first boot builds GeoPulse and Vue, restores the trusted April 19 backup into PostGIS and starts Martin. Allow several minutes. Later boots reuse the named volume even if the dump changes. OpenFreeMap needs internet access. No host Node, Python, Clerk key or .env setup is needed.
 
-The local guest opens the map with Address.bg and manual Retail Listings enabled. The API also serves BulgarianProperties, which has no dedicated map layer yet. This uses saved data. No scrapers run. Clerk features, the separate analysis service and the legacy tile server are outside guest mode. Keep the ports private because the local API allows writes without login.
+The local guest opens the map with Commercial rentals and manual Retail Listings enabled. Startup uses saved data and starts both portal collectors. Clerk features, the separate analysis service and the legacy tile server are outside guest mode. Keep the ports private because the local API allows writes without login.
 
 - Check the map proxy, listings, places and two Sofia tiles with `docker compose exec frontend node local/check.mjs`.
 - Inspect startup with `docker compose logs --tail 60`. The snapshot container exits successfully after initialization.
 - Vue source changes reload automatically. Repeat the startup command after backend or dependency changes.
 
 For a fresh checkout, run Compose directly in `my-map`. To also run it from the parent directory, copy `local/workspace-compose.yaml.example` to `../compose.yaml` once.
+
+## Refresh commercial rentals
+
+The local `address-scheduler` and `bgproperties-scheduler` services run immediately at startup and every 30 minutes while Docker is running and the host is awake. Inspect the next scan in UTC with `docker compose logs --tail 10 address-scheduler bgproperties-scheduler`. For BulgarianProperties use `docker compose stop bgproperties-scheduler` and `docker compose start bgproperties-scheduler`. Pause Address.bg with `docker compose stop address-scheduler` and resume with `docker compose start address-scheduler`. Never remove the pgdata volume if you want to keep history.
+
+**Changes** shows the most recent monthly rent difference for each active listing with comparable prices. Expand a row for the original snapshot, first live observation and subsequent changes in rent or area. Dates indicate when we observed the terms. The **Archive** includes historical-only and withdrawn listings. It does not imply a lease was signed. No data was collected between the April snapshot and the first December scan.
+
+To collect an extra scan between scheduled runs, use
+
+```sh
+docker compose run --rm --build --no-deps address-collector --apply
+docker compose run --rm --build --no-deps bgproperties-collector --apply
+```
+
+Omit `--apply` for a live preview. The job requires network access. The collector uses the Compose database over its internal network. It keeps the April tables and manual listings intact. Failures leave the last complete projection available. The layer shows legacy pins until the first successful collection.
+
+Open **Map Layers → Commercial rentals**. Choose a portal or property type and set maximum monthly rent or minimum area to filter both pins and rows. Price filters use starting prices and exclude unknown rents. Area ranges match when the upper end reaches your minimum. Confirm available units with the listing. The **Possible match** link suggests nearby listings on the other portal with the same type, compatible floors and similar area. The records stay separate. Use **No pin** to browse rentals with unknown locations or **On map** to zoom to a portal pin. Search by Bulgarian neighborhood, property type or offer ID. Each portal time is its last successful observation in Sofia time. The visible map checks the local API every minute and on tab return. This does not trigger a new crawl.
 
 ## Optional host workflows
 

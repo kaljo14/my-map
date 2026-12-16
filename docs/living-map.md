@@ -1,6 +1,6 @@
 # From Sofia snapshots to a living commercial property map
 
-Handoff dated 2026-12-16. Phase 1 covers local development. Everything under Phase 2 is a proposal. No scraper, import endpoint, migration, cluster operation or scheduled job was run during this audit.
+Handoff dated 2026-12-16. Phase 1 covers local development. Phase 2 begins with a local collector and replay path. Later rollout steps remain proposals. No scraper, import endpoint, migration, cluster operation or scheduled job was run during this audit.
 
 ## Product goal
 
@@ -51,7 +51,7 @@ SELECT matviewname, ispopulated FROM pg_matviews WHERE schemaname='public' ORDER
 SQL
 ```
 
-### Where data stops today
+### Where data stopped at the Phase 1 audit
 
 | Surface | Verified behavior | Consequence |
 | --- | --- | --- |
@@ -63,16 +63,40 @@ SQL
 | migrations/000029, 000035, 000043 | Tile materializations depend on imported data. | Updating a base table can leave the served layer stale. |
 | map-infra/apps/places-scraper | Deployment, ingress and Envoy configuration for GeoPulse. | The name does not imply scheduled property collection. The Python scripts are separate. |
 
-## Phase 2 · plan only
+## Phase 2 · Address.bg collection and publication
 
-### Next agent's first PR
+### First PR · collect listings directly from Address.bg
 
-Start in **neofyis-geopulse**. Build a deterministic, offline Address.bg replay against a disposable PostGIS test database. Read scraper/scrape_address.py, migrations 000037–000044, internal/store/adres_locations.go and cmd/main.go. Check the latest migration number before allocating one. Do not execute the existing scraper entry points against a real database. Implement the following small slice before adding any scheduler.
+The input is the public Sofia commercial rental search on Address.bg. No partner API, export, user file or AI extraction service is needed. Use a deterministic Python collector with the existing estate type filter and a Go CLI that can run the collector directly or replay its versioned output.
 
-1. Extract a pure adapter accepting one parsed source record and returning a typed observation or a rejection with reason. Build sanitized synthetic fixtures matching the existing JSONL shape. Include Bulgarian text, decimals, missing coordinates, a reused URL, a changed price and a malformed row. Keep actual dumps, raw pages and personal contacts out of Git.
-2. Add additive migrations for sources, runs, observations, current offers and events as described below. Keep all three existing listing tables and routes working. Use a single database writer in GeoPulse or its CLI. Have the Python adapters emit the same versioned format. Do not give each collector its own publication logic.
-3. Add a proposed CLI such as `go run ./cmd/ingest replay --source address --file testdata/address.jsonl --dry-run`. Default to validation and a count diff. Local writes require an explicit disposable target. Distinguish replay/backfill from live observation time. No HTTP, geocoder calls, alerts or production credentials in fixture tests.
-4. Demonstrate two identical imports, then an update, then a broken page. Assert the event log, current rows, run status, original first-seen time and missing-coordinate queue. Exercise failure after staging and before commit. Capture the commands and results in the backend README. This is the first review boundary.
+1. Check source terms, robots rules and permitted retention before live use. Make network access explicit. Use one rate-limited worker, bounded retries and same-origin links. Stop on access denial, redirects or challenge pages.
+2. Parse the HTML-encoded Vue `:offers-object` attribute on each search page. Verify page numbers, stable totals, distinct IDs and terminal coverage. For offers missing a pin, inspect their detail page for map coordinates and floor. Keep unknown locations unplaced. Never save contact fields, descriptions or raw HTML.
+3. Stream a versioned scan with source time and completion evidence to the same validator and transactional writer as replay. Preserve the previous state on any incomplete scan. Keep the existing map routes and tables untouched.
+4. Test search and detail pages with synthetic HTML and a mock HTTP transport, including failures mid-crawl. Test the whole collector-to-PostGIS path locally. Verify live markup and coverage in an authorized shadow pilot before scheduling.
+
+### Live verification · 2026-12-16
+
+With owner authorization, the collector matched all 50 offers to HTML links across three live Sofia search pages. Publication into disposable PostGIS produced 29 valid pins and 21 unplaced offers after detail checks. The current filter includes two land plots. Review that scope before enabling regular collection. The test did not change map reads or production data. The next rollout check is a sustained shadow comparison before enabling any scheduled publication.
+
+### Persistent local map · 2026-12-16
+
+The local Compose API migrated the restored volume to 45. A manual live collection published 50 rentals, 29 positioned and 21 unplaced. The guest map reads `/api/local/address-offers` and refreshes the projection every minute while visible. Use the [local runbook](../README.md) to collect again. The old API still serves the April pins. The local Compose scheduler now collects every 30 minutes, separately from disposable replay. No production rollout is enabled.
+
+Migration 46 preserves the 51 original April observations for comparison. The first December scan matched 21 by offer ID, including eight lower and two higher asking rents. Thirty older offers remain in Archive. Two of the ten rent changes also had area changes. The UI shows the first observations and rent or area changes with timestamps and EUR/m². Full observations are retained even on unchanged scans. No prices are inferred for the gap between April and December.
+
+### BulgarianProperties and unified local map · 2026-12-16
+
+The local Compose stack runs separate Address.bg and BulgarianProperties workers every 30 minutes. Migration 47 preserves 19 historical BulgarianProperties listings. The public Sofia shop catalogue returned 56 cards across two pages, of which 14 were monthly rentals. All 14 had approximate pins. Four matched April IDs and URLs, and 15 remained historical. The shop catalogue includes some offices and restaurants. Broader office and warehouse coverage remains unverified.
+
+The shared writer isolates source identity, completeness checks, cursors, events and lifecycle state. The local `/api/local/rental-offers` endpoint serves both portals with separate scan clocks. **Commercial rentals** showed 64 current offers, 43 positioned, 21 unplaced and 45 archived. Filter by portal, type, maximum asking rent or minimum area. Starting prices and area ranges are labeled. Possible matches require different portals, compatible floor and type, distance within 100 m and area difference within 3%. These suggestions never merge offers.
+
+Next, verify ongoing coverage and removals, review potential matches, add stale-source indicators and formalize the shared read contract and pagination before production rollout. No production cluster changes have been made.
+
+### First PR · offline acceptance
+
+In **neofyis-geopulse**, run `sh test/address-ingest.sh` after installing the scraper requirements as described in the backend README. This uses synthetic HTML, a simulated HTTP client and a fresh PostGIS container. The live path is `go run ./cmd/ingest collect --live --dry-run` with the Python environment activated, after access review. It needs no import file. The legacy scraper entry point now requires explicit live mode and emits observations only.
+
+Migration 000045 adds the ingestion tables alongside the legacy listings. Validate two identical imports, a price change, a malformed final row, an interrupted commit, overlapping runs, a large count drop, withdrawal and relisting. Check first-seen time, unplaced offers, the event log and cursor. Local writes require an explicitly marked disposable database. Do not schedule, enable alerts or change map reads at this boundary.
 
 ### Storage and publication contract
 
@@ -96,8 +120,8 @@ Use Postgres/PostGIS and one bounded worker initially. Keep Python for HTML pars
 
 ### Delivery sequence after the first PR
 
-1. **Second adapter and reads.** Replay BulgarianProperties through the same writer. Backfill existing rows with original timestamps and a baseline marker. Compare counts to legacy reads. Define the new contract in typespec and regenerate API code using repository tooling. Add bounding box, source, offer type, price, area, quality, status, changed-since and stable cursor pagination. Include an unplaced list, per-source freshness and event feed. Preserve manual IDs, authors and permissions. Review Envoy, nginx and Vite routes together.
-2. **Living map.** Add a unified commercial layer with source filters, list and map selection, new-since-last-visit, price history and approximate badges. Render untrusted fields as text and allow only validated HTTP(S) links. Poll the change cursor every 60 seconds while visible, refresh on refocus and apply removals to cached GeoJSON. Defer push transport until needed. Make UTC storage and Europe/Sofia display explicit. Saved search matches should surface in-app first. External alerts require opt-in and idempotent delivery.
+1. **Shared production reads.** The second adapter and local baseline are in place. Define the new contract in typespec and regenerate API code using repository tooling. Add bounding box, source, offer type, price, area, quality, status, changed-since and stable cursor pagination. Include an unplaced list, per-source freshness and event feed. Preserve manual IDs, authors and permissions. Review Envoy, nginx and Vite routes together.
+2. **Living map.** Extend the local unified commercial layer with new-since-last-visit indicators. Render untrusted fields as text and allow only validated HTTP(S) links. Poll the change cursor every 60 seconds while visible, refresh on refocus and apply removals to cached GeoJSON. Defer push transport until needed. Make UTC storage and Europe/Sofia display explicit. Saved search matches should surface in-app first. External alerts require opt-in and idempotent delivery.
 3. **Live pilot.** Run one approved source in shadow mode with no user alerts. Compare listings to portal results manually, including missing coordinates and removals. If permitted, start with a 30-minute discovery interval, changed detail pages only and one daily complete reconciliation. Measure publication delay separately from first observation. Target 95% of accepted changes visible within two minutes of successful publication. Never promise listing-to-map latency without reliable upstream publication times.
 4. **Context refresh.** Pilot SofiaPlan neighborhoods (297) and property prices (624), then zoning (292) and investigate empty parameters (502). Stage a full version per layer, validate content type, required properties, CRS conversion including BGS2005, geometry validity, Sofia extent and count drift. Promote atomically while preserving view dependencies and stable table names. Keep the prior version for rollback. Test a malformed final feature and an unknown layer selector. Neither may publish. Replace fire-and-forget success with per-dataset outcomes.
 5. **Derived data.** Inventory dependencies using migrations and pg_depend. Refresh affected materialized views in order after promotion, including pedestrian, food access and traffic dependencies. Use concurrent refresh only for populated views with suitable unique indexes. Serialize heavy work on the Pi. Record base and served versions separately until catalog, nonempty tile, expected attributes and rendered sample pass. Retry a failed refresh without refetching. Restore prior data and refresh dependents if validation fails.

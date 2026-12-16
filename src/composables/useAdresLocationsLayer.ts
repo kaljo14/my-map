@@ -1,13 +1,39 @@
-import { ref } from 'vue';
+import { pickingBuilding } from './buildingPicker';
+import { computed, reactive, ref, watch } from 'vue';
 import maplibregl, { type Map as MapLibreMap } from 'maplibre-gl';
-import AdresLocationsAPI, { type AdresLocation } from '@/api/adresLocations';
+import AdresLocationsAPI, { areaLabel, category, possibleMatch, portalName, rentLabel, type Portal, addressLink, rentChange, sofiaDate, type AddressOffer, type AdresLocation } from '@/api/adresLocations';
 
 const PURPLE = '#7c3aed';
 const PURPLE_TRANSLUCENT = 'rgba(124, 58, 237, 0.3)';
 
 export function useAdresLocationsLayer() {
     const showAdresLocations = ref(false);
-    const listings = ref<AdresLocation[]>([]);
+    const all = ref<AddressOffer[]>([]);
+    const archived = ref<AddressOffer[]>([]);
+    const clocks = ref<Record<Portal, string | null>>({ address: null, bgproperties: null });
+    const filters = reactive({ source: '', kind: '', maxRent: '' as number | '', minArea: '' as number | '' });
+    const kinds = computed(() => [...new Set([...all.value, ...archived.value].map(category))].sort());
+    function matches(o: AddressOffer) {
+        return (!filters.source || filters.source === o.source)
+            && (!filters.kind || filters.kind === category(o))
+            && (filters.maxRent === '' || (o.price_eur != null && o.price_eur <= filters.maxRent))
+            && (filters.minArea === '' || (o.area_max_sqm ?? o.area_sqm ?? 0) >= filters.minArea);
+    }
+    const listings = computed(() => all.value.filter((o): o is AdresLocation =>
+        o.lat != null && o.lng != null && matches(o)));
+    const unplaced = computed(() => all.value.filter(o => (o.lat == null || o.lng == null) && matches(o)));
+    const archive = computed(() => archived.value.filter(matches));
+    const possibleMatches = computed(() => {
+        const links = new Map<string, AddressOffer[]>();
+        for (const a of all.value) {
+            const candidates = all.value.filter(b => possibleMatch(a, b));
+            if (candidates.length) links.set(a.source + ':' + a.offer_id, candidates);
+        }
+        return links;
+    });
+    const observedAt = ref<string | null>(null);
+    const failed = ref(false);
+    const local = import.meta.env.VITE_LOCAL_GUEST === true;
 
     let activePopup: maplibregl.Popup | null = null;
     let cachedGeoJSON: GeoJSON.FeatureCollection | null = null;
@@ -22,6 +48,7 @@ export function useAdresLocationsLayer() {
                     coordinates: [l.lng, l.lat],
                 },
                 properties: {
+                    portal: l.source ?? "address",
                     offer_id: l.offer_id,
                     url: l.url,
                     property_type: l.property_type ?? '',
@@ -45,78 +72,74 @@ export function useAdresLocationsLayer() {
         return `Floor ${floor}`;
     }
 
-    function buildPopupHTML(props: Record<string, any>): string {
-        const typeColors: Record<string, string> = {
-            'Магазин': '#16a34a',
-            'Офис': '#2563eb',
-            'Цех/Склад': '#d97706',
-            'Офис Сграда/Търговски център': '#7c3aed',
-        };
-        const typeColor = typeColors[props.property_type] || PURPLE;
-        const typeBadge = props.property_type
-            ? `<span style="display:inline-block;padding:2px 8px;border-radius:4px;font-size:0.7rem;font-weight:600;background:${typeColor}20;color:${typeColor}">${props.property_type}</span>`
-            : '';
-
-        const parts: string[] = [
-            `<div style="font-family:system-ui;min-width:220px;max-width:320px">`,
-        ];
-
-        // Title: property type + neighborhood
-        const title = [props.property_type, props.neighborhood].filter(Boolean).join(' \u2014 ');
-        if (title) {
-            parts.push(`<h3 style="margin:0 0 6px 0;font-size:1.05rem;font-weight:700;color:#131314">${title}</h3>`);
+    function openOffer(map: MapLibreMap, offer: AdresLocation) {
+        const content = document.createElement('div');
+        content.style.cssText = 'min-width:215px;color:#18181b;padding:6px;line-height:1.6;font:14px/1.65 system-ui';
+        function line(text: string, style = '') {
+            const row = document.createElement('div');
+            row.textContent = text;
+            row.style.cssText = style;
+            content.append(row);
         }
-
-        if (typeBadge) {
-            parts.push(typeBadge);
+        line([offer.property_type, offer.neighborhood].filter(Boolean).join(' · '), 'font-weight:700;font-size:16px');
+        line(rentLabel(offer), 'font-weight:650');
+        line([areaLabel(offer), offer.price_per_sqm && '€' + offer.price_per_sqm.toFixed(2) + '/m²',
+            formatFloor(offer.floor ?? null)].filter(Boolean).join(' · '));
+        if (offer.vat && offer.vat !== 'unknown') line('VAT ' + offer.vat);
+        const change = rentChange(offer);
+        if (change) {
+            line(change.label + ' from €' + change.previous.price_eur?.toLocaleString() + '/mo', 'font-weight:600');
+            line('Previous observation · ' + sofiaDate(change.previous.observed_at), 'color:#666;font-size:12px');
+            if (change.areaChanged) line('Area changed from ' + change.previous.area_sqm + ' m²');
         }
-
-        // Info grid
-        const gridItems: string[] = [];
-
-        if (props.area_sqm) {
-            gridItems.push(`<div><span style="color:#6b7280;font-size:0.75rem">Area</span><br><strong>${props.area_sqm.toLocaleString()} m\u00B2</strong></div>`);
+        if (offer.address_text) line(offer.address_text);
+        line('Approximate location', 'color:#666;font-size:12px');
+        if (offer.missing_count) line('Missing from latest scan');
+        const href = addressLink(offer.url);
+        if (href) {
+            const link = document.createElement('a');
+            link.href = href;
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            link.style.cssText = 'color:#6d28d9;font-weight:600';
+            link.textContent = 'View on ' + portalName(offer.source) + ' →';
+            content.append(link);
         }
-        if (props.price_eur) {
-            gridItems.push(`<div><span style="color:#6b7280;font-size:0.75rem">Price</span><br><strong>\u20AC${props.price_eur.toLocaleString()}/mo</strong></div>`);
-        }
-        if (props.price_per_sqm) {
-            gridItems.push(`<div><span style="color:#6b7280;font-size:0.75rem">\u20AC/m\u00B2</span><br><strong>\u20AC${props.price_per_sqm.toFixed(2)}</strong></div>`);
-        }
-        if (props.floor !== null && props.floor !== undefined) {
-            gridItems.push(`<div><span style="color:#6b7280;font-size:0.75rem">Floor</span><br><strong>${formatFloor(props.floor)}</strong></div>`);
-        }
-
-        if (gridItems.length > 0) {
-            parts.push(`<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;margin:10px 0 0;font-size:0.85rem;color:#1f2937">${gridItems.join('')}</div>`);
-        }
-
-        if (props.neighborhood) {
-            parts.push(`<p style="margin:8px 0 0;font-size:0.8rem;color:#6b7280">\uD83D\uDCCD ${props.neighborhood}</p>`);
-        }
-
-        if (props.address_text) {
-            // Clean up whitespace from scraped address
-            const cleanAddr = props.address_text.replace(/[\r\n\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
-            if (cleanAddr.length > 0 && cleanAddr.length < 120) {
-                parts.push(`<p style="margin:4px 0 0;font-size:0.8rem;color:#6b7280">${cleanAddr}</p>`);
-            }
-        }
-
-        // Link to address.bg listing
-        if (props.url) {
-            parts.push(`<div style="margin:10px 0 0"><a href="${props.url}" target="_blank" rel="noopener" style="color:${PURPLE};text-decoration:none;font-size:0.85rem;font-weight:600">View on address.bg \u2192</a></div>`);
-        }
-
-        parts.push('</div>');
-        return parts.join('');
+        activePopup?.remove();
+        activePopup = new maplibregl.Popup({ offset: 12, maxWidth: '340px' })
+            .setLngLat([offer.lng, offer.lat]).setDOMContent(content).addTo(map);
     }
 
-    async function ensureLayers(map: MapLibreMap) {
-        if (!cachedGeoJSON) {
-            listings.value = await AdresLocationsAPI.getListings();
-            cachedGeoJSON = buildGeoJSON(listings.value);
+    async function load() {
+        const snapshot = local ? await AdresLocationsAPI.current() : null;
+        if (snapshot?.observed_at) {
+            if (snapshot.clocks.address === clocks.value.address && snapshot.clocks.bgproperties === clocks.value.bgproperties) return;
+            clocks.value = snapshot.clocks;
+            archived.value = snapshot.archive;
+            all.value = snapshot.offers;
+            observedAt.value = snapshot.observed_at;
+        } else {
+            all.value = await AdresLocationsAPI.getListings();
+            archived.value = [];
+            observedAt.value = null;
         }
+        activePopup?.remove();
+        cachedGeoJSON = buildGeoJSON(listings.value);
+    }
+
+    let currentMap: MapLibreMap | null = null;
+    watch(filters, () => {
+        activePopup?.remove();
+        if (!cachedGeoJSON) return;
+        cachedGeoJSON = buildGeoJSON(listings.value);
+        const source = currentMap?.getSource('adres-locations') as maplibregl.GeoJSONSource | undefined;
+        source?.setData(cachedGeoJSON);
+    });
+
+    async function ensureLayers(map: MapLibreMap) {
+        currentMap = map;
+        if (!cachedGeoJSON || local) await load();
+        if (!cachedGeoJSON) return;
 
         if (!map.getSource('adres-locations')) {
             map.addSource('adres-locations', {
@@ -139,6 +162,9 @@ export function useAdresLocationsLayer() {
                     ],
                     'circle-color': [
                         'match', ['get', 'property_type'],
+                        'Shop', '#16a34a',
+                        'Office', '#2563eb',
+                        'Offices', '#2563eb',
                         'Магазин', '#16a34a',
                         'Офис', '#2563eb',
                         'Цех/Склад', '#d97706',
@@ -173,12 +199,9 @@ export function useAdresLocationsLayer() {
             // Click handler
             map.on('click', 'adres-locations-circle', (e) => {
                 const feature = e.features?.[0];
-                if (!feature) return;
-                activePopup?.remove();
-                activePopup = new maplibregl.Popup({ offset: 12, maxWidth: '340px' })
-                    .setLngLat(e.lngLat)
-                    .setHTML(buildPopupHTML(feature.properties))
-                    .addTo(map);
+                if (!feature || pickingBuilding(map)) return;
+                const offer = listings.value.find(row => row.offer_id === feature.properties.offer_id && (row.source ?? "address") === feature.properties.portal);
+                if (offer) openOffer(map, offer);
             });
 
             map.on('mouseenter', 'adres-locations-circle', () => {
@@ -197,9 +220,12 @@ export function useAdresLocationsLayer() {
         if (!map) return;
         showAdresLocations.value = !showAdresLocations.value;
         try {
-            await ensureLayers(map);
+            if (showAdresLocations.value) await ensureLayers(map);
+            else activePopup?.remove();
+            failed.value = false;
         } catch (e) {
-            showAdresLocations.value = !showAdresLocations.value;
+            failed.value = true;
+            if (!local) showAdresLocations.value = false;
             console.error('[AdresLocations] Failed to load listings:', e);
             return;
         }
@@ -213,14 +239,21 @@ export function useAdresLocationsLayer() {
 
     const refresh = async (map: MapLibreMap | null) => {
         if (!map) return;
-        cachedGeoJSON = null;
-        listings.value = await AdresLocationsAPI.getListings();
-        cachedGeoJSON = buildGeoJSON(listings.value);
-        const source = map.getSource('adres-locations') as maplibregl.GeoJSONSource | undefined;
-        if (source) source.setData(cachedGeoJSON);
+        try {
+            await ensureLayers(map);
+            failed.value = false;
+            if (showAdresLocations.value) {
+                for (const id of ['adres-locations-circle', 'adres-locations-halo']) {
+                    if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', 'visible');
+                }
+            }
+        } catch {
+            failed.value = true;
+        }
     };
 
     return {
+        filters, clocks, kinds, possibleMatches, observedAt, unplaced, archive, failed, openOffer,
         showAdresLocations,
         listings,
         toggleAdresLocations,

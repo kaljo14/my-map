@@ -107,6 +107,8 @@ import BaseModal from '../ui/BaseModal.vue';
 
 const props = defineProps<{
   show: boolean;
+  fromBuilding?: boolean;
+  initialAddress?: string;
 }>();
 
 const emit = defineEmits<{
@@ -128,12 +130,12 @@ const form = reactive({
 watch(() => props.show, (val) => {
   if (val) {
     form.title = '';
-    form.address = '';
+    form.address = props.initialAddress ?? '';
     form.size_sqm = undefined;
     form.price_eur = undefined;
     form.listing_url = '';
     form.google_maps_url = '';
-    form.is_exact = true;
+    form.is_exact = !props.fromBuilding;
   }
 });
 

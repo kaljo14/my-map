@@ -1,3 +1,4 @@
+import { pickingBuilding } from './buildingPicker';
 import { ref } from 'vue';
 import maplibregl, { type Map as MapLibreMap } from 'maplibre-gl';
 import RetailListingsAPI, { type RetailListing } from '@/api/retailListings';
@@ -137,7 +138,7 @@ export function useRetailListingsLayer() {
             for (const layerId of ['retail-listings-exact', 'retail-listings-approx']) {
                 map.on('click', layerId, (e) => {
                     const feature = e.features?.[0];
-                    if (!feature) return;
+                    if (!feature || pickingBuilding(map)) return;
                     activePopup?.remove();
                     activePopup = new maplibregl.Popup({ offset: 12 })
                         .setLngLat(e.lngLat)
