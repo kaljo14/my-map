@@ -621,7 +621,7 @@ footer button {
 }
 @media (max-width: 767px), (pointer: coarse) {
   .picker {
-    bottom: 76px;
+    bottom: max(34px, env(safe-area-inset-bottom));
     max-height: 48%;
     right: 12px;
   }

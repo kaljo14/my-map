@@ -46,6 +46,7 @@ a:hover {
 body {
   margin: 0;
   min-height: 100vh;
+  min-height: 100dvh;
 }
 
 h1 {
@@ -80,6 +81,7 @@ button:focus-visible {
 
 #app {
   height: 100vh;
+  height: 100dvh;
 }
 
 

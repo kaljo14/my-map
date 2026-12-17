@@ -34,6 +34,7 @@
     <div class="panel-footer">
       <MapStyleSwitcher @switch="$emit('switchBaseLayer', $event)" />
       <LanguageSwitcher />
+      <button v-if="isMobile" class="logout" @click="$emit('logout')">{{ $t('common.logout') }}</button>
     </div>
   </div>
 </template>
@@ -65,6 +66,7 @@ defineProps<{
 }>();
 
 defineEmits<{
+  (e: 'logout'): void;
   (e: 'togglePlaceType', category: string): void;
   (e: 'toggleClustering'): void;
   (e: 'toggleGroceryTagFilter', tag: string): void;
@@ -117,5 +119,33 @@ defineEmits<{
   display: flex;
   flex-direction: row;
   gap: 8px;
+}
+
+@media (max-width: 767px), (pointer: coarse) {
+  .panel-scroll { overscroll-behavior: contain; }
+  .panel-scroll :deep(.layer-cards) {
+    grid-template-columns: repeat(auto-fit, minmax(136px, 1fr));
+  }
+  .panel-footer {
+    padding: 8px 10px max(8px, env(safe-area-inset-bottom));
+    flex-wrap: wrap;
+  }
+  .panel-footer button {
+    min-height: 44px;
+    color: #e4dbd1;
+  }
+  .logout {
+    margin-left: auto;
+    padding: 0 8px;
+    border: none;
+    background: transparent;
+    font-size: 0.875rem;
+  }
+  .panel-scroll :deep(.toggle-row--sidebar),
+  .panel-scroll :deep(.layer-card) {
+    min-height: 44px;
+    color: #d6cdc4;
+  }
+  .panel-scroll :deep(.section-chevron) { color: #c4b8ae; opacity: 1; }
 }
 </style>

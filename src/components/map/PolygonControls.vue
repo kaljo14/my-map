@@ -101,4 +101,16 @@ defineEmits<{
   color: #10b981;
   white-space: nowrap;
 }
+
+@media (max-width: 767px), (pointer: coarse) {
+  .polygon-controls {
+    width: max-content;
+    max-width: calc(100% - 20px);
+    flex-wrap: wrap;
+    justify-content: center;
+    bottom: max(34px, env(safe-area-inset-bottom));
+  }
+  .drawing-hint { width: 100%; text-align: center; }
+  .polygon-btn { min-height: 44px; }
+}
 </style>

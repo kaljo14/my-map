@@ -160,4 +160,21 @@ input::placeholder {
   color: rgba(245, 240, 232, 0.5);
   font-size: 13px;
 }
+
+@media (max-width: 767px), (pointer: coarse) {
+  .geocoding-search {
+    left: 64px;
+    right: 10px;
+    width: auto;
+    max-width: 420px;
+    z-index: 1600;
+  }
+  .search-input-wrapper { height: 44px; border-radius: 12px; }
+  .search-input-wrapper:focus-within { border-color: #d97757; }
+  input { font-size: 16px; }
+  input::placeholder { color: #c4b8ae; }
+  .clear-btn { width: 44px; height: 44px; margin-right: -10px; justify-content: center; }
+  .results-dropdown { max-height: 45dvh; overflow-y: auto; overscroll-behavior: contain; }
+  .results-dropdown li { min-height: 44px; }
+}
 </style>

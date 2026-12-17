@@ -3,9 +3,11 @@
     <AppHeader v-if="!isMobile" />
 
     <div class="content-wrapper">
-      <!-- Sidebar Wrapper -->
-      <div class="sidebar-wrapper" :class="{ closed: !isSidebarOpen }" style="z-index:2000">
+      <div v-if="isMobile && isSidebarOpen" class="drawer-backdrop" @click="isSidebarOpen = false"></div>
+      <div class="sidebar-wrapper" :class="{ closed: !isSidebarOpen }" @keydown.esc="isSidebarOpen = false">
         <AnalysisPanel
+          :inert="!isSidebarOpen"
+          @logout="logout"
           :isMobile="isMobile"
           :placeTypes="placeTypesForPanel"
           :enableClustering="enableClustering"
@@ -32,11 +34,17 @@
 
         <button
           class="sidebar-toggle"
+          :aria-expanded="isSidebarOpen"
           @click="isSidebarOpen = !isSidebarOpen"
           :aria-label="isSidebarOpen ? 'Close sidebar' : 'Open sidebar'"
           title="Toggle Sidebar"
         >
-          <svg
+          <svg v-if="isMobile" width="24" height="24" viewBox="0 0 24 24" fill="none"
+            stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+            <path v-if="isSidebarOpen" d="M6 6l12 12M18 6L6 18" />
+            <path v-else d="M12 3 2 8l10 5 10-5zM2 12l10 5 10-5M2 16l10 5 10-5" />
+          </svg>
+          <svg v-else
             class="toggle-icon"
             :class="{ rotated: isSidebarOpen }"
             viewBox="0 0 16 16"
@@ -50,7 +58,7 @@
       </div>
 
       <!-- Map -->
-      <div class="map-wrapper" :class="{ 'drawing-cursor': isDrawingMode, 'pin-cursor': isPinMode, 'listing-cursor': isAddListingMode }">
+      <div :inert="isMobile && isSidebarOpen" class="map-wrapper" :class="{ 'drawing-cursor': isDrawingMode, 'pin-cursor': isPinMode, 'listing-cursor': isAddListingMode }">
         <MapStats v-if="!picking"
           :isMobile="isMobile"
           :filteredCount="totalFilteredCount"
@@ -69,6 +77,7 @@
         </template>
 
         <PolygonControls
+          v-if="!isMobile || isDrawingMode"
           :isDrawingMode="isDrawingMode"
           :hasActivePolygon="!!activePolygon"
           :vertexCount="drawingVertices.length"
@@ -126,7 +135,6 @@
       @cancel="cancelDelete"
     />
 
-    <BottomNav v-if="isMobile" @logout="logout" />
   </div>
 </template>
 
@@ -160,7 +168,6 @@ import RetailListingModal from './map/RetailListingModal.vue';
 import DeleteConfirmModal from './map/DeleteConfirmModal.vue';
 import AppHeader from './map/AppHeader.vue';
 import MapStats from './map/MapStats.vue';
-import BottomNav from './map/BottomNav.vue';
 import LocationComparisonPanel from './map/LocationComparisonPanel.vue';
 import AreaAnalysisPanel from './map/AreaAnalysisPanel.vue';
 import PolygonControls from './map/PolygonControls.vue';
@@ -177,7 +184,7 @@ function onSwitchBaseLayer(name: string) {
 }
 
 const { isMobile } = useMobileDetection();
-const isSidebarOpen = ref(true);
+const isSidebarOpen = ref(false);
 const enableClustering = ref(true);
 
 const {
@@ -354,6 +361,12 @@ const areaStats = computed(() =>
     })
 );
 
+watch([isDrawingMode, isPinMode, isAddListingMode, isComparisonOpen], (current, previous) => {
+  if (isMobile.value && current.some((active, index) => active && !previous[index])) {
+    isSidebarOpen.value = false;
+  }
+});
+
 // ── Map init ─────────────────────────────────────────────────────────────
 
 // Register composables during setup so Vue owns their watchers and cleanup.
@@ -374,7 +387,6 @@ onBeforeUnmount(() => {
 });
 
 onMounted(async () => {
-  isSidebarOpen.value = false;
   fetchAll();
 
   if (!mapContainer.value) return;
@@ -507,7 +519,52 @@ onMounted(async () => {
 .choose-building:hover { border-color: var(--color-accent); }
 .choose-building span { color: var(--color-accent); font-size: 18px; }
 @media (max-width: 767px), (pointer: coarse) {
-  .choose-building { bottom: 76px; }
+  .map-container { height: 100dvh; }
+  .drawer-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgb(0 0 0 / 40%);
+    z-index: 1900;
+  }
+  .sidebar-wrapper { width: min(380px, 100% - 64px); }
+  .sidebar-wrapper.closed { box-shadow: none; }
+  .sidebar-toggle, .sidebar-toggle:hover {
+    top: 10px;
+    right: -54px;
+    transform: none;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 1px solid rgb(255 255 255 / 15%);
+    border-radius: 12px;
+    color: #f5f0e8;
+    box-shadow: 0 3px 12px rgb(0 0 0 / 22%);
+  }
+  .map-wrapper .map-stats {
+    --stat-label-color: #d6cdc4;
+    top: 62px;
+    left: 10px;
+    transform: none;
+  }
+  .map-wrapper :deep(.maplibregl-ctrl-top-right) { top: 52px; }
+  .map-wrapper :deep(.maplibregl-ctrl-group button) {
+    width: 44px;
+    height: 44px;
+  }
+  .choose-building {
+    right: 52px;
+    bottom: max(10px, env(safe-area-inset-bottom));
+    min-height: 44px;
+  }
+  .map-wrapper .area-panel, .map-wrapper .comparison-panel {
+    top: auto;
+    bottom: 0;
+    right: 0;
+    width: min(100%, 400px);
+    max-height: min(54dvh, 100% - 64px);
+    border-radius: 16px 16px 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
 }
 
 .map-wrapper {
