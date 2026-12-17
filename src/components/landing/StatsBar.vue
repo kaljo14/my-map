@@ -24,7 +24,7 @@ let statsAnimated = false
 function animateCounters() {
   if (statsAnimated) return
   statsAnimated = true
-  const targets = [500, 3, 100]
+  const targets = [2, 4, 1]
   targets.forEach((target, i) => {
     const duration = 1800
     const start = performance.now()
@@ -42,9 +42,9 @@ function animateCounters() {
 const statsDisplay = computed(() => {
   const s = props.t.stats
   return [
-    { display: counters.value[0] + '+', label: s.businesses },
-    { display: counters.value[1] + '', label: s.metroLines },
-    { display: counters.value[2] + '+', label: s.gridCells },
+    { display: counters.value[0] + '', label: s.sources },
+    { display: counters.value[1] + '', label: s.filters },
+    { display: counters.value[2] + '', label: s.maps },
     { display: s.cityName, label: s.cityLabel },
   ]
 })

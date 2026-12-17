@@ -22,7 +22,7 @@
 
     <QuoteSection :t="t" />
 
-    <EarlyAccessForm :t="t" />
+    <MapAccess :t="t" />
 
     <LandingFooter :t="t" />
   </div>
@@ -39,7 +39,7 @@ import ShowcaseSection from '@/components/landing/ShowcaseSection.vue'
 import FeatureGrid from '@/components/landing/FeatureGrid.vue'
 import HowItWorksSection from '@/components/landing/HowItWorksSection.vue'
 import QuoteSection from '@/components/landing/QuoteSection.vue'
-import EarlyAccessForm from '@/components/landing/EarlyAccessForm.vue'
+import MapAccess from '@/components/landing/MapAccess.vue'
 import LandingFooter from '@/components/landing/LandingFooter.vue'
 
 const { lang, t, toggleLang } = useLandingTranslations()

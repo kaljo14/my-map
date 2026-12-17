@@ -14,7 +14,7 @@
         <button class="lang-toggle" @click="$emit('toggleLang')">
           {{ lang === 'en' ? 'БГ' : 'EN' }}
         </button>
-        <a href="#early-access" class="nav-cta">{{ t.nav.cta }}</a>
+        <RouterLink to="/map" class="nav-cta">{{ t.nav.cta }}</RouterLink>
       </div>
     </div>
   </nav>
