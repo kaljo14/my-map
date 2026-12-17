@@ -1,86 +1,25 @@
 <template>
-  <section id="early-access" class="early-access reveal-section">
+  <section id="open-map" class="early-access reveal-section">
     <div class="ea-glow" aria-hidden="true"></div>
     <div class="ea-inner">
-      <div class="section-label">{{ t.earlyAccess.label }}</div>
-      <h2 class="ea-title">{{ t.earlyAccess.title }}</h2>
-      <p class="ea-sub">{{ t.earlyAccess.sub }}</p>
+      <div class="section-label">{{ t.access.label }}</div>
+      <h2 class="ea-title">{{ t.access.title }}</h2>
+      <p class="ea-sub">{{ t.access.sub }}</p>
 
-      <form class="ea-form" @submit.prevent="handleSubmit" v-if="!submitted">
-        <div class="ea-fields">
-          <input
-            v-model="form.name"
-            type="text"
-            :placeholder="t.earlyAccess.namePlaceholder"
-            required
-            class="ea-input"
-          />
-          <input
-            v-model="form.email"
-            type="email"
-            :placeholder="t.earlyAccess.emailPlaceholder"
-            required
-            class="ea-input"
-          />
-          <select v-model="form.category" class="ea-input ea-select" required>
-            <option value="" disabled>
-              {{ t.earlyAccess.categoryPlaceholder }}
-            </option>
-            <option
-              v-for="opt in t.earlyAccess.categories"
-              :key="opt.value"
-              :value="opt.value"
-            >
-              {{ opt.label }}
-            </option>
-          </select>
-        </div>
-        <button type="submit" class="btn-primary ea-btn">
-          <span>{{ t.earlyAccess.submit }}</span>
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 16 16"
-            fill="none"
-            aria-hidden="true"
-          >
-            <path
-              d="M3 8h10M9 4l4 4-4 4"
-              stroke="currentColor"
-              stroke-width="1.5"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-          </svg>
-        </button>
-      </form>
-
-      <div v-else class="submitted-state">
-        <div class="submitted-icon">
-          <span class="material-symbols-outlined">check_circle</span>
-        </div>
-        <p>{{ t.earlyAccess.submitted }}</p>
-      </div>
-
-      <p class="ea-fine">{{ t.earlyAccess.fine }}</p>
+      <RouterLink to="/map" class="btn-primary ea-btn">{{
+        t.footer.openMap
+      }}</RouterLink>
     </div>
   </section>
 </template>
 
 <script setup lang="ts">
-import { ref, reactive } from 'vue'
+import { RouterLink } from 'vue-router'
 import type { LandingTranslations } from '@/composables/useLandingTranslations'
 
 defineProps<{
   t: LandingTranslations
 }>()
-
-const submitted = ref(false)
-const form = reactive({ name: '', email: '', category: '' })
-
-function handleSubmit() {
-  submitted.value = true
-}
 </script>
 
 <style scoped>
@@ -179,43 +118,6 @@ function handleSubmit() {
   font-weight: 300;
   margin-bottom: 40px;
 }
-.ea-form {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-.ea-fields {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.ea-input {
-  background: var(--surface2);
-  border: 1px solid var(--border2);
-  border-radius: 6px;
-  padding: 12px 16px;
-  font-family: 'DM Sans', sans-serif;
-  font-size: 0.9rem;
-  color: var(--text);
-  outline: none;
-  transition: border-color 0.2s;
-  width: 100%;
-  -webkit-appearance: none;
-}
-.ea-input::placeholder {
-  color: var(--text-3);
-}
-.ea-input:focus {
-  border-color: var(--orange);
-}
-.ea-select {
-  cursor: pointer;
-  color: var(--text-2);
-}
-.ea-select option {
-  background: #1a1d24;
-  color: var(--text);
-}
 .btn-primary {
   display: inline-flex;
   align-items: center;
@@ -268,44 +170,6 @@ function handleSubmit() {
     0 8px 32px rgba(226, 123, 53, 0.5);
   transform: translateY(-2px);
 }
-.ea-fine {
-  margin-top: 16px;
-  font-size: 0.75rem;
-  color: var(--text-3);
-  line-height: 1.5;
-}
-.submitted-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  padding: 32px;
-}
-.submitted-icon .material-symbols-outlined {
-  font-size: 3rem;
-  color: var(--green);
-}
-.submitted-state p {
-  font-size: 1rem;
-  color: var(--text-2);
-}
-
-/* Material Symbols */
-.material-symbols-outlined {
-  font-family: 'Material Symbols Outlined';
-  font-weight: normal;
-  font-style: normal;
-  font-size: 24px;
-  line-height: 1;
-  letter-spacing: normal;
-  text-transform: none;
-  display: inline-block;
-  white-space: nowrap;
-  word-wrap: normal;
-  direction: ltr;
-  -webkit-font-smoothing: antialiased;
-}
-
 @media (max-width: 900px) {
   .early-access {
     background-size: cover;
@@ -328,10 +192,6 @@ function handleSubmit() {
   }
   .ea-title {
     font-size: clamp(1.6rem, 6vw, 2rem);
-  }
-  .ea-input {
-    font-size: 1rem;
-    padding: 14px 16px;
   }
   .ea-btn {
     padding: 15px 20px;

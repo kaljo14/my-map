@@ -49,7 +49,7 @@
       </ToggleRow>
 
       <ToggleRow
-        :label="localGuest ? 'Commercial rentals' : 'Address.bg Listings'"
+        label="Commercial rentals"
         variant="sidebar"
         :model-value="store.adresLocations.showAdresLocations"
         @toggle="store.toggleAdresLocations()"
@@ -58,7 +58,7 @@
           <span class="material-symbols-outlined">real_estate_agent</span>
         </template>
       </ToggleRow>
-      <AddressOffers v-if="localGuest && store.adresLocations.showAdresLocations" />
+      <AddressOffers v-if="store.adresLocations.showAdresLocations" />
       <div v-if="store.retailListings.showRetailListings && isAuthenticated" class="layer-action-inline">
         <button class="add-listing-btn" @click="$emit('startAddListing')">
           <span class="material-symbols-outlined" style="font-size:14px;line-height:1">add</span>
@@ -141,7 +141,7 @@ defineEmits<{
 
 const { t } = useI18n();
 const store = useLayerStore();
-const localGuest = import.meta.env.VITE_LOCAL_GUEST === true;
+
 
 const densityOptions = computed(() => [
   { value: 0,     label: t('map.filters.allAreas'),       color: '#3288bd' },

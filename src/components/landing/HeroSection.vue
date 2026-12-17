@@ -28,7 +28,7 @@
         <p class="hero-sub">{{ t.hero.sub }}</p>
 
         <div class="hero-actions">
-          <a href="#early-access" class="btn-primary">
+          <RouterLink to="/map" class="btn-primary">
             <span>{{ t.hero.ctaPrimary }}</span>
             <svg
               width="16"
@@ -45,10 +45,8 @@
                 stroke-linejoin="round"
               />
             </svg>
-          </a>
-          <RouterLink to="/map" class="btn-ghost">{{
-            t.hero.ctaSecondary
-          }}</RouterLink>
+          </RouterLink>
+          <a href="#how-it-works" class="btn-ghost">{{ t.hero.ctaSecondary }}</a>
         </div>
 
         <div class="hero-meta">

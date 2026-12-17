@@ -16,11 +16,11 @@
         <div class="screenshot-3d" :style="screenshotStyle">
           <div class="float-badge badge-tl">
             <div class="fb-icon">
-              <span class="material-symbols-outlined">content_cut</span>
+              <span class="material-symbols-outlined">square_foot</span>
             </div>
             <div class="fb-content">
-              <div class="fb-value">366</div>
-              <div class="fb-label">{{ t.map.barbershops }}</div>
+              <div class="fb-value">m²</div>
+              <div class="fb-label">{{ t.map.area }}</div>
             </div>
           </div>
 
@@ -45,9 +45,9 @@
             </div>
             <div class="fb-content">
               <div class="fb-value amber">
-                87<span class="fb-unit">/100</span>
+                €
               </div>
-              <div class="fb-label">{{ t.map.locationScore }}</div>
+              <div class="fb-label">{{ t.map.monthly }}</div>
             </div>
           </div>
 
@@ -63,14 +63,14 @@
                 }"
               ></div>
             </div>
-            <div class="fb-label">{{ t.map.opportunityZones }}</div>
+            <div class="fb-label">{{ t.map.history }}</div>
           </div>
 
           <div class="float-badge badge-bl">
             <div class="fb-dot-amber"></div>
             <div class="fb-content">
-              <div class="fb-value">3</div>
-              <div class="fb-label">{{ t.map.opportunityZones }}</div>
+              <div class="fb-value">€/m²</div>
+              <div class="fb-label">{{ t.map.unit }}</div>
             </div>
           </div>
 
@@ -81,11 +81,11 @@
                 <span class="dot yellow"></span>
                 <span class="dot green"></span>
               </div>
-              <span class="map-url">lonctus.app/map &middot; Sofia Analysis</span>
+              <span class="map-url">lonctus.com/map &middot; {{ t.stats.cityName }}</span>
             </div>
             <img
-              src="/app-screenshot.png"
-              alt="Lonctus map analysis showing Sofia with competitor density and location scoring"
+              src="/rental-map.png"
+              :alt="t.showcase.alt"
               class="app-img"
               loading="eager"
             />

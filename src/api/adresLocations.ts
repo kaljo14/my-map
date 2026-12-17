@@ -99,7 +99,7 @@ export function addressLink(url: string) {
 
 class AdresLocationsAPI {
     async current(): Promise<{ clocks: Record<Portal, string | null>; observed_at: string | null; offers: AddressOffer[]; archive: AddressOffer[] }> {
-        const response = await httpClient.get('/api/local/rental-offers');
+        const response = await httpClient.get('/api/rental-offers');
         if (!response.ok) throw new Error('Rentals unavailable');
         return response.json();
     }
