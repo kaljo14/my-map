@@ -9,6 +9,7 @@ RUN npm ci
 COPY . .
 
 ARG VITE_CLERK_PUBLISHABLE_KEY
+ARG VITE_CADASTRE_ENABLED=0
 RUN test -n "$VITE_CLERK_PUBLISHABLE_KEY" || (echo 'VITE_CLERK_PUBLISHABLE_KEY is required at build time' >&2; exit 1)
 # Pass the key directly to Vite so it takes precedence over env files.
 RUN VITE_CLERK_PUBLISHABLE_KEY="$VITE_CLERK_PUBLISHABLE_KEY" npm run build

@@ -33,3 +33,28 @@ test('only allow portal listing links', () => {
   assert.equal(addressLink(url.replace('.com/', '.com.invalid/')), undefined);
   assert.equal(addressLink('javascript:alert(1)'), undefined);
 });
+
+test('only confirmed links move a marker and preserve the original pin', async () => {
+  const { mapOffer } = await import('../src/api/adresLocations.ts');
+  const offer = { source: 'address', offer_id: 1, lat: null, lng: null };
+  assert.equal(mapOffer(offer), undefined);
+  const resolution = { status: 'building_confirmed', building_id: '1.2.3.4', lat: 42, lng: 23 };
+  assert.equal(mapOffer({ ...offer, resolution }).originalPin, null);
+  const original = { ...offer, lat: 42.1, lng: 23.1, resolution };
+  const marker = mapOffer(original);
+  assert.deepEqual(marker.originalPin, { lat: 42.1, lng: 23.1 });
+  assert.equal(marker.lat, 42);
+  assert.equal(original.lat, 42.1);
+});
+
+test('reverse lookup excludes stale and confirmed offers and keeps separate portals', async () => {
+  const { nearbyOffers } = await import('../src/api/adresLocations.ts');
+  const key = { version: 'v1', building_id: '1.2.3.4' };
+  const resolution = { version: 'v1', status: 'needs_review', candidates: [{ ...key, distance: 12, covers: false }] };
+  const row = { offer_id: 2, source: 'address', resolution };
+  const other = { ...row, source: 'bgproperties', resolution: { ...resolution, candidates: [{ ...key, distance: 0, covers: true }] } };
+  const rows = [row, other, { ...row, resolution: { ...resolution, version: 'v2' } },
+    { ...row, resolution: { ...resolution, status: 'unit_confirmed' } }];
+  assert.deepEqual(nearbyOffers(rows, key).map(x => x.offer.source), ['bgproperties','address']);
+  assert.deepEqual(nearbyOffers(rows, { ...key, building_id: '1.2.3.5' }), []);
+});

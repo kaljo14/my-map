@@ -37,7 +37,61 @@ export interface RentPoint extends Terms {
     baseline: boolean;
 }
 
+export interface Candidate {
+    building_id: string;
+    address?: string;
+    lat: number;
+    lng: number;
+    distance: number;
+    covers: boolean;
+}
+export interface Resolution {
+    status: 'land' | 'unlocated' | 'approximate' | 'needs_review' | 'building_confirmed' | 'unit_confirmed';
+    version: string;
+    fingerprint: string;
+    revision: number;
+    building_id?: string;
+    unit_id?: string;
+    address?: string;
+    lat?: number;
+    lng?: number;
+    shared: boolean;
+    rejected: number;
+    candidates: Candidate[];
+}
+export function locationLabel(r: Resolution) {
+    switch (r.status) {
+        case 'building_confirmed': return 'Confirmed building';
+        case 'unit_confirmed': return 'Confirmed unit';
+        case 'needs_review': return r.candidates.length + (r.candidates.length === 1 ? ' possible building' : ' possible buildings');
+        case 'land': return 'Land · no building';
+        case 'unlocated': return 'Location unknown';
+        case 'approximate': return 'Approximate pin · no nearby match';
+    }
+}
+// This shortlist is for the building overview only. Never assign these
+// offers to a unit or include them in the confirmed count.
+export function nearbyOffers(offers: AddressOffer[], key: {version:string; building_id:string}) {
+    return offers.flatMap(offer => {
+        const r = offer.resolution;
+        if (!r || r.version !== key.version || r.status !== 'needs_review') return [];
+        const candidate = r.candidates.find(c => c.building_id === key.building_id);
+        return candidate ? [{offer,candidate}] : [];
+    }).sort((a,b) => Number(b.candidate.covers) - Number(a.candidate.covers)
+        || a.candidate.distance - b.candidate.distance || a.offer.offer_id - b.offer.offer_id);
+}
+
+export function mapOffer(o: AddressOffer): AdresLocation | undefined {
+    const r = o.resolution;
+    if (r?.building_id && r.lat != null && r.lng != null) {
+        return {...o, lat:r.lat, lng:r.lng, originalPin:o.lat != null && o.lng != null ? {lat:o.lat,lng:o.lng} : null};
+    }
+    return o.lat != null && o.lng != null ? {...o,lat:o.lat,lng:o.lng} : undefined;
+}
+
 export interface AdresLocation extends Terms {
+    resolution?: Resolution;
+    originalPin?: {lat:number;lng:number} | null;
     source?: Portal;
     lifecycle?: 'active' | 'historical' | 'withdrawn';
     history?: RentPoint[];
@@ -99,7 +153,7 @@ export function addressLink(url: string) {
 
 class AdresLocationsAPI {
     async current(): Promise<{ clocks: Record<Portal, string | null>; observed_at: string | null; offers: AddressOffer[]; archive: AddressOffer[] }> {
-        const response = await httpClient.get('/api/rental-offers');
+        const response = await httpClient.get('/api/rental-offers' + (import.meta.env.VITE_CADASTRE_ENABLED === '1' ? '?cadastre=1' : ''));
         if (!response.ok) throw new Error('Rentals unavailable');
         return response.json();
     }

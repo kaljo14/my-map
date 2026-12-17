@@ -53,6 +53,8 @@ services:
         condition: service_completed_successfully
     environment:
       LOCAL_MAP: "1"
+      CADASTRE_ENABLED: ${CADASTRE_ENABLED:-1}
+      LOCAL_RENTAL_REVIEW: "1"
       DATABASE_URL: postgres://postgres:local-only@database:5432/geopulse?sslmode=disable
     ports:
       - "127.0.0.1:18080:8080"

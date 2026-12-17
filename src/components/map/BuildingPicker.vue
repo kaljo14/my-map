@@ -6,116 +6,127 @@
       close-title="Close building picker"
       @close="emit('close')"
     />
-    <div v-if="!selected" class="body">
-      <p role="status">{{ message }}</p>
-      <button v-if="picker.hasBase && zoom < minimumZoom" class="action" @click="map.easeTo({ zoom: 17 })">
-        <span class="material-symbols-outlined">zoom_in</span> Zoom to buildings
-      </button>
-    </div>
-    <template v-else>
-      <div class="summary">
-        <StatItem label="Within 1 km">{{ nearby.length }}</StatItem>
-        <StatItem label="Nearest place">{{
-          nearby[0] ? Math.round(nearby[0].metres) + ' m' : '—'
-        }}</StatItem>
+    <div ref="scroll" class="scroll">
+      <div v-if="review?.resolution && !area" class="body">
+        <RentalReview
+          :key="review.source + ':' + review.offer_id"
+          :offer="review"
+          :building="cadastralBuilding"
+          :units="panel?.units"
+          :unit="panel?.unit"
+          @open="navigate"
+          @pin="showPin"
+          @choose="panel?.choose($event)"
+        />
+        <small v-if="navigationStatus" role="status">{{ navigationStatus }}</small>
       </div>
-      <div class="body">
-        <div class="tabs">
-          <button :aria-pressed="!area" @click="focus(false)">Property</button>
-          <button :aria-pressed="area" @click="focus(true)">Area · 1 km</button>
+      <div v-if="!selected" class="body">
+        <p role="status">{{ message }}</p>
+        <small v-if="loadingFootprints" role="status">{{ t('cadastre.loadingDetails') }}</small>
+        <small v-if="coverageEmpty">{{ t('cadastre.noCoverage') }}</small>
+        <small v-if="cadastrePartial">{{ t('cadastre.zoomForMore') }}</small>
+        <button v-if="cadastreFailed" type="button" @click="loadCadastre">{{ t('cadastre.retryMap') }}</button>
+        <button v-if="zoom < minimumZoom" class="action" @click="map.easeTo({ zoom: 17 })">
+          <span class="material-symbols-outlined">zoom_in</span> Zoom to buildings
+        </button>
+      </div>
+      <template v-else>
+        <div v-if="!area && panel?.unit" class="summary" aria-live="polite">
+          <StatItem :label="t('cadastre.area')">{{
+            panel.unit.area == null ? t('cadastre.unknown') : n(panel.unit.area) + ' m²'
+          }}</StatItem>
+          <StatItem :label="t('cadastre.floor')">{{ panel.unit.floor || '—' }}</StatItem>
         </div>
-        <template v-if="!area">
-          <div class="identity" aria-live="polite">
-            <strong>{{
-              mapped?.address ||
-              property?.address ||
-              property?.nearbyAddress ||
-              property?.name ||
-              (loading ? 'Looking up address…' : 'Address unavailable')
-            }}</strong>
-            <small v-if="!mapped?.address && !property?.address && property?.nearbyAddress"
-              >Nearby address · approximate</small
-            >
-            <small v-else-if="property?.name && property.address">{{ property.name }}</small>
-            <p v-if="facts">{{ facts }}</p>
-            <a
-              v-if="property?.osmId"
-              :href="'https://www.openstreetmap.org/way/' + property.osmId"
-              target="_blank"
-              rel="noopener noreferrer"
-              >OpenStreetMap building ↗</a
-            >
+        <div v-else class="summary">
+          <StatItem label="Within 1 km">{{ nearby.length }}</StatItem>
+          <StatItem label="Nearest place">{{ nearby[0] ? Math.round(nearby[0].metres) + ' m' : '—' }}</StatItem>
+        </div>
+        <div class="body">
+          <div class="tabs">
+            <button :aria-pressed="!area" @click="focus(false)">Property</button>
+            <button :aria-pressed="area" @click="focus(true)">Area · 1 km</button>
           </div>
-          <button v-if="failed" @click="loadProperty">Lookup unavailable · Retry</button>
-          <label v-if="property?.units.length" class="field"
-            >Mapped units and entrances
-            <select v-model="index" @change="chooseMapped">
-              <option :value="-1">Building only</option>
-              <option v-for="(u, i) in property.units" :key="i" :value="i">
-                {{ u.label }}{{ u.level ? ' · Level ' + u.level : '' }}
-              </option>
-            </select>
-          </label>
-          <small v-else-if="!loading && !failed">No mapped unit or entrance found here.</small>
-          <div v-if="side" class="side">
-            <span class="material-symbols-outlined">explore</span>
-            <div>
-              <strong>{{ side.direction }} side</strong> <small>{{ sideNote }}</small>
-            </div>
-          </div>
-          <p v-if="mapped?.shape">Highlighted outline from OpenStreetMap.</p>
-          <div v-if="saved.length" class="saved">
-            <small>Marked until you close the picker</small>
-            <div v-for="(u, i) in saved" :key="i" class="saved-row">
-              <button @click="showMark(u)">{{ u.label }}</button>
-              <button :aria-label="'Remove ' + u.label" @click="removeMark(i)">Remove</button>
-            </div>
-          </div>
-          <template v-if="editing">
-            <label class="field"
-              >Apartment or shop
-              <input v-model.trim="manualLabel" maxlength="60" placeholder="e.g. Apt 12 · floor 3" />
-            </label>
-            <p>Click inside this building near the wall you want to highlight.</p>
-            <div class="tabs">
-              <button @click="resetMark">Cancel</button>
-              <button class="action" :disabled="!manualLabel || !mark" @click="saveMark">Save side</button>
-            </div>
-          </template>
-          <button v-else class="action" @click="beginMark">
-            <span class="material-symbols-outlined">edit_location_alt</span> Mark a unit’s side
-          </button>
-          <p class="coordinates">
-            <span class="material-symbols-outlined">location_on</span> {{ currentPin.lat.toFixed(6) }},
-            {{ currentPin.lng.toFixed(6) }}
-          </p>
-          <button
-            v-if="isAuthenticated"
-            class="action"
-            @click="emit('retail', currentPin, mapped?.address || property?.address)"
-          >
-            <span class="material-symbols-outlined">add</span> Add retail listing here
-          </button>
-        </template>
-        <template v-else>
-          <p v-if="!nearby.length">No places nearby. Try enabling more layers in the sidebar.</p>
-          <template v-else>
-            <p>Nearest places and offers from visible layers. Pin locations may be approximate.</p>
-            <button
-              v-for="(place, i) in nearby.slice(0, 12)"
-              :key="i"
-              class="place"
-              @click="map.easeTo({ center: [place.lng, place.lat], zoom: 17 })"
-            >
-              <span>{{ place.label }}</span
-              ><b>{{ Math.round(place.metres) }} m</b>
+          <details v-if="!area && !review && prospects.length" class="offers prospects">
+            <summary>
+              {{ prospects.length }} nearby rental {{ prospects.length === 1 ? 'pin' : 'pins' }} · unverified
+            </summary>
+            <article v-for="{ offer, candidate } in prospects" :key="offer.source + ':' + offer.offer_id">
+              <strong>{{ offer.property_type }} · {{ areaLabel(offer) }} · {{ rentLabel(offer) }}</strong>
+              <small
+                >{{ candidate.covers ? 'Pin inside outline' : candidate.distance + ' m away' }} ·
+                {{ offer.resolution?.candidates.length }} possible buildings</small
+              >
+              <button @click="rentals.inspect(offer, candidate.building_id)">
+                Review {{ portalName(offer.source) }} #{{ offer.offer_id }} →
+              </button>
+            </article>
+          </details>
+          <CadastralProperty
+            :initial="initial"
+            :initial-unit="initialUnit"
+            :linked-units="linkedUnits"
+            ref="panel"
+            @floor="picker.showFloor"
+            :active="!area"
+            v-if="cadastralBuilding"
+            v-show="!area"
+            :building="cadastralBuilding"
+            @address="cadastreAddress = $event"
+          />
+          <template v-if="!area">
+            <section v-if="rentals.showAdresLocations && cadastralBuilding" class="offers">
+              <strong>Confirmed rentals ({{ cards.length }})</strong>
+              <small v-if="!cards.length">No confirmed offers in the current filters.</small>
+              <article v-for="o in cards" :key="o.source + ':' + o.offer_id">
+                <button
+                  v-if="o.resolution?.unit_id && !panel?.unit"
+                  @click="panel?.choose(o.resolution.unit_id)"
+                >
+                  Open unit {{ o.resolution.unit_id }} →
+                </button>
+                <small v-if="!o.resolution?.unit_id">Building only</small>
+                <b>{{ rentLabel(o) }} · Listed {{ areaLabel(o) }}</b>
+                <small>{{ o.property_type }} · VAT {{ o.vat || 'unknown' }}</small>
+                <a :href="addressLink(o.url)" target="_blank" rel="noopener noreferrer"
+                  >{{ portalName(o.source) }} #{{ o.offer_id }} ↗</a
+                >
+                <small v-if="o.scraped_at">Seen {{ sofiaDate(o.scraped_at) }}</small>
+                <details>
+                  <summary>Rent history</summary>
+                  <p v-for="h in o.history" :key="h.observed_at">
+                    {{ sofiaDate(h.observed_at) }} · {{ rentLabel(h) }}
+                  </p>
+                </details>
+              </article>
+            </section>
+            <p class="coordinates">
+              <span class="material-symbols-outlined">location_on</span> {{ currentPin.lat.toFixed(6) }},
+              {{ currentPin.lng.toFixed(6) }}
+            </p>
+            <button v-if="isAuthenticated" class="action" @click="emit('retail', currentPin, cadastreAddress)">
+              <span class="material-symbols-outlined">add</span> Add retail listing here
             </button>
           </template>
-        </template>
-      </div>
-    </template>
+          <template v-else>
+            <p v-if="!nearby.length">No places nearby. Try enabling more layers in the sidebar.</p>
+            <template v-else>
+              <p>Nearest places and offers from visible layers. Pin locations may be approximate.</p>
+              <button
+                v-for="(place, i) in nearby.slice(0, 12)"
+                :key="i"
+                class="place"
+                @click="map.easeTo({ center: [place.lng, place.lat], zoom: 17 })"
+              >
+                <span>{{ place.label }}</span
+                ><b>{{ Math.round(place.metres) }} m</b>
+              </button>
+            </template>
+          </template>
+        </div>
+      </template>
+    </div>
     <footer>
-      <span>OpenStreetMap</span>
+      <span>{{ t('cadastre.sourceLabel') }}</span>
       <button v-if="selected" @click="clear">
         <span class="material-symbols-outlined">close</span> Clear selection
       </button>
@@ -124,150 +135,161 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, shallowRef } from 'vue';
+import { computed, watch, onBeforeUnmount, ref, shallowRef } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { LngLat, LngLatBounds, type Map as LibreMap, type MapMouseEvent } from 'maplibre-gl';
+import CadastralProperty from './CadastralProperty.vue';
+import RentalReview from './RentalReview.vue';
+import { useLayerStore } from '@/stores/layerStore';
+import {
+  nearbyOffers,
+  addressLink,
+  areaLabel,
+  portalName,
+  rentLabel,
+  sofiaDate,
+  type Candidate,
+} from '@/api/adresLocations';
+import {
+  getRentalArea,
+  getCadastralBuilding,
+  type CadastralBuilding,
+  getCadastreFootprints,
+  type CadastralBuildingKey,
+} from '@/api/cadastre';
 import PanelHeader from '@/components/ui/PanelHeader.vue';
 import StatItem from '@/components/ui/StatItem.vue';
 import { isAuthenticated } from '@/services/auth';
-import { unitAt, nearestSide, lookupProperty, type Side, type Property } from '@/composables/osmProperty';
-import {
-  createPicker,
-  footprint,
-  distance,
-  minimumZoom,
-  type Location,
-} from '@/composables/buildingPicker';
+import { createPicker, distance, minimumZoom, type Location } from '@/composables/buildingPicker';
 
 const props = defineProps<{ map: LibreMap; places: (Location & { label: string })[] }>();
 const emit = defineEmits<{ close: []; retail: [Location, string?] }>();
 const map = props.map;
+const { t, n } = useI18n();
 const picker = createPicker(map);
+const panel = ref<InstanceType<typeof CadastralProperty>>();
+const cadastralBuilding = shallowRef<CadastralBuildingKey>();
+const cadastreAddress = ref<string>();
+const loadingFootprints = ref(false);
+const coverageEmpty = ref(false);
+const cadastrePartial = ref(false);
+const cadastreFailed = ref(false);
+let viewportRequest: AbortController | undefined;
 const zoom = ref(map.getZoom());
 const area = ref(false);
 const selected = shallowRef<Location>();
 const missed = ref(false);
-const property = shallowRef<Property>();
-const loading = ref(false);
-const failed = ref(false);
-const index = ref(-1);
-const mapped = computed(() => property.value?.units[index.value]);
-const facts = computed(() => {
-  const p = property.value;
-  return [p?.use?.replace(/_/g, ' '), p?.levels && p.levels + ' levels', p?.flats && p.flats + ' flats']
-    .filter(Boolean)
-    .join(' · ');
-});
-const editing = ref(false);
-const manualLabel = ref('');
-const mark = shallowRef<Location>();
-const side = shallowRef<Side>();
-const sideNote = ref('');
-type Mark = { label: string; point: Location };
-const marks = ref(new Map<string, Mark[]>());
-const currentPin = computed(() => mark.value ?? mapped.value?.location ?? selected.value!);
-const shapeKey = computed(() => (selected.value ? JSON.stringify(picker.selectedShape?.coordinates) : ''));
-const saved = computed(() => marks.value.get(shapeKey.value) ?? []);
-let request: AbortController | undefined;
-let debounce: ReturnType<typeof setTimeout>;
-function stopLookup() {
-  clearTimeout(debounce);
-  request?.abort();
-  loading.value = false;
+const currentPin = computed(() => selected.value!);
+const scroll = ref<HTMLElement>();
+const rentals = useLayerStore().adresLocations;
+const review = computed(() => rentals.currentOffer);
+const prospects = computed(() =>
+  rentals.showAdresLocations && cadastralBuilding.value && !panel.value?.unit
+    ? nearbyOffers(rentals.filtered, cadastralBuilding.value)
+    : [],
+);
+const linked = computed(() =>
+  rentals.showAdresLocations && cadastralBuilding.value
+    ? rentals.filtered.filter(
+        (o) =>
+          o.resolution?.version === cadastralBuilding.value?.version &&
+          o.resolution?.building_id === cadastralBuilding.value?.building_id,
+      )
+    : [],
+);
+const linkedUnits = computed(() =>
+  linked.value.flatMap((o) => (o.resolution?.unit_id ? [o.resolution.unit_id] : [])),
+);
+const cards = computed(() =>
+  panel.value?.unit
+    ? linked.value.filter((o) => o.resolution?.unit_id === panel.value?.unit?.id)
+    : linked.value,
+);
+const initial = shallowRef<CadastralBuilding>();
+const initialUnit = ref<string>();
+const navigationStatus = ref('');
+let navigation: AbortController | undefined;
+function cancelNavigation() {
+  navigation?.abort();
+  navigationStatus.value = '';
+  initial.value = undefined;
+  initialUnit.value = undefined;
 }
-function loadProperty() {
-  stopLookup();
-  property.value = undefined;
-  failed.value = false;
-  const shape = picker.selectedShape,
-    pin = selected.value;
-  if (!shape || !pin) return;
-  loading.value = true;
+async function navigate(target: Pick<Candidate, 'building_id' | 'lat' | 'lng'>, unitId?: string) {
+  const r = review.value?.resolution;
+  if (!r) return;
+  clear();
   const task = new AbortController();
-  request = task;
-  debounce = setTimeout(async () => {
-    const timeout = setTimeout(() => task.abort(), 10000);
+  navigation = task;
+  navigationStatus.value = 'Opening building…';
+  try {
+    const key = { building_id: target.building_id, version: r.version };
+    const detail = await getCadastralBuilding(key, AbortSignal.any([task.signal, AbortSignal.timeout(10000)]));
+    if (task.signal.aborted) return;
+    if (unitId && !detail.units.some((u) => u.id === unitId)) throw Error();
+    const pin = picker.openBuilding(detail, target);
+    if (!pin) throw Error();
+    initial.value = detail;
+    initialUnit.value = unitId;
+    selected.value = pin;
+    cadastralBuilding.value = key;
+    focus(false);
+    navigationStatus.value = '';
+  } catch {
+    if (!task.signal.aborted)
+      navigationStatus.value = 'Property unavailable. Refresh the listings and try again.';
+  }
+}
+async function showPin() {
+  const o = review.value;
+  clear();
+  picker.district();
+  if (o?.source && o.lat == null) {
+    const task = new AbortController();
+    navigation = task;
+    navigationStatus.value = 'Finding neighborhood…';
     try {
-      const data = await lookupProperty(shape, pin, task.signal);
-      if (task.signal.aborted || selected.value !== pin) return;
-      property.value = data;
-      failed.value = !!data.incomplete;
-      const match = unitAt(data.units, pin);
-      if (match >= 0 && !editing.value && !mark.value) {
-        index.value = match;
-        chooseMapped();
+      const result = await getRentalArea(
+        o.source,
+        o.offer_id,
+        AbortSignal.any([task.signal, AbortSignal.timeout(8000)]),
+      );
+      if (task.signal.aborted) return;
+      if (!result.features.length) throw Error();
+      const bounds = new LngLatBounds();
+      for (const { geometry } of result.features) {
+        const polygons = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates;
+        for (const polygon of polygons) for (const [x, y] of polygon[0]!) bounds.extend([x!, y!]);
       }
+      picker.district(result);
+      const mobile = map.getContainer().clientWidth < 768;
+      map.fitBounds(bounds, {
+        duration: 650,
+        maxZoom: 16,
+        padding: {
+          top: 80,
+          left: 28,
+          right: mobile ? 28 : 360,
+          bottom: mobile ? Math.round(map.getContainer().clientHeight * 0.48) + 80 : 50,
+        },
+      });
+      navigationStatus.value =
+        'SofiaPlan · ' +
+        (result.features.every((f) => f.properties.exact) ? 'Neighborhood only' : 'Wider search area') +
+        ' · ' +
+        result.features.map((f) => f.properties.label).join(', ');
     } catch {
-      if (request === task && selected.value === pin) failed.value = true;
-    } finally {
-      clearTimeout(timeout);
-      if (request === task) {
-        loading.value = false;
-        if (task.signal.aborted && selected.value === pin) failed.value = true;
-      }
+      if (!task.signal.aborted) navigationStatus.value = 'No neighborhood outline available.';
     }
-  }, 300);
-}
-function chooseMapped() {
-  editing.value = false;
-  map.getCanvas().style.cursor = '';
-  mark.value = undefined;
-  side.value = undefined;
-  const u = mapped.value;
-  const g = picker.selectedShape;
-  if (!u || !g) {
-    picker.showUnit();
     return;
   }
-  if (u.shape) {
-    picker.showUnit(u.location, u.shape);
-    return;
-  }
-  const wall = nearestSide(g, u.location);
-  if (wall && wall.metres <= 3) {
-    side.value = wall;
-    sideNote.value = 'Closest wall to the mapped point';
-  } else sideNote.value = '';
-  picker.showUnit(u.location, side.value?.line);
-}
-function resetMark() {
-  index.value = -1;
-  manualLabel.value = '';
-  chooseMapped();
-}
-function beginMark() {
-  resetMark();
-  editing.value = true;
-  if (selected.value)
+  if (o?.lat != null && o.lng != null)
     map.easeTo({
-      zoom: Math.max(19, map.getZoom()),
-      center: [selected.value.lng, selected.value.lat],
-      offset: map.getContainer().clientWidth < 768 ? [0, -110] : [-155, 0],
+      center: [o.lng, o.lat],
+      zoom: 18,
+      offset: map.getContainer().clientWidth < 768 ? [0, -130] : [-155, 0],
     });
 }
-function showMark(u: Mark) {
-  mark.value = u.point;
-  manualLabel.value = u.label;
-  index.value = -1;
-  side.value = nearestSide(picker.selectedShape!, u.point);
-  sideNote.value = u.label ? u.label + ' · marked by you' : 'Your mark';
-  picker.showUnit(u.point, side.value?.line);
-}
-function saveMark() {
-  if (!mark.value || !manualLabel.value) return;
-  const u = { label: manualLabel.value, point: mark.value };
-  marks.value.set(shapeKey.value, [...saved.value.filter((m) => m.label !== u.label), u]);
-  editing.value = false;
-  map.getCanvas().style.cursor = '';
-  showMark(u);
-}
-function removeMark(i: number) {
-  marks.value.set(
-    shapeKey.value,
-    saved.value.filter((_, k) => k !== i),
-  );
-  resetMark();
-}
-
 const nearby = computed(() => {
   const origin = selected.value && currentPin.value;
   return origin
@@ -278,7 +300,6 @@ const nearby = computed(() => {
     : [];
 });
 const message = computed(() => {
-  if (!picker.hasBase) return 'Building outlines unavailable.';
   if (zoom.value < minimumZoom) return 'Search for an address or zoom in to see buildings.';
   return missed.value
     ? 'No footprint at that point. Try a highlighted building.'
@@ -287,7 +308,6 @@ const message = computed(() => {
 function focus(showArea: boolean) {
   if (!selected.value) return;
   const p = currentPin.value;
-  if (editing.value) resetMark();
   area.value = showArea;
   picker.area(showArea ? p : undefined);
   const center: [number, number] = [p.lng, p.lat];
@@ -297,10 +317,23 @@ function focus(showArea: boolean) {
     : { top: 60, left: 40, right: 370, bottom: 40 };
   if (showArea)
     map.fitBounds(LngLatBounds.fromLngLat(new LngLat(p.lng, p.lat), 1000), { padding, maxZoom: 16 });
-  else map.easeTo({ center, zoom: 18, offset: mobile ? [0, -100] : [-155, 0] });
+  else if (cadastralBuilding.value && picker.selectedShape) {
+    const bounds = new LngLatBounds();
+    for (const point of picker.selectedShape.coordinates[0]!) {
+      bounds.extend([point[0]!, point[1]!]);
+    }
+    const height = map.getContainer().clientHeight;
+    map.fitBounds(bounds, {
+      padding: mobile ? { ...padding, bottom: Math.round(height * 0.48) + 76 } : padding,
+      maxZoom: 20,
+      duration: 650,
+    });
+  } else map.easeTo({ center, zoom: 18, offset: mobile ? [0, -100] : [-155, 0] });
 }
 function clear() {
-  stopLookup();
+  cancelNavigation();
+  cadastralBuilding.value = undefined;
+  cadastreAddress.value = undefined;
   selected.value = undefined;
   missed.value = false;
   area.value = false;
@@ -308,43 +341,28 @@ function clear() {
   if (zoom.value < minimumZoom) map.easeTo({ zoom: 17 });
 }
 function click(e: MapMouseEvent) {
-  if (
-    !editing.value &&
-    selected.value &&
-    !area.value &&
-    picker.selectedShape &&
-    property.value &&
-    footprint(picker.selectedShape, e.lngLat)
-  ) {
-    const i = unitAt(property.value.units, e.lngLat);
-    if (i >= 0) {
-      index.value = i;
-      chooseMapped();
-      return;
-    }
-  }
-  if (editing.value && picker.selectedShape) {
-    if (footprint(picker.selectedShape, e.lngLat))
-      showMark({ label: manualLabel.value, point: { lat: e.lngLat.lat, lng: e.lngLat.lng } });
-    return;
-  }
   if (map.getZoom() < minimumZoom) {
     if (!selected.value) map.easeTo({ center: e.lngLat, zoom: 17 });
     return;
   }
+  if (!area.value && panel.value?.pick(e.lngLat)) return;
+  cancelNavigation();
   const next = picker.select(e.point, e.lngLat);
   selected.value = next;
-  resetMark();
-  loadProperty();
+  const building = picker.selectedCadastre;
+  if (
+    building?.building_id !== cadastralBuilding.value?.building_id ||
+    building?.version !== cadastralBuilding.value?.version
+  ) {
+    picker.showFloor();
+    cadastreAddress.value = undefined;
+    cadastralBuilding.value = building;
+  }
   area.value = false;
   missed.value = !next;
   if (next) focus(false);
 }
 function move(e: MapMouseEvent) {
-  if (editing.value) {
-    map.getCanvas().style.cursor = 'crosshair';
-    return;
-  }
   const hit = picker.hit(e.point, e.lngLat);
   map.getCanvas().style.cursor = hit ? 'pointer' : '';
   picker.outline(hit);
@@ -356,15 +374,84 @@ function leave() {
 function updateZoom() {
   zoom.value = map.getZoom();
 }
+async function loadCadastre() {
+  viewportRequest?.abort();
+  loadingFootprints.value = false;
+  coverageEmpty.value = false;
+  cadastrePartial.value = false;
+  cadastreFailed.value = false;
+  const bounds = map.getBounds();
+  const west = Math.max(bounds.getWest(), 22),
+    south = Math.max(bounds.getSouth(), 41);
+  const east = Math.min(bounds.getEast(), 29),
+    north = Math.min(bounds.getNorth(), 45);
+  if (map.getZoom() < minimumZoom || east <= west || north <= south) {
+    picker.setCadastre();
+    return;
+  }
+  if (east - west > 0.1 || north - south > 0.08) {
+    picker.setCadastre();
+    cadastrePartial.value = true;
+    return;
+  }
+  const task = new AbortController();
+  viewportRequest = task;
+  loadingFootprints.value = true;
+  try {
+    const footprints = await getCadastreFootprints(
+      [west, south, east, north],
+      AbortSignal.any([task.signal, AbortSignal.timeout(10000)]),
+    );
+    if (task.signal.aborted) return;
+    picker.setCadastre(footprints);
+    coverageEmpty.value = !footprints.features.length;
+    cadastrePartial.value = footprints.partial;
+  } catch {
+    if (task.signal.aborted) return;
+    picker.setCadastre();
+    cadastreFailed.value = true;
+  } finally {
+    if (!task.signal.aborted) loadingFootprints.value = false;
+  }
+}
 function escape(e: KeyboardEvent) {
   if (e.key === 'Escape') emit('close');
 }
+watch(
+  [
+    () => rentals.request,
+    () => review.value?.resolution?.fingerprint,
+    () => review.value?.resolution?.revision,
+  ],
+  (_, prev) => {
+    const r = review.value?.resolution;
+    scroll.value?.scrollTo(0, 0);
+    picker.district();
+    picker.highlightCandidates(r?.candidates.map((c) => c.building_id) ?? []);
+    if (!r) {
+      if (prev?.[1] && (rentals.request || navigationStatus.value)) clear();
+      return;
+    }
+    if (r.building_id && r.lat != null && r.lng != null) {
+      void navigate({ building_id: r.building_id, lat: r.lat, lng: r.lng }, r.unit_id);
+    } else {
+      const candidate = r.candidates.find((c) => c.building_id === rentals.request?.candidate);
+      if (candidate) void navigate(candidate);
+      else void showPin();
+    }
+  },
+  { immediate: true },
+);
 map.on('zoom', updateZoom);
 map.on('mousemove', move);
 map.on('mouseout', leave);
+map.on('moveend', loadCadastre);
+void loadCadastre();
 window.addEventListener('keydown', escape);
 onBeforeUnmount(() => {
-  stopLookup();
+  navigation?.abort();
+  viewportRequest?.abort();
+  map.off('moveend', loadCadastre);
   window.removeEventListener('keydown', escape);
   map.off('zoom', updateZoom);
   map.off('mousemove', move);
@@ -378,65 +465,33 @@ defineExpose({ click });
 </script>
 
 <style scoped>
-.identity,
-.field,
-.saved {
+.scroll {
+  overflow: auto;
+  min-height: 0;
+}
+.prospects {
+  color: var(--color-text);
+}
+.prospects summary {
+  cursor: pointer;
+  color: var(--color-accent);
+}
+.offers,
+.offers article {
   display: grid;
-  gap: 4px;
-  min-width: 0;
+  gap: 6px;
+  font-size: 13px;
 }
-.identity strong,
-.side strong {
-  font-size: 0.875rem;
-  overflow-wrap: anywhere;
+.offers article {
+  border-top: 1px solid var(--color-border);
+  padding: 8px 0;
 }
-small,
-.field,
-.identity a {
-  font-size: 0.75rem;
+.offers a,
+.offers button {
+  color: var(--color-accent);
 }
-.field,
 small {
   color: var(--color-muted-light);
-}
-.field input,
-.field select {
-  font: inherit;
-  color: var(--color-text);
-  background: var(--color-bg-elevated);
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
-  padding: 9px;
-  min-width: 0;
-  width: 100%;
-  box-sizing: border-box;
-}
-.side,
-.saved-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.side {
-  padding: 9px;
-  background: rgba(217, 119, 87, 0.09);
-  color: var(--color-accent);
-  border-radius: 8px;
-}
-.side small {
-  display: block;
-  overflow-wrap: anywhere;
-}
-.saved-row {
-  justify-content: space-between;
-}
-.saved-row button {
-  overflow-wrap: anywhere;
-  padding: 4px;
-}
-button:disabled {
-  opacity: 0.45;
-  cursor: default;
 }
 .body > * {
   flex-shrink: 0;

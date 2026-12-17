@@ -60,9 +60,9 @@
 
         <GeocodingSearch :map-instance="mapInstance" />
 
-        <template v-if="readyMap && !isDrawingMode && !isPinMode && !isAddListingMode && !activePolygon && !isComparisonOpen">
+        <template v-if="cadastreEnabled && readyMap && !isDrawingMode && !isPinMode && !isAddListingMode && !activePolygon && !isComparisonOpen">
           <BuildingPicker v-if="picking" ref="picker" :map="readyMap" :places="nearbyPlaces"
-            @close="picking = false" @retail="addAtBuilding" />
+            @close="picking = false; layerStore.adresLocations.inspect()" @retail="addAtBuilding" />
           <button v-else class="choose-building" @click="picking = true; isSidebarOpen = false">
             <span class="material-symbols-outlined">domain</span> Choose on map
           </button>
@@ -131,7 +131,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, shallowRef, computed, onMounted, onBeforeUnmount } from 'vue';
+import { watch, ref, shallowRef, computed, onMounted, onBeforeUnmount } from 'vue';
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import { getActivePinia } from 'pinia';
 
@@ -236,8 +236,14 @@ const {
   mapInstance,
 );
 
+const cadastreEnabled = import.meta.env.VITE_CADASTRE_ENABLED === '1';
 const picking = ref(false);
 const picker = ref<InstanceType<typeof BuildingPicker>>();
+watch(() => layerStore.adresLocations.request, request => {
+  if (!request || !cadastreEnabled) return;
+  picking.value = true;
+  isSidebarOpen.value = false;
+});
 const listingBuilding = ref(false);
 const listingAddress = ref('');
 const nearbyPlaces = computed(() => {
@@ -261,6 +267,7 @@ function addAtBuilding(selection: Location, address = '') {
 }
 
 function startAddListing() {
+  layerStore.adresLocations.inspect();
   picking.value = false;
   listingBuilding.value = false;
   listingAddress.value = '';

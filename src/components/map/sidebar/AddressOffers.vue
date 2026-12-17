@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useLayerStore } from '@/stores/layerStore';
-import { areaLabel, portalName, rentLabel, addressLink, rentChange, sofiaDate, type AddressOffer } from '@/api/adresLocations';
+import { locationLabel, areaLabel, portalName, rentLabel, addressLink, rentChange, sofiaDate, type AddressOffer } from '@/api/adresLocations';
 
 const store = useLayerStore();
 const layer = store.adresLocations;
@@ -104,7 +104,13 @@ function locate(o: AddressOffer) {
             </div>
             <small>First observations and changes · Sofia time</small>
           </details>
-          <button v-if="tab !== 'archive' && o.lat != null" class="locate" @click="locate(o)">Show on map →</button>
+          <template v-if="tab !== 'archive' && o.resolution">
+            <small>{{ locationLabel(o.resolution) }}{{ o.resolution.shared ? ' · Shared pin' : '' }}</small>
+            <button class="locate" @click="layer.inspect(o)">
+              {{ o.resolution.status === 'land' ? 'Show neighborhood' : o.resolution.unit_id ? 'Open unit' : o.resolution.building_id ? 'Open building' : 'Review on cadastre' }} →
+            </button>
+          </template>
+          <button v-if="tab !== 'archive' && o.lat != null && !o.resolution?.building_id" class="locate" @click="locate(o)">Show on map →</button>
         </article>
         <p v-if="!results.length">No matching rentals</p>
       </div>

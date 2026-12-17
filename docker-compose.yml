@@ -14,6 +14,7 @@ services:
         condition: service_healthy
     environment:
       MAP_ORIGIN: http://127.0.0.1:8888
+      VITE_CADASTRE_ENABLED: ${VITE_CADASTRE_ENABLED:-1}
     ports:
       - "127.0.0.1:8888:8888"
     volumes:

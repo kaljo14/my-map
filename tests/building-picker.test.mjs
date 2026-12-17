@@ -50,13 +50,20 @@ function setup() {
       values[id + '-' + key] = v;
     },
     queryRenderedFeatures(_point, options) {
-      assert.deepEqual(options.layers, ['picker-osm']);
-      return this.hits;
+      assert.equal(options.layers.length, 1);
+      const [layer] = options.layers;
+      return this.hits.filter(feature => (feature.layer?.id ?? 'picker-osm') === layer);
     },
   };
   return { map, values, picker: createPicker(map) };
 }
-test('valid MapLibre style, zoom gate, OSM only, clear and disposal', () => {
+function loadBuilding(map, picker, shape = geometry) {
+  const properties = { building_id: '68134.1.1.1', version: 'pilot' };
+  const feature = { type: 'Feature', properties, geometry: shape };
+  picker.setCadastre({ type: 'FeatureCollection', features: [feature], partial: false });
+  map.hits = [{ ...feature, layer: { id: 'picker-cadastre' } }];
+}
+test('valid MapLibre style, zoom gate, cadastre only, clear and disposal', () => {
   const { map, values, picker } = setup();
   assert.deepEqual(
     validateStyleMin(map.getStyle()).map((e) => e.message),
@@ -65,13 +72,15 @@ test('valid MapLibre style, zoom gate, OSM only, clear and disposal', () => {
   assert.ok(pickingBuilding(map));
   assert.deepEqual(Object.keys(map.getStyle().sources), [
     'base',
-    'picker-osm',
+    'picker-district',
+    'picker-cadastre',
     'picker-focus',
     'picker-hover',
     'picker-area',
-    'picker-unit',
+    'picker-floor',
   ]);
-  map.hits = [{ layer: { id: 'picker-osm' }, id: 123, geometry }];
+  assert.equal(values['basemap-building-visibility'], 'none');
+  loadBuilding(map, picker);
   map.zoom = 15;
   assert.equal(picker.hit({}), undefined);
   map.zoom = 16;
@@ -89,15 +98,19 @@ test('valid MapLibre style, zoom gate, OSM only, clear and disposal', () => {
   assert.equal(values['picker-area'].features.length, 0);
   picker.destroy();
   assert.equal(pickingBuilding(map), false);
+  assert.equal(values['basemap-building-visibility'], 'visible');
   assert.equal(map.getStyle().layers.length, 1);
   assert.deepEqual(Object.keys(map.getStyle().sources), ['base']);
 });
 test('OSM outline never implies a cadastral match and clicking empty space clears it', () => {
   const { map, values, picker } = setup();
-  map.hits = [{ layer: { id: 'picker-osm' }, geometry, id: 123 }];
+  loadBuilding(map, picker);
   assert.deepEqual(picker.select({}, pin), pin);
-  assert.deepEqual(values['picker-focus'].features[0].geometry, geometry);
-  assert.equal(map.getLayer('picker-osm-selected'), undefined);
+  picker.setCadastre();
+  map.hits = [{ layer: { id: 'picker-osm' }, geometry }];
+  assert.equal(map.getLayer('picker-osm'), undefined);
+  assert.equal(picker.select({}, pin), undefined);
+  assert.equal(picker.selectedCadastre, undefined);
   map.hits = [];
   assert.equal(picker.select({}, pin), undefined);
   assert.equal(values['picker-focus'].features.length, 0);
@@ -121,10 +134,7 @@ test('hover and selection isolate one polygon even when tile features share an I
       [23.25, 42.65],
     ],
   ];
-  map.hits = [
-    { layer: { id: 'picker-osm' }, id: 0, geometry: { type: 'Polygon', coordinates: court } },
-    { layer: { id: 'picker-osm' }, id: 0, geometry: { type: 'MultiPolygon', coordinates: [court, inner] } },
-  ];
+  loadBuilding(map, picker, { type: 'MultiPolygon', coordinates: [court, inner] });
   picker.outline(picker.hit({}, pin));
   assert.deepEqual(values['picker-hover'], { type: 'Polygon', coordinates: inner });
   picker.select({}, pin);
@@ -134,15 +144,39 @@ test('hover and selection isolate one polygon even when tile features share an I
   assert.deepEqual(values['picker-focus'].features[0].geometry.coordinates, court);
   assert.equal(picker.select({}, { lat: 42.62, lng: 23.22 }), undefined);
 });
-test('changing buildings clears the unit pin and highlighted side', () => {
+test('cadastral selection uses the full footprint and rejects rendered features from a stale import', () => {
   const { map, values, picker } = setup();
-  map.hits = [{ geometry }];
-  picker.select({}, pin);
-  const edge = { type: 'LineString', coordinates: geometry.coordinates[0].slice(0, 2) };
-  picker.showUnit(pin, edge);
-  assert.deepEqual(values['picker-unit'].features[0].geometry, edge);
-  assert.equal(values['picker-dot-visibility'], 'none');
-  picker.select({}, pin);
-  assert.equal(values['picker-unit'].features.length, 0);
-  assert.equal(values['picker-dot-visibility'], 'visible');
+  const properties = { building_id: '68134.1.1.1', version: 'pilot' };
+  const feature = { type: 'Feature', properties, geometry };
+  picker.setCadastre({ type: 'FeatureCollection', features: [feature], partial: false });
+  map.hits = [
+    { layer: { id: 'picker-osm' }, geometry },
+    { layer: { id: 'picker-cadastre' }, properties, geometry: { type: 'Polygon', coordinates: [] } },
+  ];
+  assert.deepEqual(validateStyleMin(map.getStyle()), []);
+  assert.deepEqual(picker.select({}, pin), pin);
+  assert.deepEqual(picker.selectedCadastre, properties);
+  assert.deepEqual(values['picker-focus'].features[0].geometry, geometry);
+  picker.clear();
+  assert.equal(picker.selectedCadastre, undefined);
+
+  picker.setCadastre({ type: 'FeatureCollection', features: [{ ...feature, properties: { ...properties, version: 'next' } }], partial: false });
+  assert.equal(picker.select({}, pin), undefined);
+  assert.equal(picker.selectedCadastre, undefined);
+  picker.destroy();
+  assert.equal(map.getLayer('picker-cadastre'), undefined);
+  assert.equal(map.getSource('picker-cadastre'), undefined);
+});
+
+test('floor plans clear on deselection and are removed with the picker', () => {
+  const { map, values, picker } = setup();
+  assert.deepEqual(validateStyleMin(map.getStyle()).map(e => e.message), []);
+  const shape = { type: 'Feature', properties: { id: '1.2.3.4.5', selected: true }, geometry };
+  picker.showFloor([shape]);
+  assert.deepEqual(values['picker-floor'].features, [shape]);
+  picker.clear();
+  assert.deepEqual(values['picker-floor'].features, []);
+  picker.destroy();
+  assert.equal(map.getLayer('picker-floor-borders'), undefined);
+  assert.equal(map.getSource('picker-floor'), undefined);
 });

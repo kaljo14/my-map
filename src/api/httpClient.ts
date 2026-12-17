@@ -17,11 +17,12 @@ class HttpClient {
         };
     }
 
-    async get(url: string): Promise<Response> {
+    async get(url: string, signal?: AbortSignal): Promise<Response> {
         const headers = await this.getAuthHeaders();
         return fetch(url, {
             method: 'GET',
             headers,
+            signal,
         });
     }
 

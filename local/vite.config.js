@@ -18,7 +18,10 @@ export default defineConfig({
   resolve: {
     alias: { '@': resolve('src'), '@clerk/vue': resolve('local/guest.js') },
   },
-  define: { 'import.meta.env.VITE_LOCAL_GUEST': 'true' },
+  define: {
+    'import.meta.env.VITE_LOCAL_GUEST': 'true',
+    'import.meta.env.VITE_CADASTRE_ENABLED': JSON.stringify(process.env.VITE_CADASTRE_ENABLED ?? '0'),
+  },
   server: {
     host: '0.0.0.0',
     port: 8888,

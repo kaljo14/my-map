@@ -1,7 +1,7 @@
 import { pickingBuilding } from './buildingPicker';
 import { computed, reactive, ref, watch } from 'vue';
 import maplibregl, { type Map as MapLibreMap } from 'maplibre-gl';
-import AdresLocationsAPI, { areaLabel, category, possibleMatch, portalName, rentLabel, type Portal, addressLink, rentChange, sofiaDate, type AddressOffer, type AdresLocation } from '@/api/adresLocations';
+import AdresLocationsAPI, { locationLabel, mapOffer, areaLabel, category, possibleMatch, portalName, rentLabel, type Portal, addressLink, rentChange, sofiaDate, type AddressOffer, type AdresLocation } from '@/api/adresLocations';
 
 const PURPLE = '#7c3aed';
 const PURPLE_TRANSLUCENT = 'rgba(124, 58, 237, 0.3)';
@@ -19,9 +19,16 @@ export function useAdresLocationsLayer() {
             && (filters.maxRent === '' || (o.price_eur != null && o.price_eur <= filters.maxRent))
             && (filters.minArea === '' || (o.area_max_sqm ?? o.area_sqm ?? 0) >= filters.minArea);
     }
-    const listings = computed(() => all.value.filter((o): o is AdresLocation =>
-        o.lat != null && o.lng != null && matches(o)));
-    const unplaced = computed(() => all.value.filter(o => (o.lat == null || o.lng == null) && matches(o)));
+    const filtered = computed(() => all.value.filter(matches));
+    const listings = computed(() => filtered.value.map(mapOffer).filter((o): o is AdresLocation => !!o));
+    const unplaced = computed(() => filtered.value.filter(o => !mapOffer(o)));
+    const request = ref<{source?:Portal; id:number; candidate?:string}>();
+    const currentOffer = computed(() => showAdresLocations.value && request.value
+        ? filtered.value.find(o=>o.offer_id===request.value!.id && o.source===request.value!.source) : undefined);
+    function inspect(offer?:AddressOffer, candidate?:string) {
+        activePopup?.remove();
+        request.value = offer ? {source:offer.source, id:offer.offer_id, candidate} : undefined;
+    }
     const archive = computed(() => archived.value.filter(matches));
     const possibleMatches = computed(() => {
         const links = new Map<string, AddressOffer[]>();
@@ -39,15 +46,29 @@ export function useAdresLocationsLayer() {
     let cachedGeoJSON: GeoJSON.FeatureCollection | null = null;
 
     function buildGeoJSON(data: AdresLocation[]): GeoJSON.FeatureCollection {
+        const groups = new Map<string, number>();
+        for (const { resolution } of data) {
+            if (resolution?.building_id) groups.set(resolution.building_id, 1 + (groups.get(resolution.building_id) ?? 0));
+        }
+        const seen = new Set<string>();
+        const markers = data.filter(o => {
+            const id = o.resolution?.building_id;
+            if (!id) return true;
+            if (seen.has(id)) return false;
+            seen.add(id);
+            return true;
+        });
         return {
             type: 'FeatureCollection',
-            features: data.map(l => ({
+            features: markers.map(l => ({
                 type: 'Feature' as const,
                 geometry: {
                     type: 'Point' as const,
                     coordinates: [l.lng, l.lat],
                 },
                 properties: {
+                    confirmed: !!l.resolution?.building_id,
+                    count: groups.get(l.resolution?.building_id ?? "") ?? 0,
                     portal: l.source ?? "address",
                     offer_id: l.offer_id,
                     url: l.url,
@@ -93,7 +114,24 @@ export function useAdresLocationsLayer() {
             if (change.areaChanged) line('Area changed from ' + change.previous.area_sqm + ' m²');
         }
         if (offer.address_text) line(offer.address_text);
-        line('Approximate location', 'color:#666;font-size:12px');
+        line(offer.resolution ? locationLabel(offer.resolution) : 'Approximate location', 'color:#666;font-size:12px');
+        if (offer.resolution && offer.resolution.status !== 'land') {
+            const button = document.createElement('button');
+            button.textContent = offer.resolution.building_id ? 'Open cadastral property' : 'Review on cadastre';
+            button.style.cssText = 'display:block;color:#096765;font-weight:600;cursor:pointer;margin:6px 0';
+            button.onclick = () => inspect(offer);
+            content.append(button);
+            if (offer.resolution.building_id) {
+                for (const other of listings.value) {
+                    if (other.resolution?.building_id !== offer.resolution.building_id ||
+                        (other.source === offer.source && other.offer_id === offer.offer_id)) continue;
+                    const more = button.cloneNode() as HTMLButtonElement;
+                    more.textContent = portalName(other.source) + ' #' + other.offer_id + ' · ' + rentLabel(other);
+                    more.onclick = () => inspect(other);
+                    content.append(more);
+                }
+            }
+        }
         if (offer.missing_count) line('Missing from latest scan');
         const href = addressLink(offer.url);
         if (href) {
@@ -110,16 +148,22 @@ export function useAdresLocationsLayer() {
             .setLngLat([offer.lng, offer.lat]).setDOMContent(content).addTo(map);
     }
 
+    let latestLoad = 0;
     async function load() {
+        const generation = ++latestLoad;
         const snapshot = await AdresLocationsAPI.current();
+        if (generation !== latestLoad) return;
         if (snapshot?.observed_at) {
-            if (snapshot.clocks.address === clocks.value.address && snapshot.clocks.bgproperties === clocks.value.bgproperties) return;
+            if (snapshot.clocks.address === clocks.value.address && snapshot.clocks.bgproperties === clocks.value.bgproperties &&
+                JSON.stringify(snapshot.offers) === JSON.stringify(all.value)) return;
             clocks.value = snapshot.clocks;
             archived.value = snapshot.archive;
             all.value = snapshot.offers;
             observedAt.value = snapshot.observed_at;
         } else {
-            all.value = await AdresLocationsAPI.getListings();
+            const fallback = await AdresLocationsAPI.getListings();
+            if (generation !== latestLoad) return;
+            all.value = fallback;
             archived.value = [];
             observedAt.value = null;
         }
@@ -171,8 +215,8 @@ export function useAdresLocationsLayer() {
                         'Офис Сграда/Търговски център', '#7c3aed',
                         PURPLE,
                     ],
-                    'circle-stroke-color': '#fff',
-                    'circle-stroke-width': 1.5,
+                    'circle-stroke-color': ['case', ['get','confirmed'], '#38faca', '#fff'],
+                    'circle-stroke-width': ['case', ['get','confirmed'], 4, 1.5],
                     'circle-opacity': 0.85,
                 },
             });
@@ -194,6 +238,17 @@ export function useAdresLocationsLayer() {
                     'circle-stroke-width': 0,
                     'circle-opacity': ['case', ['boolean', ['feature-state', 'hover'], false], 0.5, 0],
                 },
+            });
+
+            map.addLayer({
+                id: 'adres-locations-count',
+                type: 'symbol',
+                source: 'adres-locations',
+                minzoom: 14,
+                filter: ['==', ['get','confirmed'], true],
+                layout: { visibility:'none', 'text-field':['to-string',['get','count']], 'text-size':13,
+                    'text-allow-overlap': true, 'text-ignore-placement':true },
+                paint: {'text-color':'#fff', 'text-halo-color':'#182c35','text-halo-width':1},
             });
 
             // Click handler
@@ -221,7 +276,7 @@ export function useAdresLocationsLayer() {
         showAdresLocations.value = !showAdresLocations.value;
         try {
             if (showAdresLocations.value) await ensureLayers(map);
-            else activePopup?.remove();
+            else inspect();
             failed.value = false;
         } catch (e) {
             failed.value = true;
@@ -230,7 +285,7 @@ export function useAdresLocationsLayer() {
             return;
         }
         const vis = showAdresLocations.value ? 'visible' : 'none';
-        for (const layerId of ['adres-locations-circle', 'adres-locations-halo']) {
+        for (const layerId of ['adres-locations-circle', 'adres-locations-halo', 'adres-locations-count']) {
             if (map.getLayer(layerId)) {
                 map.setLayoutProperty(layerId, 'visibility', vis);
             }
@@ -243,7 +298,7 @@ export function useAdresLocationsLayer() {
             await ensureLayers(map);
             failed.value = false;
             if (showAdresLocations.value) {
-                for (const id of ['adres-locations-circle', 'adres-locations-halo']) {
+                for (const id of ['adres-locations-circle', 'adres-locations-halo', 'adres-locations-count']) {
                     if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', 'visible');
                 }
             }
@@ -253,7 +308,7 @@ export function useAdresLocationsLayer() {
     };
 
     return {
-        filters, clocks, kinds, possibleMatches, observedAt, unplaced, archive, failed, openOffer,
+        request, currentOffer, inspect, filtered, filters, clocks, kinds, possibleMatches, observedAt, unplaced, archive, failed, openOffer,
         showAdresLocations,
         listings,
         toggleAdresLocations,
