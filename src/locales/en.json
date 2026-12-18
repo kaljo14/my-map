@@ -54,6 +54,9 @@
     "settings": {
       "title": "Shops & services",
       "commercial": "Commercial property",
+      "retailListings": "Retail listings",
+      "exact": "Exact",
+      "approximate": "Approximate",
       "filterButton": "Filters",
       "moreLayers": "Map layers & analysis",
       "showBarbershops": "Barbershops",

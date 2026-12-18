@@ -54,6 +54,9 @@
         "settings": {
             "title": "Магазини и услуги",
             "commercial": "Търговски имоти",
+            "retailListings": "Търговски обекти",
+            "exact": "Точно",
+            "approximate": "Приблизително",
             "filterButton": "Филтри",
             "moreLayers": "Слоеве и анализи",
             "showBarbershops": "Покажи бръснарници",

@@ -1,5 +1,5 @@
 <template>
-  <SidebarSection :title="$t('analysis.settings.title')" :default-open="true" icon="storefront">
+  <SidebarSection :title="$t('analysis.settings.title')" :default-open="false" icon="storefront">
     <div class="layer-cards">
       <button
         v-for="pt in placeTypes"

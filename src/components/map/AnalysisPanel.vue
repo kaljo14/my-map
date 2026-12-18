@@ -1,6 +1,7 @@
 <template>
   <div class="analysis-panel">
     <div class="panel-scroll">
+      <RetailListingsSection @startAddListing="$emit('startAddListing')" />
       <DataLayersSection
         :placeTypes="placeTypes"
         :enableClustering="enableClustering"
@@ -10,7 +11,7 @@
         @toggleGroceryTagFilter="$emit('toggleGroceryTagFilter', $event)"
       />
       <SidebarSection :title="$t('analysis.settings.moreLayers')" :default-open="false" icon="layers" flush>
-        <MapLayersSection @startAddListing="$emit('startAddListing')" />
+        <MapLayersSection />
         <FoodAccessSection />
         <SofiaPlanSection />
         <PedestrianNetworkSection />
@@ -47,6 +48,7 @@ import SidebarSection from './SidebarSection.vue';
 import LanguageSwitcher from '../LanguageSwitcher.vue';
 import MapStyleSwitcher from './MapStyleSwitcher.vue';
 import DataLayersSection from './sidebar/DataLayersSection.vue';
+import RetailListingsSection from './sidebar/RetailListingsSection.vue';
 import MapLayersSection from './sidebar/MapLayersSection.vue';
 import FoodAccessSection from './sidebar/FoodAccessSection.vue';
 import SofiaPlanSection from './sidebar/SofiaPlanSection.vue';

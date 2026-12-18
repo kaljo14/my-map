@@ -376,6 +376,7 @@ onMounted(async () => {
   initDeckOverlay(map);
 
   readyMap.value = map;
+  void layerStore.toggleRetailListings();
 
   // Map click handler
   map.on('click', (e) => {

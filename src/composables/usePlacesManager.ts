@@ -8,11 +8,10 @@ export interface PlaceTypeConfig {
     labelKey: string;
     markerClass: string;
     clusterColor: string;
-    defaultVisible?: boolean;
 }
 
 export const PLACE_TYPES: PlaceTypeConfig[] = [
-    { category: 'grocery store', emoji: 'shopping_cart',   labelKey: 'showGroceryStores',  markerClass: 'grocery-marker',    clusterColor: '#7bc96f', defaultVisible: true },
+    { category: 'grocery store', emoji: 'shopping_cart',   labelKey: 'showGroceryStores',  markerClass: 'grocery-marker',    clusterColor: '#7bc96f' },
     { category: 'barbershop',    emoji: 'content_cut',     labelKey: 'showBarbershops',   markerClass: 'barbershop-marker', clusterColor: '#d97757' },
     { category: 'gym',           emoji: 'fitness_center',  labelKey: 'showGyms',          markerClass: 'gym-marker',        clusterColor: '#5b8dd9' },
     { category: 'carwash',       emoji: 'directions_car',  labelKey: 'showCarwashes',      markerClass: 'carwash-marker',    clusterColor: '#4db89e' },
@@ -34,7 +33,7 @@ export function usePlacesManager(types: PlaceTypeConfig[] = PLACE_TYPES) {
 
         const inst = reactive({
             config,
-            visible: config.defaultVisible ?? false,
+            visible: false,
             filteredPlaces: polygonFilteredPlaces,
             fetchPlaces: places.fetchPlaces,
             filters: places.filters,
