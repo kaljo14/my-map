@@ -10,7 +10,7 @@ export function useAdresLocationsLayer() {
     const showAdresLocations = ref(false);
     const all = ref<AddressOffer[]>([]);
     const archived = ref<AddressOffer[]>([]);
-    const clocks = ref<Record<Portal, string | null>>({ address: null, bgproperties: null });
+    const clocks = ref<Record<Portal, string | null>>({ address: null, bgproperties: null, home2u: null });
     const filters = reactive({ source: '', kind: '', maxRent: '' as number | '', minArea: '' as number | '' });
     const kinds = computed(() => [...new Set([...all.value, ...archived.value].map(category))].sort());
     function matches(o: AddressOffer) {
@@ -154,7 +154,7 @@ export function useAdresLocationsLayer() {
         const snapshot = await AdresLocationsAPI.current();
         if (generation !== latestLoad) return;
         if (snapshot?.observed_at) {
-            if (snapshot.clocks.address === clocks.value.address && snapshot.clocks.bgproperties === clocks.value.bgproperties &&
+            if (JSON.stringify(snapshot.clocks) === JSON.stringify(clocks.value) &&
                 JSON.stringify(snapshot.offers) === JSON.stringify(all.value)) return;
             clocks.value = snapshot.clocks;
             archived.value = snapshot.archive;

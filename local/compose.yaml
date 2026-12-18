@@ -47,7 +47,7 @@ services:
         psql -d postgres -v ON_ERROR_STOP=1 -c 'ALTER DATABASE restoring RENAME TO geopulse'
 
   api:
-    build: ../../neofyis-geopulse
+    build: ${GEOPULSE_ROOT:-../../neofyis-geopulse}
     depends_on:
       snapshot:
         condition: service_completed_successfully
@@ -67,13 +67,13 @@ services:
   address-collector: &address-job
     profiles: [collection]
     build:
-      context: ../../neofyis-geopulse
+      context: ${GEOPULSE_ROOT:-../../neofyis-geopulse}
       target: local-collector
     environment:
       LOCAL_MAP: "1"
       PGPASSWORD: local-only
     volumes:
-      - ../../neofyis-geopulse/scraper/scrape_address.py:/app/scraper/scrape_address.py:ro
+      - ${GEOPULSE_ROOT:-../../neofyis-geopulse}/scraper/scrape_address.py:/app/scraper/scrape_address.py:ro
     depends_on:
       api:
         condition: service_healthy
@@ -87,14 +87,26 @@ services:
   bgproperties-collector: &bg-job
     <<: *address-job
     volumes:
-      - ../../neofyis-geopulse/scraper/scrape_address.py:/app/scraper/scrape_address.py:ro
-      - ../../neofyis-geopulse/scraper/scrape_bgproperties.py:/app/scraper/scrape_bgproperties.py:ro
+      - ${GEOPULSE_ROOT:-../../neofyis-geopulse}/scraper/scrape_address.py:/app/scraper/scrape_address.py:ro
+      - ${GEOPULSE_ROOT:-../../neofyis-geopulse}/scraper/scrape_bgproperties.py:/app/scraper/scrape_bgproperties.py:ro
     entrypoint: ["/ingest", "collect", "--source", "bgproperties", "--live", "--local-compose"]
 
   bgproperties-scheduler:
     <<: *bg-job
     profiles: []
     entrypoint: ["/ingest", "schedule-local", "bgproperties"]
+    restart: unless-stopped
+
+  home2u-collector: &home2u-job
+    <<: *address-job
+    volumes:
+      - ${GEOPULSE_ROOT:-../../neofyis-geopulse}/scraper/scrape_home2u.py:/app/scraper/scrape_home2u.py:ro
+    entrypoint: ["/ingest", "collect", "--source", "home2u", "--live", "--local-compose"]
+
+  home2u-scheduler:
+    <<: *home2u-job
+    profiles: []
+    entrypoint: ["/ingest", "schedule-local", "home2u"]
     restart: unless-stopped
 
   martin:

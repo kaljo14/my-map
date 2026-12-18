@@ -6,6 +6,9 @@ import { locationLabel, areaLabel, portalName, rentLabel, addressLink, rentChang
 const store = useLayerStore();
 const layer = store.adresLocations;
 const tab = ref<'map' | 'unplaced' | 'archive' | 'changes'>('map');
+function selectPortal() {
+  if (tab.value === 'map' && !layer.listings.length && layer.unplaced.length) tab.value = 'unplaced';
+}
 const changes = computed(() => [...layer.listings, ...layer.unplaced]
   .filter(o => rentChange(o)?.delta)
   .sort((a, b) => Date.parse(b.history![0]!.observed_at) - Date.parse(a.history![0]!.observed_at)));
@@ -44,9 +47,11 @@ function locate(o: AddressOffer) {
         <span>{{ portalName(source) }}</span><time>{{ stamp(clock) }}</time>
       </div>
       <div class="filters">
-        <select v-model="layer.filters.source" aria-label="Rental portal">
+        <select v-model="layer.filters.source" aria-label="Rental portal"
+          @change="selectPortal">
           <option value="">All portals</option>
           <option value="address">Address.bg</option>
+          <option value="home2u">Home2U</option>
           <option value="bgproperties">BulgarianProperties</option>
         </select>
         <select v-model="layer.filters.kind" aria-label="Property type">

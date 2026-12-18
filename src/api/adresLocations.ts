@@ -2,8 +2,8 @@ import httpClient from './httpClient';
 
 const ENDPOINT = '/api/adres-locations';
 
-export type Portal = 'address' | 'bgproperties';
-export const portalName = (source?: Portal) => source === 'bgproperties' ? 'BulgarianProperties' : 'Address.bg';
+export type Portal = 'address' | 'bgproperties' | 'home2u';
+export const portalName = (source?: Portal) => source === 'home2u' ? 'Home2U' : source === 'bgproperties' ? 'BulgarianProperties' : 'Address.bg';
 
 interface Terms {
     price_from?: boolean;
@@ -147,6 +147,7 @@ export function sofiaDate(value: string) {
 }
 
 export function addressLink(url: string) {
+    if (/^https:\/\/home2u\.bg\/en\/property\/[a-z0-9-]+\/$/.test(url)) return url;
     if (/^https:\/\/www\.bulgarianproperties\.com\/[A-Za-z_]+_in_Bulgaria\/AD[0-9]+BG_[A-Za-z_]+_for_rent_in_Sofia\.html$/.test(url)) return url;
     return /^https:\/\/address\.bg\/[\p{L}0-9_-]*offer[0-9]+\/?$/u.test(url) ? url : undefined;
 }
