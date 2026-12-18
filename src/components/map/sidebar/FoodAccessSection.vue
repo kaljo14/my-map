@@ -1,5 +1,5 @@
 <template>
-  <SidebarSection title="Food Access" icon="local_grocery_store">
+  <SidebarSection title="Food Access" :default-open="false" icon="local_grocery_store">
     <div class="toggle-row-group">
       <ToggleRow
         label="Grocery Chain Density"

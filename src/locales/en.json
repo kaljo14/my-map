@@ -52,7 +52,9 @@
   },
   "analysis": {
     "settings": {
-      "title": "Business Type",
+      "title": "Shops & services",
+      "commercial": "Commercial property",
+      "moreLayers": "Map layers & analysis",
       "showBarbershops": "Barbershops",
       "showGyms": "Gyms",
       "showCarwashes": "Car Washes",

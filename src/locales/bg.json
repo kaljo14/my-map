@@ -52,7 +52,9 @@
     },
     "analysis": {
         "settings": {
-            "title": "Настройки на картата",
+            "title": "Магазини и услуги",
+            "commercial": "Търговски имоти",
+            "moreLayers": "Слоеве и анализи",
             "showBarbershops": "Покажи бръснарници",
             "showGyms": "Покажи фитнеси",
             "showCarwashes": "Покажи автомивки",

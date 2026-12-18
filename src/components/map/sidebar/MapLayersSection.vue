@@ -1,5 +1,38 @@
 <template>
-  <SidebarSection title="Map Layers" :default-open="true" icon="layers">
+  <SidebarSection :title="$t('analysis.settings.commercial')" :default-open="false" icon="real_estate_agent">
+    <div class="toggle-row-group">
+      <ToggleRow
+        label="Retail Listings"
+        variant="sidebar"
+        :model-value="store.retailListings.showRetailListings"
+        @toggle="store.toggleRetailListings()"
+      >
+        <template #icon>
+          <span class="material-symbols-outlined">storefront</span>
+        </template>
+      </ToggleRow>
+
+      <div v-if="store.retailListings.showRetailListings && isAuthenticated" class="layer-action-inline">
+        <button class="add-listing-btn" @click="$emit('startAddListing')">
+          <span class="material-symbols-outlined" style="font-size:14px;line-height:1">add</span>
+          Add Listing
+        </button>
+      </div>
+
+      <ToggleRow
+        label="Commercial rentals"
+        variant="sidebar"
+        :model-value="store.adresLocations.showAdresLocations"
+        @toggle="store.toggleAdresLocations()"
+      >
+        <template #icon>
+          <span class="material-symbols-outlined">real_estate_agent</span>
+        </template>
+      </ToggleRow>
+      <AddressOffers v-if="store.adresLocations.showAdresLocations" />
+    </div>
+  </SidebarSection>
+  <SidebarSection title="Population & foot traffic" :default-open="false" icon="monitoring">
     <div class="toggle-row-group">
       <ToggleRow
         label="Population Density"
@@ -36,35 +69,6 @@
           <span class="material-symbols-outlined">grid_on</span>
         </template>
       </ToggleRow>
-
-      <ToggleRow
-        label="Retail Listings"
-        variant="sidebar"
-        :model-value="store.retailListings.showRetailListings"
-        @toggle="store.toggleRetailListings()"
-      >
-        <template #icon>
-          <span class="material-symbols-outlined">storefront</span>
-        </template>
-      </ToggleRow>
-
-      <ToggleRow
-        label="Commercial rentals"
-        variant="sidebar"
-        :model-value="store.adresLocations.showAdresLocations"
-        @toggle="store.toggleAdresLocations()"
-      >
-        <template #icon>
-          <span class="material-symbols-outlined">real_estate_agent</span>
-        </template>
-      </ToggleRow>
-      <AddressOffers v-if="store.adresLocations.showAdresLocations" />
-      <div v-if="store.retailListings.showRetailListings && isAuthenticated" class="layer-action-inline">
-        <button class="add-listing-btn" @click="$emit('startAddListing')">
-          <span class="material-symbols-outlined" style="font-size:14px;line-height:1">add</span>
-          Add Listing
-        </button>
-      </div>
 
       <ToggleRow
         label="Pedestrian Sensors"

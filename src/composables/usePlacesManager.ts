@@ -12,10 +12,10 @@ export interface PlaceTypeConfig {
 }
 
 export const PLACE_TYPES: PlaceTypeConfig[] = [
-    { category: 'barbershop',    emoji: 'content_cut',     labelKey: 'showBarbershops',   markerClass: 'barbershop-marker', clusterColor: '#d97757', defaultVisible: true },
+    { category: 'grocery store', emoji: 'shopping_cart',   labelKey: 'showGroceryStores',  markerClass: 'grocery-marker',    clusterColor: '#7bc96f', defaultVisible: true },
+    { category: 'barbershop',    emoji: 'content_cut',     labelKey: 'showBarbershops',   markerClass: 'barbershop-marker', clusterColor: '#d97757' },
     { category: 'gym',           emoji: 'fitness_center',  labelKey: 'showGyms',          markerClass: 'gym-marker',        clusterColor: '#5b8dd9' },
     { category: 'carwash',       emoji: 'directions_car',  labelKey: 'showCarwashes',      markerClass: 'carwash-marker',    clusterColor: '#4db89e' },
-    { category: 'grocery store', emoji: 'shopping_cart',   labelKey: 'showGroceryStores',  markerClass: 'grocery-marker',    clusterColor: '#7bc96f' },
 ];
 
 export function usePlacesManager(types: PlaceTypeConfig[] = PLACE_TYPES) {
@@ -96,7 +96,16 @@ export function usePlacesManager(types: PlaceTypeConfig[] = PLACE_TYPES) {
         toggleVisible,
         filters: primary.filters,
         availableServices: primary.availableServices,
-        averageRating: primary.averageRating,
+        averageRating: computed(() => {
+            let count = 0;
+            let total = 0;
+            for (const instance of instances) {
+                if (!instance.visible) continue;
+                count += instance.filteredPlaces.length;
+                for (const place of instance.filteredPlaces) total += place.rating || 0;
+            }
+            return count ? total / count : 0;
+        }),
         resetFilters,
         groceryTagFilters,
         toggleGroceryTagFilter,

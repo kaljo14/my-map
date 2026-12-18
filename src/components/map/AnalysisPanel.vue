@@ -9,27 +9,29 @@
         @toggleClustering="$emit('toggleClustering')"
         @toggleGroceryTagFilter="$emit('toggleGroceryTagFilter', $event)"
       />
-      <MapLayersSection @startAddListing="$emit('startAddListing')" />
-      <FoodAccessSection />
-      <SofiaPlanSection />
-      <PedestrianNetworkSection />
-      <TransportSection />
-      <InfrastructureSection />
-      <SpatialToolsSection
-        :isDrawingMode="isDrawingMode"
-        :hasActivePolygon="hasActivePolygon"
-        :pins="pins"
-        :pinCount="pinCount"
-        :isPinMode="isPinMode"
-        :isComparisonOpen="isComparisonOpen"
-        @startDrawing="$emit('startDrawing')"
-        @clearPolygon="$emit('clearPolygon')"
-        @togglePinMode="$emit('togglePinMode')"
-        @clearComparison="$emit('clearComparison')"
-        @removePin="$emit('removePin', $event)"
-        @compareLocations="$emit('compareLocations')"
-        @closeComparison="$emit('closeComparison')"
-      />
+      <SidebarSection :title="$t('analysis.settings.moreLayers')" :default-open="false" icon="layers" flush>
+        <MapLayersSection @startAddListing="$emit('startAddListing')" />
+        <FoodAccessSection />
+        <SofiaPlanSection />
+        <PedestrianNetworkSection />
+        <TransportSection />
+        <InfrastructureSection />
+        <SpatialToolsSection
+          :isDrawingMode="isDrawingMode"
+          :hasActivePolygon="hasActivePolygon"
+          :pins="pins"
+          :pinCount="pinCount"
+          :isPinMode="isPinMode"
+          :isComparisonOpen="isComparisonOpen"
+          @startDrawing="$emit('startDrawing')"
+          @clearPolygon="$emit('clearPolygon')"
+          @togglePinMode="$emit('togglePinMode')"
+          @clearComparison="$emit('clearComparison')"
+          @removePin="$emit('removePin', $event)"
+          @compareLocations="$emit('compareLocations')"
+          @closeComparison="$emit('closeComparison')"
+        />
+      </SidebarSection>
     </div>
     <div class="panel-footer">
       <MapStyleSwitcher @switch="$emit('switchBaseLayer', $event)" />
@@ -40,6 +42,7 @@
 </template>
 
 <script setup lang="ts">
+import SidebarSection from './SidebarSection.vue';
 import LanguageSwitcher from '../LanguageSwitcher.vue';
 import MapStyleSwitcher from './MapStyleSwitcher.vue';
 import DataLayersSection from './sidebar/DataLayersSection.vue';

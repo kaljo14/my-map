@@ -9,7 +9,7 @@
       <span class="material-symbols-outlined section-chevron" :class="{ rotated: open }" aria-hidden="true">expand_more</span>
     </button>
     <Transition name="section-slide">
-      <div v-show="open" class="section-body">
+      <div v-show="open" class="section-body" :class="{ flush }">
         <slot />
       </div>
     </Transition>
@@ -21,6 +21,7 @@ import { ref } from 'vue';
 
 const props = defineProps<{
   title: string;
+  flush?: boolean;
   defaultOpen?: boolean;
   icon?: string;
 }>();
@@ -110,6 +111,8 @@ const open = ref(props.defaultOpen ?? true);
 .section-body {
   padding: 0 16px 16px;
 }
+
+.section-body.flush { padding: 0; }
 
 /* Slide animation */
 .section-slide-enter-active,

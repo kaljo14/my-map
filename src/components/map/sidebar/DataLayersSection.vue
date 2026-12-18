@@ -1,9 +1,10 @@
 <template>
-  <SidebarSection :title="$t('analysis.settings.title')" :default-open="true" icon="tune">
+  <SidebarSection :title="$t('analysis.settings.title')" :default-open="true" icon="storefront">
     <div class="layer-cards">
       <button
         v-for="pt in placeTypes"
         :key="pt.category"
+        :aria-pressed="pt.visible"
         :class="['layer-card', { active: pt.visible }]"
         @click="$emit('togglePlaceType', pt.category)"
       >
@@ -20,6 +21,7 @@
         <button
           v-for="tag in groceryTags"
           :key="tag.value"
+          :aria-pressed="groceryTagFilters.includes(tag.value)"
           :class="['tag-btn', { active: groceryTagFilters.includes(tag.value) }]"
           @click="$emit('toggleGroceryTagFilter', tag.value)"
         >
