@@ -24,6 +24,7 @@ defineProps<{
 <style scoped>
 .map-stats {
   position: absolute;
+  --stat-label-color: #dbd8d2;
   top: 16px;
   left: 50%;
   transform: translateX(-50%);
@@ -44,8 +45,9 @@ defineProps<{
 }
 
 .map-stats.notch {
-  top: 0;
-  border-radius: 0 0 16px 16px;
+  top: auto;
+  bottom: 34px;
+  border-radius: 24px;
   border-top: none;
   background: #08090C;
   padding: 8px 24px 10px 24px;

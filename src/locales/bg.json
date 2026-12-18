@@ -54,6 +54,7 @@
         "settings": {
             "title": "Магазини и услуги",
             "commercial": "Търговски имоти",
+            "filterButton": "Филтри",
             "moreLayers": "Слоеве и анализи",
             "showBarbershops": "Покажи бръснарници",
             "showGyms": "Покажи фитнеси",

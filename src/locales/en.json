@@ -54,6 +54,7 @@
     "settings": {
       "title": "Shops & services",
       "commercial": "Commercial property",
+      "filterButton": "Filters",
       "moreLayers": "Map layers & analysis",
       "showBarbershops": "Barbershops",
       "showGyms": "Gyms",

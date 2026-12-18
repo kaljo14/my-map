@@ -81,16 +81,12 @@ const layers = useLayerStore()
 const status = document.querySelector('#status')
 watch(
   () => layers.mapInstance,
-  async (map) => {
+  (map) => {
     if (!map) return
-    await Promise.all([
-      layers.toggleAdresLocations(),
-      layers.toggleRetailListings(),
-    ])
     status.textContent = [
       'April 2026 · read only',
-      layers.adresLocations.listings.length + ' Address.bg',
-      layers.retailListings.listings.length + ' BulgarianProperties (Retail)',
+      addresses.length + ' Address.bg',
+      retail.length + ' BulgarianProperties (Retail)',
       omitted + ' unplaced',
       roads.length
         ? places.length + ' places'

@@ -16,6 +16,7 @@
         <PedestrianNetworkSection />
         <TransportSection />
         <InfrastructureSection />
+        <slot />
         <SpatialToolsSection
           :isDrawingMode="isDrawingMode"
           :hasActivePolygon="hasActivePolygon"

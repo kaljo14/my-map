@@ -1,8 +1,7 @@
-import { createApp, watch } from 'vue'
+import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import { createRouter, createWebHistory } from 'vue-router'
 import MapView from '@/views/MapView.vue'
-import { useLayerStore } from '@/stores/layerStore'
 import i18n from '@/i18n'
 import '@/style.css'
 import 'maplibre-gl/dist/maplibre-gl.css'
@@ -16,14 +15,4 @@ const router = createRouter({
 })
 const app = createApp(MapView)
 app.use(createPinia()).use(router).use(i18n)
-const layers = useLayerStore()
-watch(
-  () => layers.mapInstance,
-  map => {
-    if (!map) return
-    layers.toggleAdresLocations()
-    layers.toggleRetailListings()
-  },
-  { once: true },
-)
 router.isReady().then(() => app.mount('#app'))

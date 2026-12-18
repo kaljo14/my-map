@@ -169,7 +169,7 @@ input::placeholder {
     max-width: 420px;
     z-index: 1600;
   }
-  .search-input-wrapper { height: 44px; border-radius: 12px; }
+  .search-input-wrapper { box-sizing: border-box; height: 44px; border-radius: 12px; }
   .search-input-wrapper:focus-within { border-color: #d97757; }
   input { font-size: 16px; }
   input::placeholder { color: #c4b8ae; }

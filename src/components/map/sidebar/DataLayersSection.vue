@@ -84,12 +84,14 @@ const groceryTags = computed(() => [
   display: flex;
   flex-direction: row;
   align-items: center;
-  gap: 10px;
-  padding: 13px 14px;
-  border-radius: 12px;
+  gap: 7px;
+  padding: 12px 9px;
+  min-height: 54px;
+  text-align: left;
+  border-radius: 10px;
   border: 1px solid rgba(245, 240, 232, 0.06);
   background: rgba(245, 240, 232, 0.04);
-  color: #5a5048;
+  color: #d3cfc9;
   cursor: pointer;
   transition: all 0.18s ease;
   position: relative;
@@ -116,12 +118,12 @@ const groceryTags = computed(() => [
   font-size: 20px;
   line-height: 1;
   flex-shrink: 0;
-  color: #8a7e72;
+  color: #bdb7ae;
   transition: color 0.18s;
 }
 
 .layer-card.active .layer-card-emoji {
-  color: #d97757;
+  color: #ffa382;
 }
 
 .layer-card-label {
@@ -160,22 +162,25 @@ const groceryTags = computed(() => [
 }
 
 .tag-buttons {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 6px;
 }
 
 .tag-btn {
-  padding: 6px 12px;
+  grid-column: span 2;
+  padding: 10px 2px;
   border-radius: 20px;
   border: 1px solid rgba(245, 240, 232, 0.12);
   background: rgba(245, 240, 232, 0.05);
-  color: #8a7e72;
+  color: #bdb7ae;
   font-size: 0.8rem;
   font-weight: 500;
   cursor: pointer;
   transition: all 0.2s;
 }
+
+.tag-btn:nth-child(-n+2) { grid-column: span 3; }
 
 .tag-btn:hover {
   border-color: rgba(217, 119, 87, 0.35);
@@ -185,6 +190,6 @@ const groceryTags = computed(() => [
 .tag-btn.active {
   background: rgba(217, 119, 87, 0.2);
   border-color: rgba(217, 119, 87, 0.6);
-  color: #d97757;
+  color: #ffa382;
 }
 </style>
