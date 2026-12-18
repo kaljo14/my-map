@@ -1,19 +1,4 @@
 <template>
-  <SidebarSection :title="$t('analysis.settings.commercial')" :default-open="false" icon="real_estate_agent">
-    <div class="toggle-row-group">
-      <ToggleRow
-        label="Commercial rentals"
-        variant="sidebar"
-        :model-value="store.adresLocations.showAdresLocations"
-        @toggle="store.toggleAdresLocations()"
-      >
-        <template #icon>
-          <span class="material-symbols-outlined">real_estate_agent</span>
-        </template>
-      </ToggleRow>
-      <AddressOffers v-if="store.adresLocations.showAdresLocations" />
-    </div>
-  </SidebarSection>
   <SidebarSection title="Population & foot traffic" :default-open="false" icon="monitoring">
     <div class="toggle-row-group">
       <ToggleRow
@@ -115,7 +100,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import AddressOffers from './AddressOffers.vue';
 import SidebarSection from '../SidebarSection.vue';
 import ToggleRow from '../../ui/ToggleRow.vue';
 import { useLayerStore } from '@/stores/layerStore';

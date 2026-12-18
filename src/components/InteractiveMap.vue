@@ -377,6 +377,7 @@ onMounted(async () => {
 
   readyMap.value = map;
   void layerStore.toggleRetailListings();
+  void layerStore.toggleAdresLocations();
 
   // Map click handler
   map.on('click', (e) => {

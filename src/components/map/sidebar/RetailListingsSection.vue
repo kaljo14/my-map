@@ -1,5 +1,5 @@
 <template>
-  <div class="retail">
+  <SidebarSection :default-open="true" :title="$t('analysis.settings.commercial')" icon="real_estate_agent">
     <ToggleRow
       :label="$t('analysis.settings.retailListings')"
       variant="sidebar"
@@ -21,10 +21,26 @@
       <span>{{ $t('analysis.settings.exact') }}</span>
       <span>{{ $t('analysis.settings.approximate') }}</span>
     </div>
-  </div>
+    <ToggleRow
+      label="Commercial rentals"
+      variant="sidebar"
+      :model-value="store.adresLocations.showAdresLocations"
+      @toggle="store.toggleAdresLocations()"
+    >
+      <template #icon>
+        <span class="material-symbols-outlined">real_estate_agent</span>
+      </template>
+    </ToggleRow>
+    <details v-if="store.adresLocations.showAdresLocations">
+      <summary>Browse rentals</summary>
+      <AddressOffers />
+    </details>
+  </SidebarSection>
 </template>
 
 <script setup lang="ts">
+import SidebarSection from '../SidebarSection.vue';
+import AddressOffers from './AddressOffers.vue';
 import ToggleRow from '../../ui/ToggleRow.vue';
 import { useLayerStore } from '@/stores/layerStore';
 import { isAuthenticated } from '@/services/auth';
@@ -37,8 +53,8 @@ const store = useLayerStore();
 </script>
 
 <style scoped>
-.retail { padding: 16px; }
-.legend { display: flex; gap: 18px; padding: 12px 10px 0; color: #d6cdc4; font-size: 13px; }
+summary { cursor: pointer; padding: 12px 10px; font-size: 13px; color: #dec8b6; }
+.legend { display: flex; gap: 18px; padding: 12px 10px 18px; color: #d6cdc4; font-size: 13px; }
 .legend span { display: flex; align-items: center; gap: 7px; }
 .legend span::before {
   content: '';
