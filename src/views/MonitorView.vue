@@ -26,6 +26,8 @@ import {
   type Market,
   type Event,
 } from '@/api/monitor'
+import { fetchNeighborhoodNames } from '@/api/sofiaplan'
+import { marketAreas } from '@/api/marketAreas'
 import ManualListings from '@/components/monitor/ManualListings.vue'
 import MarketMap from '@/components/monitor/MarketMap.vue'
 import OfferDrawer from '@/components/monitor/OfferDrawer.vue'
@@ -218,7 +220,35 @@ const list = computed(() =>
   page.value === 'watchlist' ? saved.value : inventory.value ? active.value : changed.value,
 )
 const mapped = (rows: AddressOffer[]) => rows.filter(mapOffer).length
-const fallback = computed(() => !mapped(changed.value) && mapped(active.value) > 0)
+const areaNames = shallowRef<string[]>([])
+const areaError = ref(false)
+async function loadAreas() {
+  try {
+    const names = await fetchNeighborhoodNames()
+    if (!Array.isArray(names) || !names.length || !names.every((n) => typeof n === 'string')) throw Error()
+    areaNames.value = names
+    areaError.value = false
+  } catch {
+    areaError.value = true
+  }
+}
+onMounted(loadAreas)
+const changedAreas = computed(() => marketAreas(changed.value, areaNames.value))
+const activeAreas = computed(() => marketAreas(active.value, areaNames.value))
+function coverage(rows: AddressOffer[], areas: Map<string, AddressOffer[]>) {
+  const pins = mapped(rows)
+  if (!areaNames.value.length) return pins + ' pins · ' + (rows.length - pins) + ' without pins'
+  const grouped = [...areas.values()].reduce((sum, group) => sum + group.length, 0)
+  return pins + ' pins · ' + grouped + ' area only · ' + (rows.length - pins - grouped) + ' unmatched'
+}
+const activeCoverage = computed(() => coverage(active.value, activeAreas.value))
+const changedCoverage = computed(() => coverage(changed.value, changedAreas.value))
+const fallback = computed(
+  () =>
+    !mapped(changed.value) &&
+    !changedAreas.value.size &&
+    (mapped(active.value) > 0 || activeAreas.value.size > 0),
+)
 const counts = computed(() =>
   Object.entries(labels).map(([id, name]) => ({
     id,
@@ -420,6 +450,10 @@ const price = (e: Event) => {
           {{ filters.min ? 'Min ' + filters.min + ' m²' : '' }}
           {{ filters.rate ? 'Max €' + filters.rate + '/m²' : '' }}
         </div>
+        <p v-if="areaError && (page === 'map' || page === 'overview')" role="status" class="warning">
+          Neighborhood boundaries unavailable. Pins and lists still work.
+          <button @click="loadAreas">Retry</button>
+        </p>
         <div v-if="page === 'overview'" class="metrics">
           <button @click="showInventory">
             <span>Active now</span><strong>{{ active.length }}</strong
@@ -532,6 +566,7 @@ const price = (e: Event) => {
               <MarketMap
                 :polygon="filters.polygon"
                 :offers="fallback ? active : changed"
+                :areas="fallback ? activeAreas : changedAreas"
                 :sale="sale"
                 :flags="flags"
                 highlight=""
@@ -543,10 +578,10 @@ const price = (e: Event) => {
                     ? 'All ' + changed.length + ' changed offers lack pins.'
                     : 'No changes in this period.'
                 }}
-                Showing {{ mapped(active) }} active pins.
+                Active inventory · {{ activeCoverage }}
               </p>
               <p v-else class="foot">
-                {{ mapped(changed) }} mapped · {{ changed.length - mapped(changed) }} without pins
+                {{ changedCoverage }}
               </p>
             </section>
             <section>
@@ -612,7 +647,7 @@ const price = (e: Event) => {
             >
               {{ v }}
             </button>
-            <small>{{ mapped(list) }} mapped · {{ list.length - mapped(list) }} without pins</small>
+            <small>{{ inventory ? activeCoverage : changedCoverage }}</small>
           </div>
           <section v-else>
             <div class="heading">
@@ -693,6 +728,7 @@ const price = (e: Event) => {
               :polygon="filters.polygon"
               @area="filters.polygon = $event"
               :offers="list"
+              :areas="inventory ? activeAreas : changedAreas"
               :sale="sale"
               :flags="flags"
               :highlight="hover || selected || (focus ? key(focus) : '')"

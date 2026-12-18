@@ -1,12 +1,16 @@
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { Map as LibreMap, Marker, NavigationControl } from 'maplibre-gl'
+import auth from '@/services/auth'
+import tiles from '@/api/tiles'
+import { isMarketTile } from '@/api/marketAreas'
 import Supercluster from 'supercluster'
-import { mapOffer, rentLabel, category, type AddressOffer } from '@/api/adresLocations'
+import { mapOffer, rentLabel, category, portalName, type AddressOffer } from '@/api/adresLocations'
 import { key, type Vertex } from '@/api/monitor'
 
 const props = defineProps<{
   offers: AddressOffer[]
+  areas: Map<string, AddressOffer[]>
   sale: boolean
   highlight: string
   flags: Map<string, string>
@@ -14,12 +18,81 @@ const props = defineProps<{
   polygon?: Vertex[]
   editable?: boolean
 }>()
-const emit = defineEmits<{ select: [offer: AddressOffer]; hover: [id: string]; area: [vertices: Vertex[]] }>()
+const emit = defineEmits<{
+  select: [offer: AddressOffer]
+  hover: [id: string]
+  area: [vertices: Vertex[]]
+}>()
 const el = ref<HTMLElement>()
 let map: LibreMap | undefined
 let observer: ResizeObserver
 const error = ref(false)
 const markers: Marker[] = []
+const neighborhood = ref('')
+const areaUnavailable = ref(false)
+const areaCount = computed(() => [...props.areas.values()].reduce((sum, rows) => sum + rows.length, 0))
+const groups = computed(() => [...props.areas].sort((a, b) => b[1].length - a[1].length))
+const source = 'sofiaplan_neighborhoods_tiles'
+const layer = 'market-areas'
+function updateAreas() {
+  if (!map || !map.getLayer(layer)) return
+  const names = [...props.areas.keys()]
+  map.setFilter(layer, ['in', ['get', 'label'], ['literal', names]])
+  map.setFilter(layer + '-line', ['in', ['get', 'label'], ['literal', names]])
+}
+function highlightArea() {
+  if (!map?.getLayer(layer)) return
+  const label = neighborhood.value
+  map.setPaintProperty(layer, 'fill-opacity', label ? ['case', ['==', ['get', 'label'], label], 0.46, 0.08] : 0.19)
+  map.setPaintProperty(layer + '-line', 'line-width', label ? ['case', ['==', ['get', 'label'], label], 3.5, 1] : 1.5)
+}
+watch(neighborhood, highlightArea)
+function addAreas() {
+  if (!map || map.getSource(source) || !props.areas.size) return
+  map.addSource(source, {
+    type: 'vector',
+    tiles: [tiles.getSofiaPlanNeighborhoodsTileUrlTemplate()],
+    minzoom: 8,
+    maxzoom: 22,
+  })
+  const base = { source, 'source-layer': source }
+  map.addLayer({
+    ...base,
+    id: layer,
+    type: 'fill',
+    paint: { 'fill-color': '#008879', 'fill-opacity': 0.19 },
+  })
+  map.addLayer({
+    ...base,
+    id: layer + '-line',
+    type: 'line',
+    paint: { 'line-color': '#00796c', 'line-width': 1.5 },
+  })
+  map.on('click', layer, (e) => {
+    if (draft.value || (e.originalEvent.target as Element)?.closest('.pin')) return
+    const name = e.features?.[0]?.properties?.label
+    if (props.areas.has(name)) neighborhood.value = name
+  })
+  updateAreas()
+  highlightArea()
+}
+let loaded = false
+watch(
+  () => props.areas,
+  () => {
+    if (!props.areas.has(neighborhood.value)) neighborhood.value = ''
+    if (loaded) {
+      addAreas()
+      updateAreas()
+    }
+  },
+)
+watch(
+  () => props.sale,
+  () => {
+    neighborhood.value = ''
+  },
+)
 const draft = ref<Vertex[] | null>(null)
 const outline = ref('')
 function project() {
@@ -113,6 +186,13 @@ onMounted(() => {
       style: 'https://tiles.openfreemap.org/styles/positron',
       center: [23.322, 42.693],
       zoom: 10.7,
+      transformRequest(url, type) {
+        if (type === 'Tile' && isMarketTile(url, window.location.origin)) {
+          const token = auth.getTokenSync()
+          if (token) return { url, headers: { Authorization: 'Bearer ' + token } }
+        }
+        return { url }
+      },
       attributionControl: { compact: true },
     })
     map.addControl(new NavigationControl({ showCompass: false }))
@@ -120,11 +200,19 @@ onMounted(() => {
     map.on('move', project)
     map.on('click', (e) => draft.value?.push([e.lngLat.lng, e.lngLat.lat]))
     project()
-    map.on('error', () => {
+    map.on('error', (event) => {
+      if ('sourceId' in event && event.sourceId === source) areaUnavailable.value = true
       if (!map?.getStyle()?.layers?.length) error.value = true
+    })
+    map.on('sourcedata', (event) => {
+      if (event.sourceId === source && event.isSourceLoaded && event.tile?.state === 'loaded') {
+        areaUnavailable.value = false
+      }
     })
     map.on('load', () => {
       error.value = false
+      loaded = true
+      addAreas()
       draw()
     })
     observer = new ResizeObserver(() => map?.resize())
@@ -156,6 +244,21 @@ onBeforeUnmount(() => {
       <button v-else-if="polygon?.length" @click="emit('area', [])">Clear area</button>
       <button v-else @click="draft = []">Draw area</button>
     </div>
+    <div v-if="areaCount && !draft" class="area-picker">
+      <select v-model="neighborhood" aria-label="Offers by neighborhood without pins">
+        <option value="">{{ areaCount }} · Neighborhood only</option>
+        <option v-for="[name, rows] in groups" :key="name" :value="name">
+          {{ name }} · {{ rows.length }}
+        </option>
+      </select>
+      <small v-if="areaUnavailable" role="status">Boundaries unavailable · use the menu</small>
+      <div v-if="neighborhood" class="area-list">
+        <button class="close-area" @click="neighborhood = ''">No exact pins · Close ×</button>
+        <button v-for="o in areas.get(neighborhood)" :key="key(o)" @click="emit('select', o)">
+          {{ category(o) }} · {{ rentLabel(o, sale) }} · {{ portalName(o.source) }} #{{ o.offer_id }}
+        </button>
+      </div>
+    </div>
     <span v-if="error">Basemap unavailable · use the list</span>
   </div>
 </template>
@@ -166,6 +269,48 @@ onBeforeUnmount(() => {
   background: #e6eeef;
   overflow: hidden;
   border-radius: 12px;
+}
+.area-picker {
+  position: absolute;
+  bottom: 30px;
+  left: 10px;
+  width: min(295px, calc(100% - 62px));
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100% - 90px);
+  background: white;
+  border: 2px solid #00796c;
+  border-radius: 9px;
+  overflow: hidden;
+  color: #14544f;
+  font: 600 13px system-ui;
+  box-shadow: 0 2px 6px #14314830;
+}
+.area-picker select {
+  max-width: 100%;
+  flex-shrink: 0;
+}
+.area-picker select,
+.area-list button {
+  display: block;
+  text-align: left;
+  width: 100%;
+  padding: 9px;
+  background: white;
+  color: inherit;
+  cursor: pointer;
+}
+.area-list {
+  max-height: min(38vh, 156px);
+  overflow: auto;
+}
+.area-list button:hover,
+.area-list .close-area {
+  background: #e5f5f2;
+}
+.area-list .close-area {
+  position: sticky;
+  top: 0;
 }
 .drawtools {
   position: absolute;
