@@ -1,0 +1,119 @@
+<script setup lang="ts">
+import { onMounted, ref } from 'vue'
+import {
+  addressLink,
+  areaLabel,
+  category,
+  locationLabel,
+  mapOffer,
+  portalName,
+  rentLabel,
+  sofiaDate,
+  type AddressOffer,
+} from '@/api/adresLocations'
+import { changes, eventType, labels, type Event } from '@/api/monitor'
+defineProps<{
+  offer: AddressOffer
+  events: Event[]
+  sale: boolean
+  starred: boolean
+  similar: AddressOffer[]
+  nearby: AddressOffer[]
+}>()
+const note = defineModel<string>()
+defineEmits<{ close: []; star: []; locate: []; select: [o: AddressOffer] }>()
+const box = ref<HTMLDialogElement>()
+onMounted(() => box.value?.showModal())
+</script>
+<template>
+  <dialog ref="box" @cancel.prevent="$emit('close')" @click.self="$emit('close')" aria-label="Offer details">
+    <article>
+      <button style="float: right" @click="$emit('close')">Close ×</button>
+      <small>{{ portalName(offer.source) }} · #{{ offer.offer_id }}</small>
+      <h2>{{ category(offer) }} · {{ offer.neighborhood || 'Sofia' }}</h2>
+      <p>{{ rentLabel(offer, sale) }} · {{ areaLabel(offer) || 'Area unknown' }} · {{ offer.lifecycle }}</p>
+      <p v-if="offer.missing_count && offer.lifecycle === 'active'">Missing from latest scan</p>
+      <p>
+        {{ offer.resolution ? locationLabel(offer.resolution) : mapOffer(offer) ? 'Portal pin' : 'No pin' }}
+      </p>
+      <div class="tools">
+        <button @click="$emit('star')">{{ starred ? '★ Watching' : '☆ Watch' }}</button>
+        <button v-if="mapOffer(offer)" @click="$emit('locate')">Show on map</button>
+        <a
+          v-if="addressLink(offer.url)"
+          :href="addressLink(offer.url)"
+          target="_blank"
+          rel="noopener noreferrer"
+          >Original offer ↗</a
+        >
+      </div>
+      <h3>Notes on this device</h3>
+      <textarea v-model="note" aria-label="Notes" rows="3"></textarea>
+      <template v-if="similar.length">
+        <h3>Possible matches</h3>
+        <button v-for="o in similar" :key="o.source + ':' + o.offer_id" @click="$emit('select', o)">
+          {{ portalName(o.source) }} · #{{ o.offer_id }} · {{ rentLabel(o, sale) }}
+        </button>
+      </template>
+      <template v-if="nearby.length">
+        <h3>Same type in {{ offer.neighborhood }}</h3>
+        <button v-for="o in nearby" :key="o.source + ':' + o.offer_id" @click="$emit('select', o)">
+          {{ portalName(o.source) }} · {{ areaLabel(o) }} · {{ rentLabel(o, sale) }}
+        </button>
+      </template>
+      <h3>Asking history</h3>
+      <div class="line" v-for="p in offer.history" :key="p.observed_at">
+        <small>{{ sofiaDate(p.observed_at) }} {{ p.baseline ? '· Snapshot' : '' }}</small>
+        <b>{{ rentLabel(p, sale) }} · {{ areaLabel(p) }}</b>
+      </div>
+      <h3>Activity · all scans</h3>
+      <div class="line" v-for="e in events" :key="e.id">
+        <small>{{ sofiaDate(e.at) }}</small
+        ><b>{{ labels[eventType(e)] }}</b>
+        <div v-for="change in changes(e)" :key="change">{{ change }}</div>
+      </div>
+    </article>
+  </dialog>
+</template>
+<style scoped>
+dialog {
+  position: fixed;
+  inset: 0 0 0 auto;
+  margin: 0;
+  width: min(460px, 100%);
+  height: 100dvh;
+  max-height: none;
+  max-width: none;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: white;
+}
+dialog::backdrop {
+  background: #10243f60;
+}
+article {
+  min-height: 100%;
+  padding: 26px;
+  overflow-wrap: anywhere;
+}
+article h2 {
+  margin: 18px 0 6px;
+}
+article h3 {
+  margin: 24px 0 10px;
+}
+.tools {
+  margin-top: 16px;
+}
+textarea {
+  width: 100%;
+}
+.line {
+  padding: 9px 0;
+  border-top: 1px solid #e6eaef;
+}
+small {
+  display: block;
+}
+</style>

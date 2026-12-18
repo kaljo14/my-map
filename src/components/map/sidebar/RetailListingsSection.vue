@@ -24,15 +24,23 @@
     <ToggleRow
       label="Commercial rentals"
       variant="sidebar"
-      :model-value="store.adresLocations.showAdresLocations"
+      :model-value="store.adresLocations.showAdresLocations && !store.adresLocations.sale"
       @toggle="store.toggleAdresLocations()"
     >
       <template #icon>
         <span class="material-symbols-outlined">real_estate_agent</span>
       </template>
     </ToggleRow>
-    <details v-if="store.adresLocations.showAdresLocations">
-      <summary>Browse rentals</summary>
+    <ToggleRow
+      label="Apartments for sale"
+      variant="sidebar"
+      :model-value="store.adresLocations.showAdresLocations && store.adresLocations.sale"
+      @toggle="store.toggleAdresLocations(true)"
+    >
+      <template #icon><span class="material-symbols-outlined">apartment</span></template>
+    </ToggleRow>
+    <details v-if="store.adresLocations.showAdresLocations" :key="String(store.adresLocations.sale)" :open="store.adresLocations.sale">
+      <summary>Browse {{ store.adresLocations.sale ? 'apartments' : 'rentals' }}</summary>
       <AddressOffers />
     </details>
   </SidebarSection>

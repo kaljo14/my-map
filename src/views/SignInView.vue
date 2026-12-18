@@ -17,7 +17,7 @@
       <SignIn
         routing="path"
         path="/sign-in"
-        :fallback-redirect-url="'/map'"
+        :fallback-redirect-url="'/monitor'"
         :appearance="{
           variables: {
             colorPrimary: '#d97757',

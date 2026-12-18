@@ -8,6 +8,7 @@
     </div>
 
     <div class="header-right">
+      <RouterLink v-if="$router.resolve('/monitor').matched.length" to="/monitor">Overview</RouterLink>
       <div v-if="localGuest">Local guest</div>
       <div v-else class="auth-controls">
         <RouterLink v-if="!isSignedIn" to="/sign-in" class="auth-btn login">

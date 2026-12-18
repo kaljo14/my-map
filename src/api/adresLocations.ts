@@ -13,9 +13,9 @@ interface Terms {
     area_sqm?: number | null;
 }
 
-export function rentLabel(o: Terms & { baseline?: boolean; lifecycle?: string }) {
+export function rentLabel(o: Terms & { baseline?: boolean; lifecycle?: string }, sale = false) {
     if (o.price_eur == null && (o.baseline || o.lifecycle === 'historical')) return 'Price unknown';
-    return o.price_eur == null ? 'On request' : (o.price_from ? 'From ' : '') + '€' + o.price_eur.toLocaleString() + '/mo';
+    return o.price_eur == null ? 'On request' : (o.price_from ? 'From ' : '') + '€' + o.price_eur.toLocaleString() + (sale ? '' : '/mo');
 }
 
 export function areaLabel(o: Terms) {
@@ -24,7 +24,11 @@ export function areaLabel(o: Terms) {
 }
 
 export function category(o: AddressOffer) {
-    const types: Record<string, string> = { 'Магазин': 'Shop', 'Офис': 'Office', Offices: 'Office',
+    const types: Record<string, string> = {
+        'Едностаен апартамент': 'Studio', 'Двустаен апартамент': '1-bedroom apartment',
+        'Тристаен апартамент': '2-bedroom apartment', '1-bedroom apartments': '1-bedroom apartment',
+        '2-bedroom apartments': '2-bedroom apartment', 'Large apartments': 'Large apartment',
+        'Магазин': 'Shop', 'Офис': 'Office', Offices: 'Office',
         'Цех/Склад': 'Workshop / warehouse', 'Парцел/Терен': 'Land', 'Офис Сграда/Търговски център': 'Commercial building' };
     return types[o.property_type ?? ''] ?? o.property_type ?? 'Other';
 }
@@ -124,6 +128,39 @@ export function possibleMatch(a: AddressOffer, b: AddressOffer) {
     return metres <= 100 && Math.abs(a.area_sqm - b.area_sqm) <= 0.03 * Math.min(a.area_sqm, b.area_sqm);
 }
 
+// Restrict candidate pairs to adjacent 100 m cells before the exact distance check.
+export function matchListings(offers: AddressOffer[]) {
+    const cells = new Map<string, AddressOffer[]>();
+    const links = new Map<string, AddressOffer[]>();
+    function link(a: AddressOffer, b: AddressOffer) {
+        const key = a.source + ':' + a.offer_id;
+        const list = links.get(key) ?? [];
+        list.push(b);
+        links.set(key, list);
+    }
+    for (const a of offers) {
+        if (a.lat == null || a.lng == null || !a.area_sqm || a.area_max_sqm) continue;
+        const x = Math.floor(a.lng * 819);
+        const y = Math.floor(a.lat * 1110);
+        const kind = category(a);
+        for (let i = x - 1; i <= x + 1; i++) {
+            for (let j = y - 1; j <= y + 1; j++) {
+                for (const b of cells.get(kind + ':' + i + ':' + j) ?? []) {
+                    if (possibleMatch(a, b)) {
+                        link(a, b);
+                        link(b, a);
+                    }
+                }
+            }
+        }
+        const key = kind + ':' + x + ':' + y;
+        const cell = cells.get(key) ?? [];
+        cell.push(a);
+        cells.set(key, cell);
+    }
+    return links;
+}
+
 export function rentChange(o: AddressOffer) {
     const [current, previous] = o.history ?? [];
     if (!current || !previous || current.price_from !== previous.price_from ||
@@ -147,15 +184,15 @@ export function sofiaDate(value: string) {
 }
 
 export function addressLink(url: string) {
-    if (/^https:\/\/home2u\.bg\/en\/property\/[a-z0-9-]+\/$/.test(url)) return url;
-    if (/^https:\/\/www\.bulgarianproperties\.com\/[A-Za-z_]+_in_Bulgaria\/AD[0-9]+BG_[A-Za-z_]+_for_rent_in_Sofia\.html$/.test(url)) return url;
+    if (/^https:\/\/home2u\.bg\/en\/property\/(?:[a-z0-9-]|%[89a-fA-F][0-9a-fA-F])+\/$/.test(url)) return url;
+    if (/^https:\/\/www\.bulgarianproperties\.com\/[A-Za-z0-9_()-]+_in_Bulgaria\/AD[0-9]+BG_[A-Za-z0-9_()-]+_for_(rent|sale)_in_Sofia\.html$/.test(url)) return url;
     return /^https:\/\/address\.bg\/[\p{L}0-9_-]*offer[0-9]+\/?$/u.test(url) ? url : undefined;
 }
 
 class AdresLocationsAPI {
-    async current(): Promise<{ clocks: Record<Portal, string | null>; observed_at: string | null; offers: AddressOffer[]; archive: AddressOffer[] }> {
-        const response = await httpClient.get('/api/rental-offers' + (import.meta.env.VITE_CADASTRE_ENABLED === '1' ? '?cadastre=1' : ''));
-        if (!response.ok) throw new Error('Rentals unavailable');
+    async current(sale = false): Promise<{ scan_status?: Partial<Record<Portal, string>> | null; clocks: Record<Portal, string | null>; observed_at: string | null; offers: AddressOffer[]; archive: AddressOffer[] }> {
+        const response = await httpClient.get(sale ? '/api/sale-offers' : '/api/rental-offers' + (import.meta.env.VITE_CADASTRE_ENABLED === '1' ? '?cadastre=1' : ''));
+        if (!response.ok) throw new Error('Listings unavailable');
         return response.json();
     }
 

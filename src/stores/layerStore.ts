@@ -134,7 +134,7 @@ export const useLayerStore = defineStore('layers', () => {
     const refreshRetailListings = () => retailListings.refresh(mapInstance.value);
 
     // Adres Locations (address.bg)
-    const toggleAdresLocations = () => adresLocations.toggleAdresLocations(mapInstance.value);
+    const toggleAdresLocations = (sale = false) => adresLocations.toggleAdresLocations(mapInstance.value, sale);
 
     // Pedestrian Sensors
     const togglePedestrianSensorsToggle = () => pedestrianSensors.togglePedestrianSensors(mapInstance.value);

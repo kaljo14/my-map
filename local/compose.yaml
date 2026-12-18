@@ -47,7 +47,7 @@ services:
         psql -d postgres -v ON_ERROR_STOP=1 -c 'ALTER DATABASE restoring RENAME TO geopulse'
 
   api:
-    build: ${GEOPULSE_ROOT:-../../neofyis-geopulse}
+    build: ${GEOPULSE_ROOT:-../../geopulse-home2u}
     depends_on:
       snapshot:
         condition: service_completed_successfully
@@ -67,13 +67,13 @@ services:
   address-collector: &address-job
     profiles: [collection]
     build:
-      context: ${GEOPULSE_ROOT:-../../neofyis-geopulse}
+      context: ${GEOPULSE_ROOT:-../../geopulse-home2u}
       target: local-collector
     environment:
       LOCAL_MAP: "1"
       PGPASSWORD: local-only
     volumes:
-      - ${GEOPULSE_ROOT:-../../neofyis-geopulse}/scraper/scrape_address.py:/app/scraper/scrape_address.py:ro
+      - ${GEOPULSE_ROOT:-../../geopulse-home2u}/scraper/scrape_address.py:/app/scraper/scrape_address.py:ro
     depends_on:
       api:
         condition: service_healthy
@@ -87,8 +87,8 @@ services:
   bgproperties-collector: &bg-job
     <<: *address-job
     volumes:
-      - ${GEOPULSE_ROOT:-../../neofyis-geopulse}/scraper/scrape_address.py:/app/scraper/scrape_address.py:ro
-      - ${GEOPULSE_ROOT:-../../neofyis-geopulse}/scraper/scrape_bgproperties.py:/app/scraper/scrape_bgproperties.py:ro
+      - ${GEOPULSE_ROOT:-../../geopulse-home2u}/scraper/scrape_address.py:/app/scraper/scrape_address.py:ro
+      - ${GEOPULSE_ROOT:-../../geopulse-home2u}/scraper/scrape_bgproperties.py:/app/scraper/scrape_bgproperties.py:ro
     entrypoint: ["/ingest", "collect", "--source", "bgproperties", "--live", "--local-compose"]
 
   bgproperties-scheduler:
@@ -100,7 +100,7 @@ services:
   home2u-collector: &home2u-job
     <<: *address-job
     volumes:
-      - ${GEOPULSE_ROOT:-../../neofyis-geopulse}/scraper/scrape_home2u.py:/app/scraper/scrape_home2u.py:ro
+      - ${GEOPULSE_ROOT:-../../geopulse-home2u}/scraper/scrape_home2u.py:/app/scraper/scrape_home2u.py:ro
     entrypoint: ["/ingest", "collect", "--source", "home2u", "--live", "--local-compose"]
 
   home2u-scheduler:
@@ -108,6 +108,25 @@ services:
     profiles: []
     entrypoint: ["/ingest", "schedule-local", "home2u"]
     restart: unless-stopped
+
+  address-sale-scheduler: &sale-job
+    <<: *address-job
+    profiles: []
+    restart: unless-stopped
+    volumes:
+      - ${GEOPULSE_ROOT:-../../geopulse-home2u}/scraper/scrape_address.py:/app/scraper/scrape_address.py:ro
+      - ${GEOPULSE_ROOT:-../../geopulse-home2u}/scraper/scrape_bgproperties.py:/app/scraper/scrape_bgproperties.py:ro
+      - ${GEOPULSE_ROOT:-../../geopulse-home2u}/scraper/scrape_home2u.py:/app/scraper/scrape_home2u.py:ro
+      - ${GEOPULSE_ROOT:-../../geopulse-home2u}/scraper/scrape_sales.py:/app/scraper/scrape_sales.py:ro
+    entrypoint: ["/ingest", "schedule-local", "address_sale"]
+
+  bgproperties-sale-scheduler:
+    <<: *sale-job
+    entrypoint: ["/ingest", "schedule-local", "bgproperties_sale"]
+
+  home2u-sale-scheduler:
+    <<: *sale-job
+    entrypoint: ["/ingest", "schedule-local", "home2u_sale"]
 
   martin:
     # Martin 2.1 requires a newer PostGIS than this local database.

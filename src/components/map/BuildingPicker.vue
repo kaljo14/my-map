@@ -74,7 +74,7 @@
             @address="cadastreAddress = $event"
           />
           <template v-if="!area">
-            <section v-if="rentals.showAdresLocations && cadastralBuilding" class="offers">
+            <section v-if="!rentals.sale && rentals.showAdresLocations && cadastralBuilding" class="offers">
               <strong>Confirmed rentals ({{ cards.length }})</strong>
               <small v-if="!cards.length">No confirmed offers in the current filters.</small>
               <article v-for="o in cards" :key="o.source + ':' + o.offer_id">
@@ -184,12 +184,12 @@ const scroll = ref<HTMLElement>();
 const rentals = useLayerStore().adresLocations;
 const review = computed(() => rentals.currentOffer);
 const prospects = computed(() =>
-  rentals.showAdresLocations && cadastralBuilding.value && !panel.value?.unit
+  !rentals.sale && rentals.showAdresLocations && cadastralBuilding.value && !panel.value?.unit
     ? nearbyOffers(rentals.filtered, cadastralBuilding.value)
     : [],
 );
 const linked = computed(() =>
-  rentals.showAdresLocations && cadastralBuilding.value
+  !rentals.sale && rentals.showAdresLocations && cadastralBuilding.value
     ? rentals.filtered.filter(
         (o) =>
           o.resolution?.version === cadastralBuilding.value?.version &&

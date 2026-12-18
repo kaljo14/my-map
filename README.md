@@ -2,23 +2,42 @@
 
 ## Run locally
 
-From the workspace root (`mymap`) or this directory (`my-map`), run
+From this checkout (`my-map-retail`), run
 
 ```sh
 docker compose up --build --wait
 ```
 
-Open [the Sofia map](http://127.0.0.1:8888/). Compose runs in the background. Stop it with `docker compose down`. The database survives restarts.
+Open [the Sofia overview](http://127.0.0.1:8888/). Compose runs in the background. Stop it with `docker compose down`. The database survives restarts.
 
-Use a local Docker engine with Compose 2.20+ and the existing sibling paths `../neofyis-geopulse` and `../backups/geopulse.dump`. The first boot builds GeoPulse and Vue, restores the trusted April 19 backup into PostGIS and starts Martin. Allow several minutes. Later boots reuse the named volume even if the dump changes. OpenFreeMap needs internet access. No host Node, Python, Clerk key or .env setup is needed.
+Use a local Docker engine with Compose 2.20+ and the existing sibling paths `../geopulse-home2u` and `../backups/geopulse.dump`. The first boot builds GeoPulse and Vue, restores the trusted April 19 backup into PostGIS and starts Martin. Allow several minutes. Later boots reuse the named volume even if the dump changes. OpenFreeMap needs internet access. No host Node, Python, Clerk key or .env setup is needed.
 
-The local guest opens the map with Commercial rentals and manual Retail Listings enabled. Startup uses saved data and starts both portal collectors. Clerk features, the separate analysis service and the legacy tile server are outside guest mode. Keep the ports private because the local API allows writes without login.
+The guest starts on [Overview](http://127.0.0.1:8888/monitor). [Map layers](http://127.0.0.1:8888/map) opens the existing geographic tools with commercial rentals and manual retail enabled. Startup uses saved data and starts the rental and sale schedulers. Clerk features, the separate analysis service and the legacy tile server are outside guest mode. Keep the ports private because the local API allows writes without login.
 
 - Check the map proxy, listings, places and two Sofia tiles with `docker compose exec frontend node local/check.mjs`.
 - Inspect startup with `docker compose logs --tail 60`. The snapshot container exits successfully after initialization.
 - Vue source changes reload automatically. Repeat the startup command after backend or dependency changes.
 
-For a fresh checkout, run Compose directly in `my-map`. To also run it from the parent directory, copy `local/workspace-compose.yaml.example` to `../compose.yaml` once.
+## Review market activity
+
+Open a metric to inspect changes, or choose **Active now** to browse the current inventory. The first visit shows the last 24 hours. Subsequent visits show newly received portal events. Use **All scans** and **Unread only** to work through older changes. Times are local to Sofia.
+
+Use **Map → Draw area** and select at least three points. Apply the area, then name it under **More filters & save**. Watchlist settings, notes and reviews are stored in this browser for each market. In-app alerts run when the selected market is open and visible. No email or Telegram messages are sent.
+
+See the [implementation tracker](docs/retail-monitoring.md) for completed features, checks and remaining work.
+
+## Monitor Sofia apartments for sale
+
+Open [the map](http://127.0.0.1:8888/map) and select **Properties → Apartments for sale**. Switch back to **Commercial rentals** for monthly prices. The two markets have separate filters and histories. Check **No pin** for offers without map coordinates, including Home2U. **Changes** compares the latest comparable asking prices. Expand a listing for its full price history. **Archive** records withdrawals, which do not prove a sale.
+
+The three local sale schedulers check all days every three hours at 00:20, 03:20, …, 21:20 UTC while Docker is running and the host is awake. Startup waits for the next slot. The sidebar reports each portal’s last successful scan in Sofia time and marks running or failed scans. To inspect schedules or start one scan immediately, run
+
+```sh
+docker compose logs --tail 10 address-sale-scheduler bgproperties-sale-scheduler home2u-sale-scheduler
+docker compose exec address-sale-scheduler /ingest collect --source address_sale --local-compose --live --apply
+```
+
+For the other portals, replace `address` in the service and source names with `bgproperties` or `home2u`. The app uses the sibling `geopulse-home2u` checkout unless `GEOPULSE_ROOT` overrides it.
 
 ## Refresh commercial rentals
 
@@ -39,7 +58,7 @@ Open **Map Layers → Commercial rentals**. Choose a portal or property type and
 
 ## Optional host workflows
 
-Use Node 22.20+ or 24 and run `npm ci` once in this directory. Keep `neofyis-geopulse` beside this checkout.
+Use Node 22.20+ or 24 and run `npm ci` once in this directory. Keep `geopulse-home2u` beside this checkout.
 
 | Command | What opens | Requirements |
 | --- | --- | --- |

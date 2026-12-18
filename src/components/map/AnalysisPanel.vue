@@ -1,6 +1,7 @@
 <template>
   <div class="analysis-panel">
     <div class="panel-scroll">
+      <RouterLink v-if="isMobile && $router.resolve('/monitor').matched.length" to="/monitor">← Overview</RouterLink>
       <RetailListingsSection @startAddListing="$emit('startAddListing')" />
       <DataLayersSection
         :placeTypes="placeTypes"

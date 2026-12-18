@@ -28,33 +28,44 @@ for (const path of [
   assert(Array.isArray(items) && items.length, 'No rows for ' + path)
   console.log(path, items.length)
 }
-const { observed_at, offers, archive, clocks } = await read(api, '/api/local/rental-offers')
-const origins = { address: 'https://address.bg', bgproperties: 'https://www.bulgarianproperties.com' }
-for (const source of Object.keys(origins)) {
-  assert(Object.hasOwn(clocks, source))
-  if (clocks[source]) assert(offers.some(o => o.source === source))
-}
-assert(Array.isArray(offers))
-if (observed_at) {
-  assert(offers.length && Number.isFinite(Date.parse(observed_at)))
-  assert.equal(new Set(offers.map(o => o.source + ':' + o.offer_id)).size, offers.length)
-  for (const o of offers) {
-    assert((o.lat === null && o.lng === null) || (Number.isFinite(o.lat) && Number.isFinite(o.lng)))
-    assert.equal(new URL(o.url).origin, origins[o.source])
-    if (o.price_from || o.area_max_sqm) assert.equal(o.price_per_sqm, null)
+for (const market of ['rental', 'sale']) {
+  const { observed_at, offers, archive, clocks, events } = await read(api, '/api/local/' + market + '-offers?activity=1')
+  assert(Array.isArray(events))
+  assert.equal(new Set(events.map(e => e.id)).size, events.length)
+  const ids = new Set([...offers, ...archive].map(o => o.source + ':' + o.offer_id))
+  for (const [i, e] of events.entries()) {
+    assert(ids.has(e.source + ':' + e.offer_id))
+    assert(Number.isFinite(Date.parse(e.at)))
+    if (i) assert(Date.parse(e.at) <= Date.parse(events[i - 1].at))
+    if (e.kind === 'withdrawn') assert(e.before && !e.after)
   }
-  assert(Array.isArray(archive))
-  const all = [...offers, ...archive]
-  assert.equal(new Set(all.map(o => o.source + ':' + o.offer_id)).size, all.length)
-  for (const o of all) {
-    assert(Array.isArray(o.history))
-    if (o.lifecycle === 'active') assert.equal(o.history[0].price_eur, o.price_eur)
-    for (let i = 1; i < o.history.length; i++) {
-      assert(Date.parse(o.history[i - 1].observed_at) >= Date.parse(o.history[i].observed_at))
+  const origins = { home2u: 'https://home2u.bg', address: 'https://address.bg', bgproperties: 'https://www.bulgarianproperties.com' }
+  for (const source of Object.keys(origins)) {
+    assert(Object.hasOwn(clocks, source))
+    if (clocks[source]) assert(offers.some(o => o.source === source))
+  }
+  assert(Array.isArray(offers))
+  if (observed_at) {
+    assert(offers.length && Number.isFinite(Date.parse(observed_at)))
+    assert.equal(new Set(offers.map(o => o.source + ':' + o.offer_id)).size, offers.length)
+    for (const o of offers) {
+      assert((o.lat === null && o.lng === null) || (Number.isFinite(o.lat) && Number.isFinite(o.lng)))
+      assert.equal(new URL(o.url).origin, origins[o.source])
+      if (o.price_from || o.area_max_sqm) assert.equal(o.price_per_sqm, null)
     }
+    assert(Array.isArray(archive))
+    const all = [...offers, ...archive]
+    assert.equal(new Set(all.map(o => o.source + ':' + o.offer_id)).size, all.length)
+    for (const o of all) {
+      assert(Array.isArray(o.history))
+      if (o.lifecycle === 'active') assert.equal(o.history[0].price_eur, o.price_eur)
+      for (let i = 1; i < o.history.length; i++) {
+        assert(Date.parse(o.history[i - 1].observed_at) >= Date.parse(o.history[i].observed_at))
+      }
+    }
+    console.log('Archived ' + market + ' listings', archive.length)
+    console.log(market + ' listings', offers.length, 'unplaced', offers.filter(o => o.lat === null).length)
   }
-  console.log('Archived rentals', archive.length)
-  console.log('Commercial rentals', offers.length, 'unplaced', offers.filter(o => o.lat === null).length)
 }
 const { tiles } = await read(martin, '/catalog')
 for (const source of ['sofiaplan_income_tiles', 'sofiaplan_zoning_tiles']) {

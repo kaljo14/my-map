@@ -1,13 +1,17 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useLayerStore } from '@/stores/layerStore';
 import { locationLabel, areaLabel, portalName, rentLabel, addressLink, rentChange, sofiaDate, type AddressOffer } from '@/api/adresLocations';
 
 const store = useLayerStore();
 const layer = store.adresLocations;
 const tab = ref<'map' | 'unplaced' | 'archive' | 'changes'>('map');
+watch(() => layer.observedAt, (now, before) => {
+  if (!before && now) selectPortal();
+}, { immediate: true });
 function selectPortal() {
   if (tab.value === 'map' && !layer.listings.length && layer.unplaced.length) tab.value = 'unplaced';
+  else if (tab.value === 'unplaced' && !layer.unplaced.length && layer.listings.length) tab.value = 'map';
 }
 const changes = computed(() => [...layer.listings, ...layer.unplaced]
   .filter(o => rentChange(o)?.delta)
@@ -21,14 +25,18 @@ const tabs = computed(() => [
   { id: 'archive', label: 'Archive', rows: layer.archive },
 ] as const);
 const query = ref('');
+const limit = ref(50);
+watch([query, tab, layer.filters], () => { limit.value = 50; });
 const stamp = (value: string | null) => value ? new Date(value).toLocaleString('en-GB', {
   timeZone: 'Europe/Sofia', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
 }) : 'No scan';
 const results = computed(() => {
   const match = query.value.toLowerCase().trim();
   return tabs.value.find(t => t.id === tab.value)!.rows.filter(o =>
-    [o.property_type, o.neighborhood, o.offer_id].join(' ').toLowerCase().includes(match))
-    .map(o => ({ o, change: rentChange(o) }));
+    [o.property_type, o.neighborhood, o.offer_id].join(' ').toLowerCase().includes(match));
+});
+const visible = computed(() => {
+  return results.value.slice(0, limit.value).map(o => ({ o, change: rentChange(o) }));
 });
 function locate(o: AddressOffer) {
   const map = store.mapInstance;
@@ -39,15 +47,20 @@ function locate(o: AddressOffer) {
 </script>
 
 <template>
-  <section class="rentals" aria-label="Commercial rentals">
+  <section class="rentals" aria-label="Sofia listings">
     <p v-if="layer.failed" role="status">Refresh failed. Retrying shortly.</p>
-    <template v-if="layer.observedAt">
-      <header><strong>{{ layer.listings.length + layer.unplaced.length }} rentals</strong> Sofia · Last scan</header>
+    <template v-if="layer.observedAt || layer.sale">
+      <header><strong>{{ layer.listings.length + layer.unplaced.length }} {{ layer.sale ? 'apartments for sale' : 'rentals' }}</strong> Sofia · Last success</header>
       <div v-for="(clock, source) in layer.clocks" :key="source" class="clock">
-        <span>{{ portalName(source) }}</span><time>{{ stamp(clock) }}</time>
+        <span>{{ portalName(source) }}
+          <small v-if="layer.scanStatus[source] === 'running'"> · Scanning</small>
+          <small v-if="layer.scanStatus[source] === 'failed'" class="up"> · Scan failed</small>
+        </span><time>{{ stamp(clock) }}</time>
       </div>
+    </template>
+    <template v-if="layer.observedAt">
       <div class="filters">
-        <select v-model="layer.filters.source" aria-label="Rental portal"
+        <select v-model="layer.filters.source" aria-label="Listing portal"
           @change="selectPortal">
           <option value="">All portals</option>
           <option value="address">Address.bg</option>
@@ -58,7 +71,7 @@ function locate(o: AddressOffer) {
           <option value="">All types</option>
           <option v-for="kind in layer.kinds" :key="kind">{{ kind }}</option>
         </select>
-        <input v-model.number="layer.filters.maxRent" type="number" min="0" placeholder="Max € / month" aria-label="Maximum monthly rent in euros" />
+        <input v-model.number="layer.filters.maxRent" type="number" min="0" :placeholder="layer.sale ? 'Max price €' : 'Max € / month'" aria-label="Maximum price in euros" />
         <input v-model.number="layer.filters.minArea" type="number" min="0" placeholder="Min area m²" aria-label="Minimum area in square metres" />
       </div>
       <button v-if="Object.values(layer.filters).some(v => v !== '')" class="locate"
@@ -68,19 +81,19 @@ function locate(o: AddressOffer) {
           @click="tab = group.id">{{ group.label }}<br><b>{{ group.rows.length }}</b></button>
       </div>
       <p v-if="tab === 'changes'">
-        <span class="up">↑ {{ up }} higher</span> · <span class="down">↓ {{ down }} lower</span> · Latest rent changes
+        <span class="up">↑ {{ up }} higher</span> · <span class="down">↓ {{ down }} lower</span> · Latest price changes
       </p>
-      <p v-if="tab === 'archive'">Past listings · Last observed asking rents</p>
-      <input v-model="query" type="search" aria-label="Search rentals" placeholder="Neighborhood, type or offer ID" />
+      <p v-if="tab === 'archive'">Past listings · Last observed prices</p>
+      <input v-model="query" type="search" aria-label="Search listings" placeholder="Neighborhood, type or offer ID" />
       <div :key="tab + query" class="rows">
-        <article v-for="{ o, change } in results" :key="o.source + ':' + o.offer_id">
+        <article v-for="{ o, change } in visible" :key="o.source + ':' + o.offer_id">
           <small class="portal">{{ portalName(o.source) }}{{ o.vat && o.vat !== 'unknown' ? ' · VAT ' + o.vat : '' }}</small>
           <div>
             <b>{{ o.neighborhood || 'Sofia' }}</b>
-            <b>{{ rentLabel(o) }}</b>
+            <b>{{ rentLabel(o, layer.sale) }}</b>
           </div>
           <div>
-            <span>{{ o.property_type }} · {{ areaLabel(o) }}</span>
+            <span>{{ o.property_type }} · {{ areaLabel(o) || 'Area unknown' }}</span>
             <a v-if="addressLink(o.url)" :href="addressLink(o.url)" target="_blank" rel="noopener noreferrer">#{{ o.offer_id }} ↗</a>
           </div>
           <small v-if="o.missing_count && tab !== 'archive'">Missing from latest scan</small>
@@ -97,12 +110,12 @@ function locate(o: AddressOffer) {
               <span v-if="change" :class="{ up: change.delta > 0, down: change.delta < 0 }">
                 {{ change.label }} from €{{ change.previous.price_eur?.toLocaleString() }}
               </span>
-              <span v-else>Rent history</span>
+              <span v-else>Price history</span>
               <span v-if="change?.areaChanged"> · Area changed</span>
             </summary>
             <div v-for="point in o.history" :key="point.observed_at" class="point">
               <time :datetime="point.observed_at">{{ sofiaDate(point.observed_at) }} {{ point.baseline ? '· Snapshot' : '' }}</time>
-              <span>{{ rentLabel(point) }}
+              <span>{{ rentLabel(point, layer.sale) }}
                 <template v-if="point.area_sqm"> · {{ areaLabel(point) }}</template>
                 <template v-if="point.price_per_sqm != null"> · €{{ point.price_per_sqm }}/m²</template>
               </span>
@@ -117,10 +130,13 @@ function locate(o: AddressOffer) {
           </template>
           <button v-if="tab !== 'archive' && o.lat != null && !o.resolution?.building_id" class="locate" @click="locate(o)">Show on map →</button>
         </article>
-        <p v-if="!results.length">No matching rentals</p>
+        <button v-if="results.length > limit" class="locate" @click="limit += 50">
+          Show more ({{ results.length - limit }} remaining)
+        </button>
+        <p v-if="!results.length">No matching listings</p>
       </div>
     </template>
-    <p v-else-if="!layer.failed">Waiting for the first scan · Snapshot pins only</p>
+    <p v-else-if="!layer.failed">Waiting for the first scan<span v-if="!layer.sale"> · Snapshot pins only</span></p>
   </section>
 </template>
 

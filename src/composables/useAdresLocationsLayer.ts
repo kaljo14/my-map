@@ -1,15 +1,17 @@
 import { pickingBuilding } from './buildingPicker';
 import { computed, reactive, ref, watch } from 'vue';
 import maplibregl, { type Map as MapLibreMap } from 'maplibre-gl';
-import AdresLocationsAPI, { locationLabel, mapOffer, areaLabel, category, possibleMatch, portalName, rentLabel, type Portal, addressLink, rentChange, sofiaDate, type AddressOffer, type AdresLocation } from '@/api/adresLocations';
+import AdresLocationsAPI, { locationLabel, mapOffer, areaLabel, category, matchListings, portalName, rentLabel, type Portal, addressLink, rentChange, sofiaDate, type AddressOffer, type AdresLocation } from '@/api/adresLocations';
 
 const PURPLE = '#7c3aed';
 const PURPLE_TRANSLUCENT = 'rgba(124, 58, 237, 0.3)';
 
 export function useAdresLocationsLayer() {
     const showAdresLocations = ref(false);
+    const sale = ref(false);
     const all = ref<AddressOffer[]>([]);
     const archived = ref<AddressOffer[]>([]);
+    const scanStatus = ref<Partial<Record<Portal, string>>>({});
     const clocks = ref<Record<Portal, string | null>>({ address: null, bgproperties: null, home2u: null });
     const filters = reactive({ source: '', kind: '', maxRent: '' as number | '', minArea: '' as number | '' });
     const kinds = computed(() => [...new Set([...all.value, ...archived.value].map(category))].sort());
@@ -30,14 +32,7 @@ export function useAdresLocationsLayer() {
         request.value = offer ? {source:offer.source, id:offer.offer_id, candidate} : undefined;
     }
     const archive = computed(() => archived.value.filter(matches));
-    const possibleMatches = computed(() => {
-        const links = new Map<string, AddressOffer[]>();
-        for (const a of all.value) {
-            const candidates = all.value.filter(b => possibleMatch(a, b));
-            if (candidates.length) links.set(a.source + ':' + a.offer_id, candidates);
-        }
-        return links;
-    });
+    const possibleMatches = computed(() => matchListings(all.value));
     const observedAt = ref<string | null>(null);
     const failed = ref(false);
 
@@ -103,13 +98,13 @@ export function useAdresLocationsLayer() {
             content.append(row);
         }
         line([offer.property_type, offer.neighborhood].filter(Boolean).join(' · '), 'font-weight:700;font-size:16px');
-        line(rentLabel(offer), 'font-weight:650');
+        line(rentLabel(offer, sale.value), 'font-weight:650');
         line([areaLabel(offer), offer.price_per_sqm && '€' + offer.price_per_sqm.toFixed(2) + '/m²',
             formatFloor(offer.floor ?? null)].filter(Boolean).join(' · '));
         if (offer.vat && offer.vat !== 'unknown') line('VAT ' + offer.vat);
         const change = rentChange(offer);
         if (change) {
-            line(change.label + ' from €' + change.previous.price_eur?.toLocaleString() + '/mo', 'font-weight:600');
+            line(change.label + ' from €' + change.previous.price_eur?.toLocaleString() + (sale.value ? '' : '/mo'), 'font-weight:600');
             line('Previous observation · ' + sofiaDate(change.previous.observed_at), 'color:#666;font-size:12px');
             if (change.areaChanged) line('Area changed from ' + change.previous.area_sqm + ' m²');
         }
@@ -126,7 +121,7 @@ export function useAdresLocationsLayer() {
                     if (other.resolution?.building_id !== offer.resolution.building_id ||
                         (other.source === offer.source && other.offer_id === offer.offer_id)) continue;
                     const more = button.cloneNode() as HTMLButtonElement;
-                    more.textContent = portalName(other.source) + ' #' + other.offer_id + ' · ' + rentLabel(other);
+                    more.textContent = portalName(other.source) + ' #' + other.offer_id + ' · ' + rentLabel(other, sale.value);
                     more.onclick = () => inspect(other);
                     content.append(more);
                 }
@@ -151,9 +146,10 @@ export function useAdresLocationsLayer() {
     let latestLoad = 0;
     async function load() {
         const generation = ++latestLoad;
-        const snapshot = await AdresLocationsAPI.current();
+        const snapshot = await AdresLocationsAPI.current(sale.value);
         if (generation !== latestLoad) return;
-        if (snapshot?.observed_at) {
+        scanStatus.value = snapshot?.scan_status ?? {};
+        if (snapshot?.observed_at || sale.value) {
             if (JSON.stringify(snapshot.clocks) === JSON.stringify(clocks.value) &&
                 JSON.stringify(snapshot.offers) === JSON.stringify(all.value)) return;
             clocks.value = snapshot.clocks;
@@ -271,9 +267,24 @@ export function useAdresLocationsLayer() {
         }
     }
 
-    const toggleAdresLocations = async (map: MapLibreMap | null) => {
+    const toggleAdresLocations = async (map: MapLibreMap | null, buying = false) => {
         if (!map) return;
-        showAdresLocations.value = !showAdresLocations.value;
+        if (sale.value !== buying) {
+            ++latestLoad;
+            inspect();
+            sale.value = buying;
+            all.value = [];
+            archived.value = [];
+            scanStatus.value = {};
+            clocks.value = { address: null, bgproperties: null, home2u: null };
+            observedAt.value = null;
+            Object.assign(filters, { source: '', kind: '', maxRent: '', minArea: '' });
+            cachedGeoJSON = buildGeoJSON([]);
+            (map.getSource('adres-locations') as maplibregl.GeoJSONSource | undefined)?.setData(cachedGeoJSON);
+            showAdresLocations.value = true;
+        } else {
+            showAdresLocations.value = !showAdresLocations.value;
+        }
         try {
             if (showAdresLocations.value) await ensureLayers(map);
             else inspect();
@@ -308,8 +319,8 @@ export function useAdresLocationsLayer() {
     };
 
     return {
-        request, currentOffer, inspect, filtered, filters, clocks, kinds, possibleMatches, observedAt, unplaced, archive, failed, openOffer,
-        showAdresLocations,
+        request, currentOffer, inspect, filtered, filters, clocks, scanStatus, kinds, possibleMatches, observedAt, unplaced, archive, failed, openOffer,
+        sale, showAdresLocations,
         listings,
         toggleAdresLocations,
         refresh,

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 register('./source-loader.mjs', import.meta.url);
 
-const { rentChange, possibleMatch, rentLabel, areaLabel, addressLink } = await import('../src/api/adresLocations.ts');
+const { rentChange, matchListings, possibleMatch, rentLabel, areaLabel, addressLink } = await import('../src/api/adresLocations.ts');
 
 test('distinguish ranges, unknown prices and incompatible price bases', () => {
   assert.equal(areaLabel({ area_sqm: 100, area_max_sqm: 200 }), '100–200 m²');
@@ -57,4 +57,22 @@ test('reverse lookup excludes stale and confirmed offers and keeps separate port
     { ...row, resolution: { ...resolution, status: 'unit_confirmed' } }];
   assert.deepEqual(nearbyOffers(rows, key).map(x => x.offer.source), ['bgproperties','address']);
   assert.deepEqual(nearbyOffers(rows, { ...key, building_id: '1.2.3.5' }), []);
+});
+
+test('sale prices show full totals and allow Sofia apartment links', () => {
+  assert.equal(rentLabel({ price_eur: 750 }, true), '€750');
+  assert.equal(rentLabel({ price_eur: 800, price_from: true }, true), 'From €800');
+  for (const url of [
+    'https://www.bulgarianproperties.com/Apartments_(various_types)_in_Bulgaria/AD123BG_Apartments_(various_types)_for_sale_in_Sofia.html',
+    'https://home2u.bg/en/property/%e2%9c%a8flat-2/',
+  ]) assert.equal(addressLink(url), url);
+  assert.equal(addressLink('https://home2u.bg/en/property/%2f..%2f/'), undefined);
+});
+
+test('match Sofia apartments across adjacent cells without merging portal IDs', () => {
+  const a = { offer_id: 1, source: 'address', property_type: 'Двустаен апартамент', area_sqm: 80, lat: 42.7, lng: 23.3 };
+  const b = { ...a, source: 'bgproperties', property_type: '1-bedroom apartment', lat: 42.6998 };
+  const links = matchListings([a, b, { ...b, offer_id: 2, lat: 42.69 }]);
+  assert.deepEqual(links.get('address:1'), [b]);
+  assert.deepEqual(links.get('bgproperties:1'), [a]);
 });
