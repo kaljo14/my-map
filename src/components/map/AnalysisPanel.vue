@@ -58,7 +58,7 @@ import type { ComparisonPin } from '@/composables/useLocationComparison';
 
 defineProps<{
   isMobile: boolean;
-  placeTypes: Array<{ category: string; emoji: string; labelKey: string; visible: boolean }>;
+  placeTypes: Array<{ category: string; emoji: string; labelKey: string; visible: boolean; rating?: number }>;
   enableClustering: boolean;
   groceryTagFilters: string[];
   isDrawingMode: boolean;

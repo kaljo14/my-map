@@ -57,13 +57,6 @@
 
       <!-- Map -->
       <div :inert="isMobile && isSidebarOpen" class="map-wrapper" :class="{ 'drawing-cursor': isDrawingMode, 'pin-cursor': isPinMode, 'listing-cursor': isAddListingMode }">
-        <MapStats v-if="!picking && !activePolygon && !isDrawingMode && !isComparisonOpen"
-          :isMobile="isMobile"
-          :filteredCount="totalFilteredCount"
-          :averageRating="averageRating"
-          :label="statsLabel"
-        />
-
         <GeocodingSearch :map-instance="mapInstance" />
 
         <BuildingPicker v-if="picking && readyMap && canPickBuilding" ref="picker" :map="readyMap" :places="nearbyPlaces"
@@ -137,7 +130,6 @@ import type { Map as MapLibreMap } from 'maplibre-gl';
 import { getActivePinia } from 'pinia';
 
 import auth from '@/services/auth';
-import i18n from '@/i18n';
 
 // Composables
 import { useMapInstance } from '@/composables/useMapInstance';
@@ -160,7 +152,6 @@ import ShopModal from './map/ShopModal.vue';
 import RetailListingModal from './map/RetailListingModal.vue';
 import DeleteConfirmModal from './map/DeleteConfirmModal.vue';
 import AppHeader from './map/AppHeader.vue';
-import MapStats from './map/MapStats.vue';
 import LocationComparisonPanel from './map/LocationComparisonPanel.vue';
 import AreaAnalysisPanel from './map/AreaAnalysisPanel.vue';
 import PolygonControls from './map/PolygonControls.vue';
@@ -187,7 +178,6 @@ const {
   instances: placeInstances,
   fetchAll,
   toggleVisible,
-  averageRating,
   groceryTagFilters,
   toggleGroceryTagFilter,
   isDrawingMode,
@@ -205,6 +195,7 @@ const placeTypesForPanel = computed(() =>
     emoji: inst.config.emoji,
     labelKey: inst.config.labelKey,
     visible: inst.visible,
+    rating: inst.visible && inst.selectedByUser ? inst.averageRating : undefined,
   }))
 );
 
@@ -319,23 +310,6 @@ const { openShopPopup, addComparisonMarker, syncMarkers } = useMapMarkers(
 const totalFilteredCount = computed(() =>
   placeInstances.reduce((sum, inst) => sum + (inst.visible ? inst.filteredPlaces.length : 0), 0)
 );
-
-const CATEGORY_DISPLAY_NAMES: Record<string, string> = {
-  barbershop: 'Barbershops',
-  gym: 'Gyms',
-  carwash: 'Car Washes',
-  'grocery store': 'Grocery Stores',
-};
-
-const statsLabel = computed(() => {
-  if (isMobile.value) return i18n.global.t('stats.shops');
-  const visible = placeInstances.filter(i => i.visible);
-  if (visible.length === 1) {
-    const name = CATEGORY_DISPLAY_NAMES[visible[0]!.config.category] ?? visible[0]!.config.category;
-    return `Total ${name}:`;
-  }
-  return i18n.global.t('stats.total');
-});
 
 const areaStats = computed(() =>
   placeInstances
@@ -522,13 +496,6 @@ onMounted(async () => {
     border-radius: 12px;
     color: #f5f0e8;
     box-shadow: 0 3px 12px rgb(0 0 0 / 22%);
-  }
-  .map-wrapper .map-stats {
-    --stat-label-color: #d6cdc4;
-    top: auto;
-    bottom: max(36px, env(safe-area-inset-bottom));
-    left: 10px;
-    transform: none;
   }
   .map-wrapper :deep(.maplibregl-ctrl-top-right) { top: 64px; }
   .map-wrapper :deep(.maplibregl-ctrl-group button) {

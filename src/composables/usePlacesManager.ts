@@ -39,7 +39,12 @@ export function usePlacesManager(types: PlaceTypeConfig[] = PLACE_TYPES) {
             fetchPlaces: places.fetchPlaces,
             filters: places.filters,
             availableServices: places.availableServices,
-            averageRating: places.averageRating,
+            selectedByUser: false,
+            averageRating: computed(() => {
+                const rated = polygonFilteredPlaces.value.filter(place => (place.rating ?? 0) > 0);
+                if (!rated.length) return undefined;
+                return rated.reduce((sum, place) => sum + (place.rating ?? 0), 0) / rated.length;
+            }),
             resetFilters: places.resetFilters,
             selectedTagFilters: places.selectedTagFilters,
         });
@@ -53,7 +58,9 @@ export function usePlacesManager(types: PlaceTypeConfig[] = PLACE_TYPES) {
 
     const toggleVisible = (category: string) => {
         const inst = instances.find(i => i.config.category === category);
-        if (inst) inst.visible = !inst.visible;
+        if (!inst) return;
+        inst.visible = !inst.visible;
+        inst.selectedByUser = inst.visible;
     };
 
     // Shared filter state comes from the primary (first) instance
@@ -66,6 +73,7 @@ export function usePlacesManager(types: PlaceTypeConfig[] = PLACE_TYPES) {
 
     const toggleGroceryTagFilter = (tag: string) => {
         if (!groceryInst) return;
+        groceryInst.selectedByUser = true;
         const current: string[] = groceryInst.selectedTagFilters;
         if (tag === 'big-chains') {
             // big-chains is single-select: always replace
@@ -96,16 +104,6 @@ export function usePlacesManager(types: PlaceTypeConfig[] = PLACE_TYPES) {
         toggleVisible,
         filters: primary.filters,
         availableServices: primary.availableServices,
-        averageRating: computed(() => {
-            let count = 0;
-            let total = 0;
-            for (const instance of instances) {
-                if (!instance.visible) continue;
-                count += instance.filteredPlaces.length;
-                for (const place of instance.filteredPlaces) total += place.rating || 0;
-            }
-            return count ? total / count : 0;
-        }),
         resetFilters,
         groceryTagFilters,
         toggleGroceryTagFilter,

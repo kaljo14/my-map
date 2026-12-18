@@ -9,8 +9,11 @@
         @click="$emit('togglePlaceType', pt.category)"
       >
         <span class="material-symbols-outlined layer-card-emoji">{{ pt.emoji }}</span>
-        <span class="layer-card-label">{{ $t(`analysis.settings.${pt.labelKey}`) || pt.category }}</span>
-        <span class="layer-card-indicator"></span>
+        <span class="layer-card-label">{{ $t(`analysis.settings.${pt.labelKey}`) || pt.category }}
+          <span v-if="pt.rating !== undefined" class="category-rating">
+            <span aria-hidden="true">★</span> {{ $t('stats.avgRating') }} {{ pt.rating.toFixed(1) }}
+          </span>
+        </span>
       </button>
     </div>
 
@@ -48,7 +51,7 @@ import ToggleRow from '../../ui/ToggleRow.vue';
 const { t } = useI18n();
 
 const props = defineProps<{
-  placeTypes: Array<{ category: string; emoji: string; labelKey: string; visible: boolean }>;
+  placeTypes: Array<{ category: string; emoji: string; labelKey: string; visible: boolean; rating?: number }>;
   enableClustering: boolean;
   groceryTagFilters: string[];
 }>();
@@ -133,8 +136,11 @@ const groceryTags = computed(() => [
   color: inherit;
 }
 
-.layer-card-indicator {
-  display: none;
+.category-rating {
+  display: block;
+  margin-top: 4px;
+  color: #ffbf91;
+  font-size: 0.72rem;
 }
 
 .toggle-row-group {
