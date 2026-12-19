@@ -100,6 +100,7 @@ services:
   home2u-collector: &home2u-job
     <<: *address-job
     volumes:
+      - ${GEOPULSE_ROOT:-../../geopulse-home2u}/scraper/scrape_address.py:/app/scraper/scrape_address.py:ro
       - ${GEOPULSE_ROOT:-../../geopulse-home2u}/scraper/scrape_home2u.py:/app/scraper/scrape_home2u.py:ro
     entrypoint: ["/ingest", "collect", "--source", "home2u", "--live", "--local-compose"]
 

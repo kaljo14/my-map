@@ -76,3 +76,18 @@ test('match Sofia apartments across adjacent cells without merging portal IDs', 
   assert.deepEqual(links.get('address:1'), [b]);
   assert.deepEqual(links.get('bgproperties:1'), [a]);
 });
+
+test('cover photos only load from the corresponding property media host', async () => {
+  const { offerImage } = await import('../src/api/adresLocations.ts');
+  for (const [source, image_url] of [
+    ['address', 'https://address.bg/storage/uploads/offers/101/101/370x200/1.jpg'],
+    ['bgproperties', 'https://static.bulgarianproperties.com/property-images/medium1/101.jpg'],
+    ['home2u', 'https://home2u.skyholding.media/2026/08/flat.webp'],
+  ]) {
+    assert.equal(offerImage({ source, image_url }), image_url);
+    for (const bad of [null, 'javascript:alert(1)', image_url + '/../a.jpg', image_url.replace('https:', 'http:'), 'https://example.org/a.jpg']) {
+      assert.equal(offerImage({ source, image_url: bad }), '');
+    }
+  }
+  assert.equal(offerImage({ source: 'address', image_url: 'https://home2u.skyholding.media/2026/08/flat.jpg' }), '');
+});

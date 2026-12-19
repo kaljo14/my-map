@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OfferPhoto from '@/components/OfferPhoto.vue'
 import { computed, ref, watch } from 'vue';
 import { useLayerStore } from '@/stores/layerStore';
 import { locationLabel, areaLabel, portalName, rentLabel, addressLink, rentChange, sofiaDate, type AddressOffer } from '@/api/adresLocations';
@@ -87,6 +88,7 @@ function locate(o: AddressOffer) {
       <input v-model="query" type="search" aria-label="Search listings" placeholder="Neighborhood, type or offer ID" />
       <div :key="tab + query" class="rows">
         <article v-for="{ o, change } in visible" :key="o.source + ':' + o.offer_id">
+          <OfferPhoto :offer="o" thumbnail />
           <small class="portal">{{ portalName(o.source) }}{{ o.vat && o.vat !== 'unknown' ? ' · VAT ' + o.vat : '' }}</small>
           <div>
             <b>{{ o.neighborhood || 'Sofia' }}</b>

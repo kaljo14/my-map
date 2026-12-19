@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OfferPhoto from '@/components/OfferPhoto.vue'
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
@@ -514,7 +515,8 @@ const price = (e: Event) => {
                   ><small>{{ sofiaDate(e.at) }}</small></span
                 >
                 <span
-                  ><b>{{ category(offer(e)) }} · {{ offer(e).neighborhood || 'Sofia' }}</b>
+                  ><OfferPhoto :offer="offer(e)" thumbnail />
+                  <b>{{ category(offer(e)) }} · {{ offer(e).neighborhood || 'Sofia' }}</b>
                   <small
                     >{{ portalName(e.source) }} · #{{ e.offer_id }}
                     {{ mapOffer(offer(e)) ? '' : '· No pin' }}</small
@@ -695,6 +697,7 @@ const price = (e: Event) => {
                 @mouseleave="hover = ''"
               >
                 <button class="cardrow" @click="selected = key(o)">
+                  <OfferPhoto :offer="o" thumbnail />
                   <b>{{ category(o) }} · {{ o.neighborhood || 'Sofia' }}</b>
                   <small
                     >{{ portalName(o.source) }} · #{{ o.offer_id }} · {{ areaLabel(o) }}

@@ -94,7 +94,24 @@ export function mapOffer(o: AddressOffer): AdresLocation | undefined {
     return o.lat != null && o.lng != null ? {...o,lat:o.lat,lng:o.lng} : undefined;
 }
 
+const photoPaths: Record<Portal, string> = {
+    address: 'https://address.bg/storage/uploads/offers/',
+    bgproperties: 'https://static.bulgarianproperties.com/property-images/',
+    home2u: 'https://home2u.skyholding.media/',
+};
+
+export function offerImage(offer: Pick<AdresLocation, 'source' | 'image_url'>): string {
+    const { source, image_url: url } = offer;
+    if (!source || typeof url !== 'string' || !Object.hasOwn(photoPaths, source)) return '';
+    const prefix = photoPaths[source];
+    if (!url.startsWith(prefix) || url.includes('..') || url.length > 2048) return '';
+    const file = url.slice(prefix.length);
+    if (source === 'home2u' && !/^\d{4}\/\d{2}\//.test(file)) return '';
+    return /^[a-z0-9_/%().+-]+\.(jpe?g|webp|png|avif)$/i.test(file) ? url : '';
+}
+
 export interface AdresLocation extends Terms {
+    image_url?: string | null;
     resolution?: Resolution;
     originalPin?: {lat:number;lng:number} | null;
     source?: Portal;

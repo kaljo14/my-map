@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OfferPhoto from '@/components/OfferPhoto.vue'
 import { onMounted, ref } from 'vue'
 import {
   addressLink,
@@ -31,6 +32,7 @@ onMounted(() => box.value?.showModal())
       <button style="float: right" @click="$emit('close')">Close ×</button>
       <small>{{ portalName(offer.source) }} · #{{ offer.offer_id }}</small>
       <h2>{{ category(offer) }} · {{ offer.neighborhood || 'Sofia' }}</h2>
+      <OfferPhoto :offer="offer" />
       <p>{{ rentLabel(offer, sale) }} · {{ areaLabel(offer) || 'Area unknown' }} · {{ offer.lifecycle }}</p>
       <p v-if="offer.missing_count && offer.lifecycle === 'active'">Missing from latest scan</p>
       <p>

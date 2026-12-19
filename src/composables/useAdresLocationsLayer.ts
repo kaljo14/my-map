@@ -1,7 +1,7 @@
 import { pickingBuilding } from './buildingPicker';
 import { computed, reactive, ref, watch } from 'vue';
 import maplibregl, { type Map as MapLibreMap } from 'maplibre-gl';
-import AdresLocationsAPI, { locationLabel, mapOffer, areaLabel, category, matchListings, portalName, rentLabel, type Portal, addressLink, rentChange, sofiaDate, type AddressOffer, type AdresLocation } from '@/api/adresLocations';
+import AdresLocationsAPI, { offerImage, locationLabel, mapOffer, areaLabel, category, matchListings, portalName, rentLabel, type Portal, addressLink, rentChange, sofiaDate, type AddressOffer, type AdresLocation } from '@/api/adresLocations';
 
 const PURPLE = '#7c3aed';
 const PURPLE_TRANSLUCENT = 'rgba(124, 58, 237, 0.3)';
@@ -98,6 +98,16 @@ export function useAdresLocationsLayer() {
             content.append(row);
         }
         line([offer.property_type, offer.neighborhood].filter(Boolean).join(' · '), 'font-weight:700;font-size:16px');
+        const src = offerImage(offer);
+        if (src) {
+            const photo = document.createElement('img');
+            photo.alt = '';
+            photo.referrerPolicy = 'no-referrer';
+            photo.style.cssText = 'width:100%;height:130px;object-fit:cover;border-radius:6px;margin:6px 0';
+            photo.onerror = () => photo.remove();
+            photo.src = src;
+            content.append(photo);
+        }
         line(rentLabel(offer, sale.value), 'font-weight:650');
         line([areaLabel(offer), offer.price_per_sqm && '€' + offer.price_per_sqm.toFixed(2) + '/m²',
             formatFloor(offer.floor ?? null)].filter(Boolean).join(' · '));
