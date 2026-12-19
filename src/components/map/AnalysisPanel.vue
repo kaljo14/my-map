@@ -40,7 +40,7 @@
         @closeComparison="$emit('closeComparison')"
       />
     </div>
-    <div class="panel-footer">
+    <div v-show="!isMobile || tab === 'tools'" class="panel-footer">
       <MapStyleSwitcher @switch="$emit('switchBaseLayer', $event)" />
       <LanguageSwitcher />
       <button v-if="isMobile" class="logout" @click="$emit('logout')">{{ $t('common.logout') }}</button>
@@ -134,12 +134,14 @@ defineEmits<{
 }
 
 @media (max-width: 767px), (pointer: coarse) {
-  .panel-scroll { overscroll-behavior: contain; }
+  .panel-scroll { overscroll-behavior: contain; scroll-padding-block: 12px; }
+  .panel-scroll > a { display: flex; align-items: center; min-height: 44px; padding: 0 16px; font-size: 14px; color: #ffbc98; }
+  .panel-footer :deep(button) { min-height: 44px; min-width: 44px; }
   .panel-scroll :deep(.layer-cards) {
     grid-template-columns: repeat(auto-fit, minmax(136px, 1fr));
   }
   .panel-footer {
-    padding: 8px 10px max(8px, env(safe-area-inset-bottom));
+    padding: 5px 10px;
     flex-wrap: wrap;
   }
   .panel-footer button {

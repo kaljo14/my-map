@@ -500,7 +500,7 @@ function onHeroMouseLeave() {
     margin-bottom: 28px;
   }
   .hero-center-logo {
-    height: clamp(160px, 45vw, 260px);
+    height: clamp(86px, 16svh, 150px);
   }
   .hero-logo-wrap {
     margin-bottom: 28px;

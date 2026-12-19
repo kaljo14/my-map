@@ -1,13 +1,20 @@
 <template>
   <div class="dock" :class="{ open, full }" @keydown.esc.stop="close">
+    <div v-if="open && mobile" class="sheet-header">
+      <button class="handle" :aria-label="$t(full ? 'workspace.reduce' : 'workspace.expand')"
+        @pointerdown="startDrag" @pointerup="finishDrag" @pointercancel="dragStart = null"
+        @click="toggleHeight">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="full ? 'M6 9l6 6 6-6' : 'M6 15l6-6 6 6'" /></svg>
+      </button>
+      <button :aria-label="$t('common.close')" @click="close">×</button>
+    </div>
     <nav ref="navigation" :aria-label="$t('workspace.navigation')">
       <button v-for="name in tabs" :key="name" :aria-expanded="open && tab === name"
         aria-controls="map-panel" @click="select(name)">
+        <svg v-if="mobile" viewBox="0 0 24 24" aria-hidden="true"><path :d="icons[name]" /></svg>
         {{ $t('workspace.' + name) }}
       </button>
-      <button v-if="open && mobile" :aria-label="$t(full ? 'workspace.reduce' : 'workspace.expand')"
-        @click="full = !full">{{ full ? '↓' : '↑' }}</button>
-      <button v-if="open" :aria-label="$t('common.close')" @click="close">×</button>
+      <button v-if="open && !mobile" :aria-label="$t('common.close')" @click="close">×</button>
     </nav>
     <div v-show="open" id="map-panel">
       <slot :tab="tab" />
@@ -33,6 +40,36 @@ defineExpose({
     open.value = true
   },
 })
+
+const icons = {
+  listings: 'M3 21V5l11-2v18M14 9h7v12H3M7 9h3M7 13h3M7 17h3M17 13h1M17 17h1',
+  layers: 'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
+  tools: 'M3 7h3m4 0h11M3 17h11m4 0h3M6 4h4v6H6zM14 14h4v6h-4z',
+}
+
+let dragStart: number | null = null
+let swiped = false
+function startDrag(event: PointerEvent) {
+  if (!event.isPrimary) return
+  const handle = event.currentTarget as HTMLElement
+  handle.setPointerCapture(event.pointerId)
+  dragStart = event.clientY
+  swiped = false
+}
+
+function finishDrag(event: PointerEvent) {
+  if (dragStart === null || !event.isPrimary) return
+  const distance = event.clientY - dragStart
+  dragStart = null
+  swiped = Math.abs(distance) >= 30
+  if (!swiped) return
+  if (distance > 0 && !full.value) close()
+  else full.value = distance < 0
+}
+
+function toggleHeight(event: MouseEvent) {
+  if (!swiped || !event.detail) full.value = !full.value
+}
 
 function close() {
   navigation.value?.querySelector<HTMLButtonElement>('[aria-expanded=true]')?.focus()
@@ -90,11 +127,33 @@ button[aria-expanded=true] { color: #ffbc98; background: #d9775725; }
     left: 50%;
     transform: translateX(-50%);
     width: min(440px, 100% - 16px);
+    border-radius: 20px;
+    box-shadow: 0 6px 24px #0004;
+    -webkit-tap-highlight-color: transparent;
   }
-  .open { height: 54%; max-height: calc(100% - 78px); }
+  .open { height: 58%; max-height: calc(100% - 66px - max(8px, env(safe-area-inset-bottom))); }
+  nav { order: 1; flex: none; gap: 4px; background: #17191f; }
+  .open nav { border-top: 1px solid #ffffff18; }
+  nav button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    line-height: 1.2;
+    border-radius: 14px;
+  }
+  svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .sheet-header { display: flex; padding: 0 5px; flex: none; border-bottom: 1px solid #ffffff10; }
+  .sheet-header button:last-child { flex: 0 0 44px; font-size: 24px; }
+  .handle { touch-action: none; display: grid; align-items: center; grid-template-columns: 44px 1fr; }
+  .handle::after { content: ''; width: 44px; height: 5px; background: #757780; border-radius: 5px; justify-self: center; }
+  .handle svg { justify-self: center; }
+  button:focus-visible { outline-offset: -2px; }
+  @media (max-height: 480px) { .open { height: 68%; } }
   .full { height: 100%; }
   #map-panel { flex: 1; }
-  button { padding: 0 2px; min-height: 44px; font-size: 13px; }
-  @media (max-width: 350px) { button { font-size: 12px; } }
+  button { padding: 0 2px; min-height: 44px; font-size: 12px; }
+
 }
 </style>

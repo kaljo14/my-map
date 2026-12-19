@@ -435,6 +435,7 @@ const price = (e: Event) => {
           :key="id"
           :to="url(id)"
           :class="{ chosen: page === id }"
+          :aria-current="page === id ? 'page' : undefined"
           @click="id === 'map' && page !== 'map' && (inventory = true)"
           >{{ label }}<sup v-if="id === 'watchlist' && updates.length">{{ updates.length }}</sup></RouterLink
         >
@@ -1276,8 +1277,10 @@ const price = (e: Event) => {
     width: 100%;
   }
   .monitor nav a {
-    padding: 13px 9px;
-    font-size: 13px;
+    padding: 13px 4px;
+    font-size: clamp(11px, 3.25vw, 14px);
+    flex: 1;
+    text-align: center;
   }
   .monitor main {
     padding: 15px 12px;
@@ -1314,10 +1317,44 @@ const price = (e: Event) => {
   .monitor .tools > * {
     min-width: 0;
   }
-  .monitor .filters :is(button, input, select) { min-height: 44px; }
-  .monitor .filters input[type=search] { flex: 1 1 140px; }
-  .monitor .filters select {
-    max-width: 48%;
+  .monitor .tools button, .monitor button.icon { min-height: 44px; }
+  .monitor button.icon { width: 44px; }
+  .monitor input:not([type='checkbox']), .monitor select, .monitor textarea {
+    min-height: 44px;
+    font-size: 16px;
+    padding: 8px;
+  }
+  .monitor main > .heading { position: relative; }
+  .monitor main > .heading .tools {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .monitor main > .heading button[aria-label="Refresh"] {
+    position: absolute;
+    top: 4px;
+    right: 0;
+    width: 44px;
+    font-size: 20px;
+    padding: 0;
+  }
+  .monitor main > .heading :is(select, input) { width: 100%; max-width: none; }
+  .monitor .filters input[type=search] { flex: 1 1 126px; }
+  .monitor .filters > button { padding-inline: 8px; }
+  .monitor #property-filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 8px;
+    background: #ffffff04;
+  }
+  .monitor #property-filters > * { width: 100%; max-width: none; }
+  .monitor #property-filters :is(button, [aria-label="Neighborhood"], [aria-label="Location"]) {
+    grid-column: 1 / -1;
+  }
+  @media (max-width: 410px) {
+    .monitor main > .heading select { grid-column: 1 / -1; }
+    .monitor .filters input[type=search] { flex-basis: 100%; }
+    .monitor .filters > button:not(.filter-chip) { flex: 1 0 42%; }
   }
   .monitor h1 {
     font-size: 26px;

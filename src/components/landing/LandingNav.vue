@@ -1,16 +1,24 @@
 <template>
-  <nav class="nav" :class="{ scrolled }">
+  <nav @keydown.esc="menuOpen = false" class="nav" :class="{ scrolled }">
     <div class="nav-inner">
       <span class="logo">
         <img src="/log.png" alt="Lonctus logo" class="logo-img" />
         <span class="logo-name">Lonctus</span>
       </span>
       <div class="nav-links">
-        <a href="#features">{{ t.nav.features }}</a>
-        <a href="#how-it-works">{{ t.nav.howItWorks }}</a>
-        <RouterLink to="/features" class="nav-link-all">{{
-          lang === 'en' ? 'All Features' : 'Всички функции'
-        }}</RouterLink>
+        <button class="menu-toggle" :aria-label="lang === 'en' ? 'Menu' : 'Меню'"
+          aria-controls="landing-links" :aria-expanded="menuOpen" @click="menuOpen = !menuOpen">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path :d="menuOpen ? 'M5 5l14 14M5 19L19 5' : 'M3 5h18M3 12h18M3 19h18'" />
+          </svg>
+        </button>
+        <div id="landing-links" :class="{ expanded: menuOpen }" @click="menuOpen = false">
+          <a href="#features">{{ t.nav.features }}</a>
+          <a href="#how-it-works">{{ t.nav.howItWorks }}</a>
+          <RouterLink to="/features" class="nav-link-all">{{
+            lang === 'en' ? 'All Features' : 'Всички функции'
+          }}</RouterLink>
+        </div>
         <button class="lang-toggle" @click="$emit('toggleLang')">
           {{ lang === 'en' ? 'БГ' : 'EN' }}
         </button>
@@ -21,8 +29,11 @@
 </template>
 
 <script setup lang="ts">
+import { ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import type { LandingTranslations } from '@/composables/useLandingTranslations'
+
+const menuOpen = ref(false)
 
 defineProps<{
   scrolled: boolean
@@ -133,12 +144,28 @@ defineEmits<{
   transform: translateY(-1px);
 }
 
-@media (max-width: 600px) {
-  .nav {
-    padding: 0 16px;
+.menu-toggle { display: none; }
+#landing-links { display: contents; }
+@media (max-width: 900px) {
+  .nav { padding: 0 14px; height: 66px; background: #08090cef; }
+  .nav-links { gap: 8px; }
+  .menu-toggle { display: grid; place-items: center; padding: 0; width: 44px; height: 44px; background: transparent; color: var(--text); }
+  #landing-links { display: none; }
+  #landing-links.expanded {
+    display: grid;
+    position: absolute;
+    inset: 100% 0 auto;
+    background: #101115;
+    padding: 8px 18px;
+    box-shadow: 0 12px 20px #0003;
   }
-  .nav-links a {
-    display: none;
-  }
+  #landing-links a { display: flex; align-items: center; min-height: 48px; }
+  .nav-cta, .lang-toggle { min-height: 44px; display: inline-flex; align-items: center; padding: 0 12px; }
+  .logo { gap: 5px; }
+  .logo-img { height: 42px; }
+  .logo-name { font-size: 1rem; }
+}
+@media (max-width: 405px) {
+  .logo-name { display: none; }
 }
 </style>
