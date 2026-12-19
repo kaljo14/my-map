@@ -68,6 +68,13 @@ const selected = ref(''),
   limit = ref(50)
 const searchName = ref('')
 const inventory = ref(true)
+const mapView = ref<{ center: [number, number]; zoom: number }>()
+function openPreviewMap() {
+  inventory.value = fallback.value
+  focus.value = undefined
+  mode.value = 'map'
+  void router.push(url('map'))
+}
 let request: AbortController | undefined
 let timer: number
 async function refresh() {
@@ -566,6 +573,8 @@ const price = (e: Event) => {
                 </button>
               </div>
               <MarketMap
+                v-model:view="mapView"
+                @expand="openPreviewMap"
                 :polygon="filters.polygon"
                 :offers="fallback ? active : changed"
                 :areas="fallback ? activeAreas : changedAreas"
@@ -726,6 +735,7 @@ const price = (e: Event) => {
             <MarketMap
               v-if="page === 'map'"
               v-show="mode !== 'list'"
+              v-model:view="mapView"
               class="bigmap"
               editable
               :polygon="filters.polygon"

@@ -8,6 +8,7 @@ import Supercluster from 'supercluster'
 import { mapOffer, rentLabel, category, portalName, type AddressOffer } from '@/api/adresLocations'
 import { key, type Vertex } from '@/api/monitor'
 
+const view = defineModel<{ center: Vertex; zoom: number }>('view')
 const props = defineProps<{
   offers: AddressOffer[]
   areas: Map<string, AddressOffer[]>
@@ -22,6 +23,7 @@ const emit = defineEmits<{
   select: [offer: AddressOffer]
   hover: [id: string]
   area: [vertices: Vertex[]]
+  expand: []
 }>()
 const el = ref<HTMLElement>()
 let map: LibreMap | undefined
@@ -184,8 +186,8 @@ onMounted(() => {
     map = new LibreMap({
       container: el.value!,
       style: 'https://tiles.openfreemap.org/styles/positron',
-      center: [23.322, 42.693],
-      zoom: 10.7,
+      center: view.value?.center ?? [23.322, 42.693],
+      zoom: view.value?.zoom ?? 10.7,
       transformRequest(url, type) {
         if (type === 'Tile' && isMarketTile(url, window.location.origin)) {
           const token = auth.getTokenSync()
@@ -196,7 +198,11 @@ onMounted(() => {
       attributionControl: { compact: true },
     })
     map.addControl(new NavigationControl({ showCompass: false }))
-    map.on('moveend', draw)
+    map.on('moveend', () => {
+      if (!map) return
+      view.value = { center: map.getCenter().toArray(), zoom: map.getZoom() }
+      draw()
+    })
     map.on('move', project)
     map.on('click', (e) => draft.value?.push([e.lngLat.lng, e.lngLat.lat]))
     project()
@@ -234,6 +240,19 @@ onBeforeUnmount(() => {
     <svg v-if="outline" aria-hidden="true">
       <polygon :points="outline" stroke="var(--accent)" stroke-width="3" fill="#d9775722" />
     </svg>
+    <button
+      v-if="!editable"
+      class="expand-map"
+      type="button"
+      title="Open full map"
+      aria-label="Open full map"
+      @click="emit('expand')"
+    >
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+        stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7" />
+      </svg>
+    </button>
     <div v-if="editable" class="drawtools">
       <template v-if="draft">
         <button @click="apply" :disabled="draft.length < 3">
@@ -269,6 +288,29 @@ onBeforeUnmount(() => {
   background: var(--color-bg-elevated);
   overflow: hidden;
   border-radius: 12px;
+}
+.geo .expand-map {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  color: var(--color-text);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  box-shadow: 0 2px 6px #08090c40;
+  cursor: pointer;
+}
+.geo .expand-map:is(:hover, :focus-visible) {
+  color: var(--color-accent);
+  outline: 2px solid var(--color-accent);
+}
+@media (pointer: coarse) {
+  .geo .expand-map { width: 44px; height: 44px; }
 }
 .area-picker {
   position: absolute;
