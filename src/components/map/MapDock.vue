@@ -26,6 +26,14 @@ const tab = ref<Tab>('listings')
 const navigation = ref<HTMLElement>()
 const full = ref(false)
 
+defineExpose({
+  showListings() {
+    tab.value = 'listings'
+    full.value = false
+    open.value = true
+  },
+})
+
 function close() {
   navigation.value?.querySelector<HTMLButtonElement>('[aria-expanded=true]')?.focus()
   open.value = false

@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import OfferPhoto from '@/components/OfferPhoto.vue'
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, shallowRef, watch } from 'vue';
 import { useLayerStore } from '@/stores/layerStore';
 import { locationLabel, areaLabel, portalName, rentLabel, addressLink, rentChange, sofiaDate, type AddressOffer } from '@/api/adresLocations';
+
+import { mapResults, offerId, type Bounds } from '@/api/mapResults';
 
 const store = useLayerStore();
 const layer = store.adresLocations;
@@ -14,6 +16,33 @@ function selectPortal() {
   if (tab.value === 'map' && !layer.listings.length && layer.unplaced.length) tab.value = 'unplaced';
   else if (tab.value === 'unplaced' && !layer.unplaced.length && layer.listings.length) tab.value = 'map';
 }
+const bounds = shallowRef<Bounds>();
+const rows = ref<HTMLElement>();
+const onMap = computed(() => mapResults(layer.listings, bounds.value, layer.picked));
+watch(() => store.mapInstance, (map, _, cleanup) => {
+  if (!map) return;
+  const update = () => {
+    const b = map.getBounds();
+    bounds.value = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()];
+    if (tab.value === 'map') {
+      const pick = layer.picked;
+      if (pick && !onMap.value.some(o => pick.ids.has(offerId(o)))) layer.picked = undefined;
+      rows.value?.scrollTo(0, 0);
+    }
+  };
+  update();
+  map.on('moveend', update);
+  cleanup(() => map.off('moveend', update));
+}, { immediate: true });
+watch(() => layer.picked, async pick => {
+  if (!pick) return;
+  tab.value = 'map';
+  query.value = '';
+  limit.value = 50;
+  await nextTick();
+  rows.value?.scrollTo(0, 0);
+  rows.value?.scrollIntoView({ block: 'center' });
+});
 const changes = computed(() => [...layer.listings, ...layer.unplaced]
   .filter(o => rentChange(o)?.delta)
   .sort((a, b) => Date.parse(b.history![0]!.observed_at) - Date.parse(a.history![0]!.observed_at)));
@@ -21,7 +50,7 @@ const up = computed(() => changes.value.filter(o => rentChange(o)!.delta > 0).le
 const down = computed(() => changes.value.length - up.value);
 const tabs = computed(() => [
   { id: 'changes', label: 'Changes', rows: changes.value },
-  { id: 'map', label: 'On map', rows: layer.listings },
+  { id: 'map', label: 'In view', rows: onMap.value },
   { id: 'unplaced', label: 'No pin', rows: layer.unplaced },
   { id: 'archive', label: 'Archive', rows: layer.archive },
 ] as const);
@@ -43,7 +72,7 @@ function locate(o: AddressOffer) {
   const map = store.mapInstance;
   if (!map || o.lat == null || o.lng == null) return;
   map.easeTo({ center: [o.lng, o.lat], zoom: 15 });
-  layer.openOffer(map, { ...o, lat: o.lat, lng: o.lng });
+  layer.pickOffer({ ...o, lat: o.lat, lng: o.lng });
 }
 </script>
 
@@ -59,7 +88,7 @@ function locate(o: AddressOffer) {
         </span><time>{{ stamp(clock) }}</time>
       </div>
     </template>
-    <template v-if="layer.observedAt">
+    <template v-if="layer.observedAt || layer.listings.length || layer.unplaced.length || layer.sale">
       <div class="filters">
         <select v-model="layer.filters.source" aria-label="Listing portal"
           @change="selectPortal">
@@ -88,8 +117,11 @@ function locate(o: AddressOffer) {
       </p>
       <p v-if="tab === 'archive'">Past listings · Last observed prices</p>
       <input v-model="query" type="search" aria-label="Search listings" placeholder="Neighborhood, type or offer ID" />
-      <div :key="tab + query" class="rows">
-        <article v-for="{ o, change } in visible" :key="o.source + ':' + o.offer_id">
+      <button v-if="tab === 'map' && layer.picked" class="locate" @click="layer.picked = undefined">
+        Nearest to selection first ×
+      </button>
+      <div ref="rows" :key="tab + query" class="rows">
+        <article v-for="{ o, change } in visible" :class="{ picked: tab === 'map' && layer.picked?.ids.has(offerId(o)) }" :key="o.source + ':' + o.offer_id">
           <OfferPhoto :offer="o" thumbnail />
           <small class="portal">{{ portalName(o.source) }}{{ o.vat && o.vat !== 'unknown' ? ' · VAT ' + o.vat : '' }}</small>
           <div>
@@ -100,6 +132,12 @@ function locate(o: AddressOffer) {
             <span>{{ o.property_type }} · {{ areaLabel(o) || 'Area unknown' }}</span>
             <a v-if="addressLink(o.url)" :href="addressLink(o.url)" target="_blank" rel="noopener noreferrer">#{{ o.offer_id }} ↗</a>
           </div>
+          <small v-if="o.address_text">{{ o.address_text }}</small>
+          <div v-if="o.price_per_sqm != null || o.floor != null">
+            <span v-if="o.price_per_sqm != null">€{{ Number(o.price_per_sqm).toFixed(2) }}/m²</span>
+            <span v-if="o.floor != null">{{ o.floor === 0 ? 'Ground floor' : o.floor === -1 ? 'Basement' : 'Floor ' + o.floor }}</span>
+          </div>
+          <small v-if="tab === 'map' && !o.resolution">Approximate location</small>
           <small v-if="o.hiddenPin">Portal pin hidden · {{ o.hiddenPin }}</small>
           <small v-if="o.missing_count && tab !== 'archive'">Missing from latest scan</small>
           <small v-if="tab === 'archive'">{{ o.lifecycle === 'withdrawn' ? 'Withdrawn' : 'Historical only' }} · Last seen {{ o.scraped_at && sofiaDate(o.scraped_at) }}</small>
@@ -148,7 +186,7 @@ function locate(o: AddressOffer) {
         <button v-if="results.length > limit" class="locate" @click="limit += 50">
           Show more ({{ results.length - limit }} remaining)
         </button>
-        <p v-if="!results.length">No matching listings</p>
+        <p v-if="!results.length">{{ tab === 'map' ? 'No matches in view. Move the map or zoom out.' : 'No matching listings' }}</p>
       </div>
     </template>
     <p v-else-if="!layer.failed">Waiting for the first scan<span v-if="!layer.sale"> · Snapshot pins only</span></p>
@@ -168,6 +206,7 @@ strong, b { color:#f8f6f2; font-weight:600; font-size:13px; }
 .candidate { display:block; white-space:normal; }
 input,select { width:100%; min-width:0; padding:7px 10px; background:#0f0f12; border:1px solid #39383a; border-radius:7px; color:white; }
 .rows { max-height:clamp(210px, 34vh, 400px); overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; }
+article.picked { background: #d977571c; border-left: 3px solid #ffad8b; padding-left: 8px; }
 article { padding:10px 4px; border-bottom:1px solid #323235; }
 a, .locate { color:#ffad8b; white-space:nowrap; }
 a:hover, .locate:hover { text-decoration:underline; }

@@ -29,6 +29,7 @@ const props = defineProps<{
 
 provide(layerGroup, () => props.title);
 const open = ref(props.defaultOpen ?? true);
+defineExpose({ expand: () => { open.value = true; } });
 </script>
 
 <style scoped>

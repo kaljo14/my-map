@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { mapResults, type MapPick, type Bounds } from '@/api/mapResults'
 import OfferPhoto from '@/components/OfferPhoto.vue'
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -73,6 +74,52 @@ const selected = ref(''),
   limit = ref(50)
 const searchName = ref('')
 const inventory = ref(true)
+const resultsPane = ref<HTMLElement>()
+const bounds = shallowRef<Bounds>()
+const picked = shallowRef<MapPick>()
+const neighborhood = ref('')
+const split = computed(() => page.value === 'map' && mode.value === 'split')
+
+function updateViewport(next: Bounds) {
+  // A data refresh redraws markers without changing the visible area.
+  if (bounds.value?.every((value, i) => value === next[i])) return
+  bounds.value = next
+  if (!split.value || neighborhood.value) return
+  if (selected.value && !results.value.some(o => key(o) === selected.value)) selected.value = ''
+  if (picked.value && !results.value.some(o => picked.value?.ids.has(key(o)))) picked.value = undefined
+}
+
+function resetMapSelection() {
+  neighborhood.value = ''
+  picked.value = undefined
+  hover.value = ''
+}
+
+function revealResults() {
+  listScroll = 0
+  selected.value = ''
+  hover.value = ''
+  mode.value = 'split'
+  if (page.value !== 'map') {
+    void router.push(url('map'))
+  }
+  resultsPane.value?.scrollTo(0, 0)
+}
+function pickMarker(pick: MapPick) {
+  if (page.value !== 'map') inventory.value = fallback.value
+  neighborhood.value = ''
+  picked.value = pick
+  if (page.value !== 'map') mapView.value = { center: pick.center, zoom: mapView.value?.zoom ?? 12 }
+  focus.value = undefined
+  revealResults()
+}
+function chooseNeighborhood(name: string) {
+  if (page.value !== 'map' && name) inventory.value = fallback.value
+  focus.value = undefined
+  resetMapSelection()
+  neighborhood.value = name
+  if (name) revealResults()
+}
 const mapView = ref<{ center: [number, number]; zoom: number }>()
 function openPreviewMap() {
   inventory.value = fallback.value
@@ -137,6 +184,7 @@ function clearEvent() {
   percent.value = ''
 }
 function clear() {
+  resetMapSelection()
   filters.value = defaults()
   clearEvent()
   focus.value = undefined
@@ -148,6 +196,10 @@ watch(sale, () => {
   void refresh()
 })
 watch(page, (p) => {
+  if (p !== 'map') {
+    resetMapSelection()
+    bounds.value = undefined
+  }
   if (p !== 'map' && p !== 'activity') clearEvent()
   selected.value = ''
   window.scrollTo(0, 0)
@@ -173,7 +225,10 @@ function locate(o: AddressOffer) {
     period.value = 'all'
   }
   mode.value = 'split'
-  focus.value = o
+  const pin = mapOffer(o)
+  resetMapSelection()
+  if (pin) picked.value = { center: [pin.lng, pin.lat], ids: new Set([key(o)]) }
+  focus.value = { ...o }
   void router.push(url('map'))
 }
 const offers = computed(() => data.value?.offers ?? [])
@@ -264,6 +319,36 @@ async function loadAreas() {
 onMounted(loadAreas)
 const changedAreas = computed(() => marketAreas(changed.value, areaNames.value))
 const activeAreas = computed(() => marketAreas(active.value, areaNames.value))
+const areas = computed(() => inventory.value ? activeAreas.value : changedAreas.value)
+const results = computed(() => {
+  if (!split.value) return list.value
+  if (neighborhood.value) return areas.value.get(neighborhood.value) ?? []
+  return bounds.value ? mapResults(list.value, bounds.value, picked.value) : list.value
+})
+const inPanel = computed(() => split.value && !!resultsPane.value)
+watch([bounds, picked, neighborhood], () => {
+  limit.value = 50
+  if (split.value && !selected.value) resultsPane.value?.scrollTo(0, 0)
+})
+watch([filters, inventory, kind, period], () => {
+  if (page.value === 'map') {
+    resetMapSelection()
+    selected.value = ''
+  }
+}, { deep: true, flush: 'sync' })
+watch(mode, () => {
+  selected.value = ''
+  if (mode.value !== 'split') resetMapSelection()
+})
+let listScroll = 0
+watch(selected, (id, previous) => {
+  if (id && !previous) listScroll = resultsPane.value?.scrollTop ?? 0
+})
+watch(selected, id => {
+  if (!split.value || !resultsPane.value) return
+  hover.value = ''
+  resultsPane.value.scrollTo(0, id ? 0 : listScroll)
+}, { flush: 'post' })
 function coverage(rows: AddressOffer[], areas: Map<string, AddressOffer[]>) {
   const pins = mapped(rows)
   if (!areaNames.value.length) return pins + ' pins · ' + (rows.length - pins) + ' without pins'
@@ -600,7 +685,8 @@ const price = (e: Event) => {
                 :sale="sale"
                 :flags="flags"
                 highlight=""
-                @select="selected = key($event)"
+                @pick="pickMarker"
+                @update:neighborhood="chooseNeighborhood"
               />
               <p v-if="fallback" class="foot">
                 {{
@@ -697,7 +783,7 @@ const price = (e: Event) => {
                 day.</small
               >
             </div>
-            <p>Star offers or use More filters &amp; save. Stored on this browser for this market.</p>
+            <p>Star offers or save a search under Filters. Stored on this browser for this market.</p>
             <div v-for="(s, i) in prefs.searches" :key="i" class="tools">
               <button
                 @click="
@@ -713,42 +799,53 @@ const price = (e: Event) => {
             </div>
           </section>
           <div :class="{ split: page === 'map' && mode === 'split' }">
-            <section v-if="page === 'watchlist' || mode !== 'map'" class="results">
-              <h2>{{ list.length }} offers</h2>
-              <div
-                v-for="o in list.slice(0, limit)"
-                :key="key(o)"
-                class="row"
-                :class="{ lit: hover === key(o) || (focus && key(focus) === key(o)) }"
-                @mouseenter="hover = key(o)"
-                @mouseleave="hover = ''"
-              >
-                <button class="cardrow" @click="selected = key(o)">
-                  <OfferPhoto :offer="o" thumbnail />
-                  <b>{{ category(o) }} · {{ o.neighborhood || 'Sofia' }}</b>
-                  <small
-                    >{{ portalName(o.source) }} · #{{ o.offer_id }} · {{ areaLabel(o) }}
-                    {{ mapOffer(o) ? '' : '· No pin' }}</small
-                  >
-                  {{ rentLabel(o, sale) }}
-                  <small v-if="flags.has(key(o))">{{
-                    labels[flags.get(key(o)) as keyof typeof labels]
-                  }}</small>
-                  <small
-                    >{{ o.lifecycle }}
-                    {{ o.missing_count && o.lifecycle === 'active' ? '· Missing from last scan' : '' }}</small
-                  >
+            <section v-if="page === 'watchlist' || mode !== 'map'" ref="resultsPane" class="results">
+              <div v-show="!inPanel || !current">
+                <div class="result-heading">
+                  <h2 aria-live="polite">{{ results.length }} offers</h2>
+                  <small v-if="split && !neighborhood">In map view</small>
+                </div>
+                <button v-if="split && (neighborhood || picked)" class="map-choice" @click="resetMapSelection">
+                  {{ neighborhood ? neighborhood + ' · No exact pins' : 'Nearest to selection first' }} ×
                 </button>
-                <button
-                  class="icon"
-                  aria-label="Watch offer"
-                  :aria-pressed="prefs.stars.includes(key(o))"
-                  @click="toggle(prefs.stars, key(o))"
+                <p v-if="split && !results.length" class="foot">
+                  Move the map or zoom out. <button @click="mode = 'list'">All filtered offers</button>
+                </p>
+                <div
+                  v-for="o in results.slice(0, limit)"
+                  :key="key(o)"
+                  class="row"
+                  :class="{ lit: hover === key(o) || (split && picked?.ids.has(key(o))) }"
+                  @mouseenter="hover = key(o)"
+                  @mouseleave="hover = ''"
                 >
-                  {{ prefs.stars.includes(key(o)) ? '★' : '☆' }}
-                </button>
+                  <button class="cardrow" @click="selected = key(o)">
+                    <OfferPhoto :offer="o" thumbnail />
+                    <b>{{ category(o) }} · {{ o.neighborhood || 'Sofia' }}</b>
+                    <small
+                      >{{ portalName(o.source) }} · #{{ o.offer_id }} · {{ areaLabel(o) }}
+                      {{ mapOffer(o) ? '' : '· No pin' }}</small
+                    >
+                    {{ rentLabel(o, sale) }}
+                    <small v-if="flags.has(key(o))">{{
+                      labels[flags.get(key(o)) as keyof typeof labels]
+                    }}</small>
+                    <small
+                      >{{ o.lifecycle }}
+                      {{ o.missing_count && o.lifecycle === 'active' ? '· Missing from last scan' : '' }}</small
+                    >
+                  </button>
+                  <button
+                    class="icon"
+                    aria-label="Watch offer"
+                    :aria-pressed="prefs.stars.includes(key(o))"
+                    @click="toggle(prefs.stars, key(o))"
+                  >
+                    {{ prefs.stars.includes(key(o)) ? '★' : '☆' }}
+                  </button>
+                </div>
+                <button v-if="results.length > limit" @click="limit += 50">Show more</button>
               </div>
-              <button v-if="list.length > limit" @click="limit += 50">Show more</button>
             </section>
             <MarketMap
               v-if="page === 'map'"
@@ -756,44 +853,50 @@ const price = (e: Event) => {
               v-model:view="mapView"
               class="bigmap"
               editable
+              :full-screen="mode === 'map'"
               :polygon="filters.polygon"
               @area="filters.polygon = $event"
               :offers="list"
-              :areas="inventory ? activeAreas : changedAreas"
+              :areas="areas"
+              :neighborhood="neighborhood"
+              @update:neighborhood="chooseNeighborhood"
+              @viewport="updateViewport"
+              @pick="pickMarker"
               :sale="sale"
               :flags="flags"
-              :highlight="hover || selected || (focus ? key(focus) : '')"
+              :highlight="hover || selected || picked?.ids.values().next().value || ''"
               :focus="focus"
-              @select="selected = key($event)"
               @hover="hover = $event"
             />
           </div>
         </template>
-        <OfferDrawer
-          v-if="current"
-          :key="selected"
-          :offer="current"
-          :nearby="
-            offers
-              .filter(
-                (o) =>
-                  o.neighborhood &&
-                  o.neighborhood === current?.neighborhood &&
-                  category(o) === category(current!) &&
-                  key(o) !== selected,
-              )
-              .slice(0, 5)
-          "
-          :sale="sale"
-          :events="data.events.filter((e) => key(e) === selected)"
-          :starred="prefs.stars.includes(selected)"
-          :similar="similar.get(selected) ?? []"
-          v-model="prefs.notes[selected]"
-          @star="toggle(prefs.stars, selected)"
-          @close="selected = ''"
-          @select="selected = key($event)"
-          @locate="locate(current)"
-        />
+        <Teleport v-if="current" :disabled="!inPanel" :to="resultsPane || 'body'">
+          <OfferDrawer
+            :inline="inPanel"
+            :key="selected"
+            :offer="current"
+            :nearby="
+              offers
+                .filter(
+                  (o) =>
+                    o.neighborhood &&
+                    o.neighborhood === current?.neighborhood &&
+                    category(o) === category(current!) &&
+                    key(o) !== selected,
+                )
+                .slice(0, 5)
+            "
+            :sale="sale"
+            :events="data.events.filter((e) => key(e) === selected)"
+            :starred="prefs.stars.includes(selected)"
+            :similar="similar.get(selected) ?? []"
+            v-model="prefs.notes[selected]"
+            @star="toggle(prefs.stars, selected)"
+            @close="selected = ''"
+            @select="selected = key($event)"
+            @locate="locate(current)"
+          />
+        </Teleport>
       </template>
     </main>
   </div>
@@ -1135,6 +1238,8 @@ const price = (e: Event) => {
 .monitor .bigmap {
   height: 68dvh;
 }
+.monitor .result-heading { display: flex; align-items: baseline; justify-content: space-between; }
+.monitor .map-choice { margin: 8px 0; color: var(--accent); }
 .monitor .split .results {
   max-height: 68dvh;
   overflow: auto;

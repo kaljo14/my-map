@@ -13,7 +13,8 @@ import {
   type AddressOffer,
 } from '@/api/adresLocations'
 import { changes, eventType, labels, type Event } from '@/api/monitor'
-defineProps<{
+const props = defineProps<{
+  inline?: boolean
   offer: AddressOffer
   events: Event[]
   sale: boolean
@@ -24,12 +25,15 @@ defineProps<{
 const note = defineModel<string>()
 defineEmits<{ close: []; star: []; locate: []; select: [o: AddressOffer] }>()
 const box = ref<HTMLDialogElement>()
-onMounted(() => box.value?.showModal())
+onMounted(() => {
+  if (!props.inline) box.value?.showModal()
+})
 </script>
 <template>
-  <dialog ref="box" @cancel.prevent="$emit('close')" @click.self="$emit('close')" aria-label="Offer details">
+  <component :is="inline ? 'div' : 'dialog'" ref="box" :class="{ inline }"
+    @keydown.esc="inline && $emit('close')" @cancel.prevent="$emit('close')" @click.self="$emit('close')" aria-label="Offer details">
     <article>
-      <button style="float: right" @click="$emit('close')">Close ×</button>
+      <button style="float: right" @click="$emit('close')">{{ inline ? '← Offers' : 'Close ×' }}</button>
       <small>{{ portalName(offer.source) }} · #{{ offer.offer_id }}</small>
       <h2>{{ category(offer) }} · {{ offer.neighborhood || 'Sofia' }}</h2>
       <OfferPhoto :offer="offer" />
@@ -86,9 +90,10 @@ onMounted(() => box.value?.showModal())
         <div v-for="change in changes(e)" :key="change">{{ change }}</div>
       </div>
     </article>
-  </dialog>
+  </component>
 </template>
 <style scoped>
+.inline article { padding: 4px; }
 dialog {
   position: fixed;
   inset: 0 0 0 auto;

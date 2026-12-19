@@ -5,7 +5,7 @@
     </AppHeader>
 
     <div class="content-wrapper">
-      <MapDock v-model="isSidebarOpen" :mobile="isMobile" v-slot="{ tab }">
+      <MapDock ref="dock" v-model="isSidebarOpen" :mobile="isMobile" v-slot="{ tab }">
         <AnalysisPanel
           :tab="tab"
           @logout="logout"
@@ -247,6 +247,10 @@ const {
 
 const cadastreEnabled = import.meta.env.VITE_CADASTRE_ENABLED === '1';
 const picking = ref(false);
+const dock = ref<InstanceType<typeof MapDock>>();
+watch(() => layerStore.adresLocations.picked, pick => {
+  if (pick && !isDrawingMode.value && !isPinMode.value && !isAddListingMode.value) dock.value?.showListings();
+});
 const picker = ref<InstanceType<typeof BuildingPicker>>();
 watch(() => layerStore.adresLocations.request, request => {
   if (!request || !cadastreEnabled) return;

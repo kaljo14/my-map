@@ -5,9 +5,11 @@ import auth from '@/services/auth'
 import tiles from '@/api/tiles'
 import { isMarketTile } from '@/api/marketAreas'
 import Supercluster from 'supercluster'
-import { mapOffer, rentLabel, category, portalName, type AddressOffer } from '@/api/adresLocations'
+import { mapOffer, rentLabel, category, type AddressOffer } from '@/api/adresLocations'
 import { key, type Vertex } from '@/api/monitor'
+import type { Bounds, MapPick } from '@/api/mapResults'
 
+const neighborhood = defineModel<string>('neighborhood', { default: '' })
 const view = defineModel<{ center: Vertex; zoom: number }>('view')
 const props = defineProps<{
   offers: AddressOffer[]
@@ -18,9 +20,11 @@ const props = defineProps<{
   focus?: AddressOffer
   polygon?: Vertex[]
   editable?: boolean
+  fullScreen?: boolean
 }>()
 const emit = defineEmits<{
-  select: [offer: AddressOffer]
+  pick: [pick: MapPick]
+  viewport: [bounds: Bounds]
   hover: [id: string]
   area: [vertices: Vertex[]]
   expand: []
@@ -30,7 +34,6 @@ let map: LibreMap | undefined
 let observer: ResizeObserver
 const error = ref(false)
 const markers: Marker[] = []
-const neighborhood = ref('')
 const areaUnavailable = ref(false)
 const areaCount = computed(() => [...props.areas.values()].reduce((sum, rows) => sum + rows.length, 0))
 const groups = computed(() => [...props.areas].sort((a, b) => b[1].length - a[1].length))
@@ -82,7 +85,7 @@ let loaded = false
 watch(
   () => props.areas,
   () => {
-    if (!props.areas.has(neighborhood.value)) neighborhood.value = ''
+    if (neighborhood.value && !props.areas.has(neighborhood.value)) neighborhood.value = ''
     if (loaded) {
       addAreas()
       updateAreas()
@@ -113,7 +116,7 @@ function apply() {
 }
 
 const index = computed(() =>
-  new Supercluster<{ offer: AddressOffer }>({ radius: 62, maxZoom: 15 }).load(
+  new Supercluster<{ offer: AddressOffer }>({ radius: 92, maxZoom: 22 }).load(
     props.offers.flatMap((offer) => {
       const pin = mapOffer(offer)
       return pin
@@ -128,7 +131,7 @@ const index = computed(() =>
     }),
   ),
 )
-function highlight() {
+function highlightMarkers() {
   for (const marker of markers) {
     const node = marker.getElement()
     node.classList.toggle(
@@ -138,13 +141,12 @@ function highlight() {
   }
 }
 function draw() {
-  if (!map) return
+  if (!map || !el.value?.clientWidth) return
   markers.splice(0).forEach((m) => m.remove())
   const b = map.getBounds()
-  for (const point of index.value.getClusters(
-    [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()],
-    Math.floor(map.getZoom()),
-  )) {
+  const bounds: Bounds = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]
+  emit('viewport', bounds)
+  for (const point of index.value.getClusters(bounds, Math.floor(map.getZoom()))) {
     const center = point.geometry.coordinates as [number, number]
     const p = point.properties
     const node = document.createElement('button')
@@ -152,11 +154,23 @@ function draw() {
     if ('cluster' in p) {
       node.classList.add('group')
       node.textContent = String(p.point_count)
-      node.dataset.ids = index.value
-        .getLeaves(p.cluster_id, Infinity)
-        .map((i) => key(i.properties.offer))
-        .join(',')
-      node.onclick = () => map?.easeTo({ center, zoom: index.value.getClusterExpansionZoom(p.cluster_id) })
+      const leaves = index.value.getLeaves(p.cluster_id, Infinity)
+      const ids = leaves.map(i => key(i.properties.offer))
+      node.dataset.ids = ids.join(',')
+      node.setAttribute('aria-label', p.point_count + ' offers · show in list')
+      node.onclick = () => {
+        if (!map || draft.value) return
+        const first = leaves[0]!.geometry.coordinates
+        const samePin = leaves.every(({ geometry: { coordinates: c } }) =>
+          c[0] === first[0] && c[1] === first[1])
+        const target = samePin ? first as Vertex : center
+        if (props.fullScreen) map.jumpTo({ center: target })
+        emit('pick', { center: target, ids: new Set(ids) })
+        // Repeated coordinates never split, even at maximum zoom.
+        const zoom = samePin ? Math.max(map.getZoom(), 16) :
+          Math.min(map.getZoom() + 2, index.value.getClusterExpansionZoom(p.cluster_id))
+        map.easeTo({ center: target, zoom })
+      }
     } else {
       const o = p.offer
       const flag = props.flags.get(key(o)) ?? ''
@@ -166,21 +180,26 @@ function draw() {
         ({ cut: '↓ ', increase: '↑ ', withdrawn: '× ', new: '+ ', relisted: '↻ ' }[flag] ?? '') +
         rentLabel(o, props.sale)
       node.title = category(o) + ' · ' + (o.neighborhood || o.offer_id)
-      node.onclick = () => emit('select', o)
+      node.setAttribute('aria-label', node.title + ' · ' + node.textContent)
+      node.onclick = () => {
+        if (draft.value) return
+        if (props.fullScreen) map?.jumpTo({ center })
+        emit('pick', { center, ids: new Set([key(o)]) })
+      }
       node.onmouseenter = () => emit('hover', key(o))
       node.onmouseleave = () => emit('hover', '')
     }
     markers.push(new Marker({ element: node }).setLngLat(center).addTo(map))
   }
-  highlight()
+  highlightMarkers()
 }
-function focus() {
+function focusOffer() {
   const p = props.focus && mapOffer(props.focus)
   if (p) map?.jumpTo({ center: [p.lng, p.lat], zoom: 16 })
 }
 watch([index, () => props.flags], draw)
-watch(() => props.highlight, highlight)
-watch(() => props.focus, focus)
+watch(() => props.highlight, highlightMarkers)
+watch(() => props.focus, focusOffer)
 onMounted(() => {
   try {
     map = new LibreMap({
@@ -199,7 +218,7 @@ onMounted(() => {
     })
     map.addControl(new NavigationControl({ showCompass: false }))
     map.on('moveend', () => {
-      if (!map) return
+      if (!map || !el.value?.clientWidth) return
       view.value = { center: map.getCenter().toArray(), zoom: map.getZoom() }
       draw()
     })
@@ -221,9 +240,13 @@ onMounted(() => {
       addAreas()
       draw()
     })
-    observer = new ResizeObserver(() => map?.resize())
+    observer = new ResizeObserver(() => {
+      if (!el.value?.clientWidth) return
+      map?.resize()
+      draw()
+    })
     observer.observe(el.value!)
-    focus()
+    focusOffer()
     draw()
   } catch {
     error.value = true
@@ -271,12 +294,6 @@ onBeforeUnmount(() => {
         </option>
       </select>
       <small v-if="areaUnavailable" role="status">Boundaries unavailable · use the menu</small>
-      <div v-if="neighborhood" class="area-list">
-        <button class="close-area" @click="neighborhood = ''">No exact pins · Close ×</button>
-        <button v-for="o in areas.get(neighborhood)" :key="key(o)" @click="emit('select', o)">
-          {{ category(o) }} · {{ rentLabel(o, sale) }} · {{ portalName(o.source) }} #{{ o.offer_id }}
-        </button>
-      </div>
     </div>
     <span v-if="error">Basemap unavailable · use the list</span>
   </div>
@@ -332,8 +349,7 @@ onBeforeUnmount(() => {
   max-width: 100%;
   flex-shrink: 0;
 }
-.area-picker select,
-.area-list button {
+.area-picker select {
   display: block;
   text-align: left;
   width: 100%;
@@ -341,18 +357,6 @@ onBeforeUnmount(() => {
   background: var(--panel);
   color: inherit;
   cursor: pointer;
-}
-.area-list {
-  max-height: min(38vh, 156px);
-  overflow: auto;
-}
-.area-list button:hover,
-.area-list .close-area {
-  background: var(--hover);
-}
-.area-list .close-area {
-  position: sticky;
-  top: 0;
 }
 .drawtools {
   position: absolute;
