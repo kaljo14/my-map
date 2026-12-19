@@ -31,12 +31,12 @@
                   cx="7"
                   cy="7"
                   r="6"
-                  stroke="#E27B35"
+                  stroke="var(--color-accent)"
                   stroke-width="1.5"
                 />
                 <path
                   d="M4.5 7l2 2 3-3"
-                  stroke="#E27B35"
+                  stroke="var(--color-accent)"
                   stroke-width="1.5"
                   stroke-linecap="round"
                   stroke-linejoin="round"
@@ -59,7 +59,7 @@
                 class="radar-bar"
                 :style="{
                   width: h + '%',
-                  background: i % 2 === 0 ? '#E27B35' : '#4a7fa8',
+                  background: i % 2 === 0 ? 'var(--color-accent)' : '#4a7fa8',
                 }"
               ></div>
             </div>
@@ -234,7 +234,7 @@ onMounted(() => {
   border: 1px solid var(--border2);
   box-shadow:
     0 40px 80px rgba(0, 0, 0, 0.6),
-    0 0 0 1px rgba(255, 255, 255, 0.04);
+    0 0 0 1px rgba(245, 240, 232, 0.04);
   background: var(--surface);
 }
 .screenshot-chrome {
@@ -278,7 +278,7 @@ onMounted(() => {
   inset: 0;
   background: linear-gradient(
     135deg,
-    rgba(255, 255, 255, 0.03) 0%,
+    rgba(245, 240, 232, 0.03) 0%,
     transparent 50%
   );
   pointer-events: none;
@@ -293,7 +293,7 @@ onMounted(() => {
   height: 100px;
   background: radial-gradient(
     ellipse,
-    rgba(226, 123, 53, 0.18) 0%,
+    rgba(217, 119, 87, 0.18) 0%,
     transparent 70%
   );
   pointer-events: none;
@@ -303,7 +303,7 @@ onMounted(() => {
 /* Float badges */
 .float-badge {
   position: absolute;
-  background: rgba(13, 15, 20, 0.92);
+  background: rgba(27, 25, 24, 0.92);
   border: 1px solid var(--border2);
   border-radius: 8px;
   padding: 10px 14px;
@@ -360,7 +360,7 @@ onMounted(() => {
   font-size: 16px;
 }
 .score-icon {
-  background: rgba(226, 123, 53, 0.1);
+  background: rgba(217, 119, 87, 0.1);
 }
 .fb-value {
   font-family: 'Syne', sans-serif;

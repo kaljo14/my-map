@@ -1,3 +1,5 @@
+import { mdiSubwayVariant } from '@mdi/js';
+import { badgeKey, badgeLayout } from './mapBadges';
 import { ref } from 'vue';
 import maplibregl, { type Map as MapLibreMap } from 'maplibre-gl';
 import MetroAPI from '@/api/metro';
@@ -7,6 +9,13 @@ const METRO_STOP_COLORS: Record<string, string> = {
     M2: '#0054A6',
     M3: '#00A651',
     M4: '#FFD700',
+};
+
+const badges = {
+    ...Object.fromEntries(Object.entries(METRO_STOP_COLORS).map(([line, color]) => [
+        line, { path: mdiSubwayVariant, color: line === 'M4' ? '#AC7600' : color },
+    ])),
+    other: { path: mdiSubwayVariant, color: '#566371' },
 };
 
 export const METRO_LINES = ['M1', 'M2', 'M3', 'M4'];
@@ -47,22 +56,9 @@ export function useMetroStops() {
 
             map.addLayer({
                 id: 'metro-stops-layer',
-                type: 'circle',
+                type: 'symbol',
                 source: 'metro-stops',
-                layout: { visibility: 'none' },
-                paint: {
-                    'circle-radius': 7,
-                    'circle-color': [
-                        'match', ['get', 'line'],
-                        'M1', METRO_STOP_COLORS.M1!,
-                        'M2', METRO_STOP_COLORS.M2!,
-                        'M3', METRO_STOP_COLORS.M3!,
-                        'M4', METRO_STOP_COLORS.M4!,
-                        '#f39c12',
-                    ],
-                    'circle-stroke-color': '#fff',
-                    'circle-stroke-width': 2,
-                },
+                layout: badgeLayout(map, 'metro-', badges, badgeKey('line', badges)),
             });
 
             map.on('click', 'metro-stops-layer', (e) => {

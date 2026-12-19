@@ -70,18 +70,18 @@ onUnmounted(() => {
 /* Design tokens */
 .landing {
   --bg: #08090c;
-  --bg2: #0e1014;
-  --surface: #13151a;
-  --surface2: #1a1d24;
-  --border: rgba(255, 255, 255, 0.06);
-  --border2: rgba(255, 255, 255, 0.1);
-  --orange: #e27b35;
-  --orange-dim: rgba(226, 123, 53, 0.12);
-  --orange-glow: rgba(226, 123, 53, 0.2);
+  --bg2: #121112;
+  --surface: #1b1918;
+  --surface2: var(--color-bg-elevated);
+  --border: rgba(245, 240, 232, 0.06);
+  --border2: rgba(245, 240, 232, 0.1);
+  --orange: var(--color-accent);
+  --orange-dim: rgba(217, 119, 87, 0.12);
+  --orange-glow: rgba(217, 119, 87, 0.2);
   --charcoal: #3d4048;
-  --text: #f0ede8;
-  --text-2: #a8a49e;
-  --text-3: #5c5955;
+  --text: var(--color-text);
+  --text-2: var(--color-muted-light);
+  --text-3: #ac9d8e;
   --green: #3e8a5a;
   --blue: #3a7ec8;
 }
@@ -96,7 +96,7 @@ onUnmounted(() => {
 .landing {
   min-height: 100vh;
   background: #08090c;
-  color: #f0ede8;
+  color: var(--color-text);
   font-family: 'DM Sans', sans-serif;
   overflow-x: hidden;
 }
@@ -108,9 +108,9 @@ onUnmounted(() => {
   pointer-events: none;
   z-index: 0;
   background-image:
-    radial-gradient(circle, rgba(226, 123, 53, 0.35) 1.5px, transparent 1.5px),
-    linear-gradient(rgba(226, 123, 53, 0.1) 2px, transparent 2px),
-    linear-gradient(90deg, rgba(226, 123, 53, 0.1) 2px, transparent 2px);
+    radial-gradient(circle, rgba(217, 119, 87, 0.35) 1.5px, transparent 1.5px),
+    linear-gradient(rgba(217, 119, 87, 0.1) 2px, transparent 2px),
+    linear-gradient(90deg, rgba(217, 119, 87, 0.1) 2px, transparent 2px);
   background-size:
     88px 88px,
     88px 88px,

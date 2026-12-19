@@ -60,13 +60,13 @@ function addAreas() {
     ...base,
     id: layer,
     type: 'fill',
-    paint: { 'fill-color': '#008879', 'fill-opacity': 0.19 },
+    paint: { 'fill-color': '#d97757', 'fill-opacity': 0.19 },
   })
   map.addLayer({
     ...base,
     id: layer + '-line',
     type: 'line',
-    paint: { 'line-color': '#00796c', 'line-width': 1.5 },
+    paint: { 'line-color': '#c86843', 'line-width': 1.5 },
   })
   map.on('click', layer, (e) => {
     if (draft.value || (e.originalEvent.target as Element)?.closest('.pin')) return
@@ -232,7 +232,7 @@ onBeforeUnmount(() => {
   <div class="geo" :class="{ drawing: draft }">
     <div ref="el" class="canvas"></div>
     <svg v-if="outline" aria-hidden="true">
-      <polygon :points="outline" stroke="#00776f" stroke-width="3" fill="#00776f22" />
+      <polygon :points="outline" stroke="var(--accent)" stroke-width="3" fill="#d9775722" />
     </svg>
     <div v-if="editable" class="drawtools">
       <template v-if="draft">
@@ -266,7 +266,7 @@ onBeforeUnmount(() => {
 .geo {
   position: relative;
   min-height: 278px;
-  background: #e6eeef;
+  background: var(--color-bg-elevated);
   overflow: hidden;
   border-radius: 12px;
 }
@@ -278,13 +278,13 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   max-height: calc(100% - 90px);
-  background: white;
-  border: 2px solid #00796c;
+  background: var(--panel);
+  border: 2px solid var(--accent);
   border-radius: 9px;
   overflow: hidden;
-  color: #14544f;
+  color: var(--ink);
   font: 600 13px system-ui;
-  box-shadow: 0 2px 6px #14314830;
+  box-shadow: 0 2px 6px #08090c40;
 }
 .area-picker select {
   max-width: 100%;
@@ -296,7 +296,7 @@ onBeforeUnmount(() => {
   text-align: left;
   width: 100%;
   padding: 9px;
-  background: white;
+  background: var(--panel);
   color: inherit;
   cursor: pointer;
 }
@@ -306,7 +306,7 @@ onBeforeUnmount(() => {
 }
 .area-list button:hover,
 .area-list .close-area {
-  background: #e5f5f2;
+  background: var(--hover);
 }
 .area-list .close-area {
   position: sticky;
@@ -347,34 +347,34 @@ onBeforeUnmount(() => {
   top: 8px;
   left: 8px;
   padding: 4px;
-  background: white;
+  background: var(--panel);
 }
 .geo :deep(.pin) {
-  background: #fff;
-  color: #152f45;
+  background: var(--color-surface);
+  color: var(--color-text-inv);
   padding: 5px 8px;
-  border: 1px solid #81919f;
+  border: 1px solid var(--color-muted);
   border-radius: 18px;
-  box-shadow: 0 2px 6px #14314830;
+  box-shadow: 0 2px 6px #08090c40;
   font: 700 12px system-ui;
 }
 .geo :deep(.group) {
-  background: #163957;
-  color: white;
+  background: var(--color-bg);
+  color: var(--ink);
   min-width: 36px;
   height: 36px;
-  border: 2px solid white;
+  border: 2px solid var(--ink);
 }
 .geo :deep([data-flag='cut']) {
-  color: #005fa9;
+  color: #335e84;
 }
 .geo :deep([data-flag='withdrawn']) {
-  color: #ae3243;
+  color: #9e3026;
 }
 .geo :deep(.pin.hot),
 .geo :deep(.pin:hover) {
-  background: #007a71;
-  color: white;
+  background: var(--accent);
+  color: var(--color-bg);
   z-index: 3;
 }
 </style>

@@ -88,10 +88,10 @@ dialog {
   padding: 0;
   border: 0;
   color: inherit;
-  background: white;
+  background: var(--panel);
 }
 dialog::backdrop {
-  background: #10243f60;
+  background: #08090c99;
 }
 article {
   min-height: 100%;
@@ -112,7 +112,7 @@ textarea {
 }
 .line {
   padding: 9px 0;
-  border-top: 1px solid #e6eaef;
+  border-top: 1px solid var(--line);
 }
 small {
   display: block;

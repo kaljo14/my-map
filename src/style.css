@@ -172,20 +172,6 @@ button:focus-visible {
     opacity: 0.3;
 }
 
-.poi-legend-emoji {
-    font-size: 14px;
-    flex-shrink: 0;
-    line-height: 1;
-}
-
-.poi-legend-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    border: 1px solid rgba(0,0,0,0.15);
-    flex-shrink: 0;
-}
-
 .poi-legend-label {
     font-size: 10px;
     color: #6b5f53;

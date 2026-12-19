@@ -1,3 +1,5 @@
+import { mdiBus, mdiTram, mdiBusElectric } from '@mdi/js';
+import { badgeKey, badgeLayout } from './mapBadges';
 import { ref } from 'vue';
 import maplibregl, { type Map as MapLibreMap } from 'maplibre-gl';
 import MetroAPI from '@/api/metro';
@@ -7,6 +9,13 @@ const TRANSIT_STOP_COLORS: Record<string, string> = {
     tram: '#E65100',
     trolleybus: '#6A1B9A',
     other: '#757575',
+};
+
+const badges = {
+    bus: { path: mdiBus, color: TRANSIT_STOP_COLORS.bus! },
+    tram: { path: mdiTram, color: TRANSIT_STOP_COLORS.tram! },
+    trolleybus: { path: mdiBusElectric, color: TRANSIT_STOP_COLORS.trolleybus! },
+    other: { path: mdiBus, color: TRANSIT_STOP_COLORS.other! },
 };
 
 const TRANSIT_STOP_LABELS: Record<string, string> = {
@@ -53,22 +62,9 @@ export function useTransitStops() {
 
             map.addLayer({
                 id: 'transit-stops-layer',
-                type: 'circle',
+                type: 'symbol',
                 source: 'transit-stops',
-                layout: { visibility: 'none' },
-                paint: {
-                    'circle-radius': 4,
-                    'circle-color': [
-                        'match', ['get', 'stop_type'],
-                        'bus', TRANSIT_STOP_COLORS.bus ?? '#757575',
-                        'tram', TRANSIT_STOP_COLORS.tram ?? '#757575',
-                        'trolleybus', TRANSIT_STOP_COLORS.trolleybus ?? '#757575',
-                        TRANSIT_STOP_COLORS.other ?? '#757575',
-                    ],
-                    'circle-stroke-color': '#fff',
-                    'circle-stroke-width': 1,
-                    'circle-opacity': 0.85,
-                },
+                layout: badgeLayout(map, 'transit-', badges, badgeKey('stop_type', badges)),
             });
 
             map.on('click', 'transit-stops-layer', (e) => {

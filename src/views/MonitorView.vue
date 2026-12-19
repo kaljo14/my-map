@@ -769,16 +769,18 @@ const price = (e: Event) => {
 </template>
 <style>
 .monitor {
-  --line: #dce4ec;
-  --ink: #122b42;
-  --teal: #00776f;
-  background: #f2f5f8;
+  --line: #433b35;
+  --panel: #1b1918;
+  --hover: #32251f;
+  --ink: var(--color-text);
+  --accent: var(--color-accent);
+  background: #121112;
   min-height: 100dvh;
   color: var(--ink);
   font:
     14px/1.5 system-ui,
     sans-serif;
-  color-scheme: light;
+  color-scheme: dark;
 }
 .monitor * {
   box-sizing: border-box;
@@ -795,15 +797,15 @@ const price = (e: Event) => {
   gap: 12px;
 }
 .monitor header {
-  background: #10263b;
+  background: var(--color-bg);
   padding: 0 4vw;
   justify-content: space-between;
-  color: white;
+  color: var(--ink);
 }
 .monitor .brand {
   font-size: 21px;
   font-weight: 750;
-  color: white;
+  color: var(--ink);
   letter-spacing: -0.7px;
   gap: 7px;
 }
@@ -813,11 +815,11 @@ const price = (e: Event) => {
   object-fit: contain;
 }
 .monitor a {
-  color: var(--teal);
+  color: var(--accent);
   font-weight: 600;
 }
 .monitor header a {
-  color: #c3d1de;
+  color: var(--color-muted-light);
   white-space: nowrap;
 }
 .monitor nav a {
@@ -826,12 +828,12 @@ const price = (e: Event) => {
 }
 .monitor header a:hover,
 .monitor nav .chosen {
-  color: white;
-  border-color: #51d7c0;
+  color: var(--ink);
+  border-color: var(--accent);
 }
 .monitor sup {
-  background: #81ead7;
-  color: #10263b;
+  background: var(--accent);
+  color: var(--color-bg);
   padding: 1px 5px;
   border-radius: 20px;
   margin-left: 4px;
@@ -869,7 +871,7 @@ const price = (e: Event) => {
 .monitor small,
 .monitor .foot,
 .monitor section p {
-  color: #576c7e;
+  color: var(--color-muted-light);
   font-size: 12px;
   font-weight: 450;
   letter-spacing: 0;
@@ -885,7 +887,7 @@ const price = (e: Event) => {
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 1.6px;
-  color: var(--teal);
+  color: var(--accent);
 }
 .monitor .tools {
   gap: 8px;
@@ -896,7 +898,7 @@ const price = (e: Event) => {
 .monitor input:not([type='checkbox']),
 .monitor textarea {
   color: var(--ink);
-  background: white;
+  background: var(--panel);
   border: 1px solid var(--line);
   font: 550 13px/1.45 system-ui;
   border-radius: 8px;
@@ -910,14 +912,14 @@ const price = (e: Event) => {
   width: 138px;
 }
 .monitor input {
-  accent-color: var(--teal);
+  accent-color: var(--accent);
 }
 .monitor button:disabled {
   opacity: 0.55;
 }
 .monitor button:hover:not(:disabled),
 .monitor select:hover {
-  border-color: var(--teal);
+  border-color: var(--accent);
 }
 .monitor .filters,
 .monitor .strip {
@@ -925,7 +927,7 @@ const price = (e: Event) => {
 }
 .monitor details summary {
   cursor: pointer;
-  color: var(--teal);
+  color: var(--accent);
   font-size: 13px;
   font-weight: 600;
   padding: 8px;
@@ -942,10 +944,10 @@ const price = (e: Event) => {
 .monitor section,
 .monitor .metrics button {
   border: 1px solid var(--line);
-  background: white;
+  background: var(--panel);
   border-radius: 14px;
   padding: 18px 20px;
-  box-shadow: 0 2px 3px #142c4503;
+  box-shadow: 0 2px 3px #0002;
   min-width: 0;
   text-align: left;
 }
@@ -958,7 +960,7 @@ const price = (e: Event) => {
   position: absolute;
   inset: 0 auto 0 0;
   width: 4px;
-  background: var(--tone, #203f62);
+  background: var(--tone, var(--accent));
 }
 .monitor strong {
   font-size: 32px;
@@ -967,24 +969,24 @@ const price = (e: Event) => {
   color: var(--tone);
 }
 .monitor [data-kind='new'] {
-  --tone: #007769;
-  --wash: #dcf6ef;
+  --tone: #8fc5a1;
+  --wash: #20352b;
 }
 .monitor [data-kind='cut'] {
-  --tone: #185fa4;
-  --wash: #e4f2ff;
+  --tone: #9bc7ec;
+  --wash: #213244;
 }
 .monitor [data-kind='withdrawn'] {
-  --tone: #b03748;
-  --wash: #fcebf0;
+  --tone: #f7988f;
+  --wash: #442523;
 }
 .monitor [data-kind='relisted'] {
-  --tone: #7247ae;
-  --wash: #f0eafa;
+  --tone: #c6afe5;
+  --wash: #342a40;
 }
 .monitor [data-kind='increase'] {
-  --tone: #995112;
-  --wash: #fff2df;
+  --tone: #efb875;
+  --wash: #402e1e;
 }
 .monitor .columns,
 .monitor .split {
@@ -1000,14 +1002,14 @@ const price = (e: Event) => {
 }
 .monitor .row,
 .monitor .source {
-  border-top: 1px solid #e8edf2;
+  border-top: 1px solid var(--line);
   padding: 13px 0;
   gap: 6px;
   margin: 0;
 }
 .monitor .row:hover,
 .monitor .lit {
-  background: #f2faf9;
+  background: var(--hover);
 }
 .monitor button.event,
 .monitor button.cardrow,
@@ -1040,8 +1042,8 @@ const price = (e: Event) => {
 }
 .monitor .row .tag {
   display: inline-block;
-  background: var(--wash, #edf1f7);
-  color: var(--tone, #435d77);
+  background: var(--wash, var(--color-bg-elevated));
+  color: var(--tone, var(--color-muted-light));
   padding: 4px 8px;
   border-radius: 6px;
   font-size: 12px;
@@ -1051,32 +1053,32 @@ const price = (e: Event) => {
   width: 32px;
   min-height: 34px;
   text-align: center;
-  color: var(--teal);
+  color: var(--accent);
 }
 .monitor .seen {
   opacity: 0.72;
 }
 .monitor .source {
   font-size: 12px;
-  color: var(--teal);
+  color: var(--accent);
 }
 .monitor .source b {
   color: var(--ink);
 }
 .monitor button.primary {
-  background: var(--teal);
-  color: white;
-  border-color: var(--teal);
+  background: var(--accent);
+  color: var(--color-bg);
+  border-color: var(--accent);
 }
 .monitor .bad,
 .monitor [role='alert'],
 .monitor .warning {
-  color: #9e4510;
+  color: #efb875;
 }
 .monitor [role='alert'],
 .monitor .warning {
   padding: 10px 14px;
-  background: #fff2db;
+  background: #402e1e;
   border-radius: 10px;
   margin-bottom: 14px;
 }

@@ -42,7 +42,7 @@ defineProps<{
 .logo-img {
   height: 48px;
   width: auto;
-  filter: drop-shadow(0 0 6px rgba(226, 123, 53, 0.3));
+  filter: drop-shadow(0 0 6px rgba(217, 119, 87, 0.3));
 }
 .logo-name {
   font-family: 'Syne', sans-serif;

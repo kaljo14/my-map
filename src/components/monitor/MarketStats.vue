@@ -124,7 +124,7 @@ h3 {
 .scan {
   margin: 8px 0;
   padding: 10px;
-  background: #f5f8fa;
+  background: var(--color-bg-elevated);
   border-radius: 8px;
   font-size: 13px;
 }
@@ -137,12 +137,12 @@ h3 {
   display: flex;
   height: 7px;
   margin: 6px 0;
-  background: #edf1f6;
+  background: var(--line);
 }
 i {
-  background: #00867c;
+  background: var(--accent);
 }
 i + i {
-  background: #cc5160;
+  background: #f7988f;
 }
 </style>
