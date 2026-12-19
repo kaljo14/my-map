@@ -36,6 +36,7 @@ onMounted(() => box.value?.showModal())
       <p>
         {{ offer.resolution ? locationLabel(offer.resolution) : mapOffer(offer) ? 'Portal pin' : 'No pin' }}
       </p>
+      <p v-if="offer.hiddenPin">Portal pin hidden · {{ offer.hiddenPin }}</p>
       <div class="tools">
         <button @click="$emit('star')">{{ starred ? '★ Watching' : '☆ Watch' }}</button>
         <button v-if="mapOffer(offer)" @click="$emit('locate')">Show on map</button>

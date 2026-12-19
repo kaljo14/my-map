@@ -96,6 +96,7 @@ function locate(o: AddressOffer) {
             <span>{{ o.property_type }} · {{ areaLabel(o) || 'Area unknown' }}</span>
             <a v-if="addressLink(o.url)" :href="addressLink(o.url)" target="_blank" rel="noopener noreferrer">#{{ o.offer_id }} ↗</a>
           </div>
+          <small v-if="o.hiddenPin">Portal pin hidden · {{ o.hiddenPin }}</small>
           <small v-if="o.missing_count && tab !== 'archive'">Missing from latest scan</small>
           <small v-if="tab === 'archive'">{{ o.lifecycle === 'withdrawn' ? 'Withdrawn' : 'Historical only' }} · Last seen {{ o.scraped_at && sofiaDate(o.scraped_at) }}</small>
           <template v-if="tab !== 'archive'">
@@ -122,7 +123,7 @@ function locate(o: AddressOffer) {
             </div>
             <small>First observations and changes · Sofia time</small>
           </details>
-          <template v-if="tab !== 'archive' && o.resolution">
+          <template v-if="tab !== 'archive' && o.resolution && !(o.hiddenPin && o.resolution.status === 'land')">
             <small>{{ locationLabel(o.resolution) }}{{ o.resolution.shared ? ' · Shared pin' : '' }}</small>
             <button class="locate" @click="layer.inspect(o)">
               {{ o.resolution.status === 'land' ? 'Show neighborhood' : o.resolution.unit_id ? 'Open unit' : o.resolution.building_id ? 'Open building' : 'Review on cadastre' }} →

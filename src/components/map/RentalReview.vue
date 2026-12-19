@@ -160,6 +160,7 @@ async function save() {
     >
     <small v-if="match.shared">Other offers share this pin.</small>
     <small v-if="match.building_id">Linked to {{ match.unit_id || match.building_id }}</small>
+    <small v-else-if="offer.hiddenPin">Search by published address or ID, or select a building.</small>
     <small v-else-if="match.status === 'land'"
       >Parcel boundaries are unavailable. The map shows neighborhood context only.</small
     >

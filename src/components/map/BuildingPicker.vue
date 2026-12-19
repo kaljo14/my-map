@@ -244,6 +244,11 @@ async function showPin() {
   const o = review.value;
   clear();
   picker.district();
+  // The area endpoint only accepts records with no stored coordinates.
+  if (o?.hiddenPin) {
+    navigationStatus.value = 'Portal pin hidden · ' + o.hiddenPin;
+    return;
+  }
   if (o?.source && o.lat == null) {
     const task = new AbortController();
     navigation = task;

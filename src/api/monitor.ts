@@ -1,3 +1,6 @@
+import { inside, type Vertex } from './districts'
+export { inside, type Vertex } from './districts'
+import { checkPortalListings } from './portalPins'
 import http from './httpClient'
 import { category, mapOffer, type AddressOffer, type Portal } from './adresLocations'
 
@@ -31,7 +34,7 @@ export async function fetchMarket(sale: boolean, signal: AbortSignal): Promise<M
   const cadastre = !sale && import.meta.env.VITE_CADASTRE_ENABLED === '1' ? '&cadastre=1' : ''
   const response = await http.get('/api/' + endpoint + '-offers?activity=1' + cadastre, signal)
   if (!response.ok) throw Error('Could not load market')
-  const data = await response.json()
+  const data = checkPortalListings(await response.json())
   if (!Array.isArray(data.events)) throw Error('Missing activity')
   return { ...data, scans: data.scans ?? [], scan_status: data.scan_status ?? {} }
 }
@@ -86,16 +89,6 @@ export function inPeriod(at: string, period: string, now: number, last: number, 
   return time > (period === 'visit' && last ? last : now - Number(period === 'visit' ? 1 : period) * 86400000)
 }
 
-export type Vertex = [number, number]
-export function inside([x, y]: Vertex, polygon: Vertex[]) {
-  let contained = false
-  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
-    const [ax, ay] = polygon[i]!,
-      [bx, by] = polygon[j]!
-    if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) contained = !contained
-  }
-  return contained
-}
 export const defaults = () => ({
   polygon: [] as Vertex[],
   query: '',

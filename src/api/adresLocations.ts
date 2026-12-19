@@ -1,3 +1,4 @@
+import { checkPortalListings, checkPortalPin } from './portalPins';
 import httpClient from './httpClient';
 
 const ENDPOINT = '/api/adres-locations';
@@ -109,6 +110,7 @@ export interface AdresLocation extends Terms {
     lat: number;
     lng: number;
     geo_source?: string;
+    hiddenPin?: string;
     scraped_at?: string;
     missing_count?: number;
 }
@@ -193,16 +195,16 @@ class AdresLocationsAPI {
     async current(sale = false): Promise<{ scan_status?: Partial<Record<Portal, string>> | null; clocks: Record<Portal, string | null>; observed_at: string | null; offers: AddressOffer[]; archive: AddressOffer[] }> {
         const response = await httpClient.get(sale ? '/api/sale-offers' : '/api/rental-offers' + (import.meta.env.VITE_CADASTRE_ENABLED === '1' ? '?cadastre=1' : ''));
         if (!response.ok) throw new Error('Listings unavailable');
-        return response.json();
+        return checkPortalListings(await response.json());
     }
 
-    async getListings(): Promise<AdresLocation[]> {
+    async getListings(): Promise<AddressOffer[]> {
         const response = await httpClient.get(ENDPOINT);
         if (!response.ok) {
             throw new Error(`HTTP error! status: ${response.status}`);
         }
         const data = await response.json();
-        return data ?? [];
+        return (data ?? []).map(checkPortalPin);
     }
 }
 
