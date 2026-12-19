@@ -8,6 +8,7 @@
     </div>
 
     <div class="header-right">
+      <button type="button" class="auth-btn map-help" @click="$emit('help')">Map help</button>
       <RouterLink v-if="$router.resolve('/monitor').matched.length" to="/monitor">Overview</RouterLink>
       <div v-if="localGuest">Local guest</div>
       <div v-else class="auth-controls">
@@ -23,6 +24,7 @@
 <script setup lang="ts">
 import { UserButton, useAuth } from '@clerk/vue'
 
+defineEmits<{ help: [] }>()
 const { isSignedIn } = useAuth()
 const localGuest = import.meta.env.VITE_LOCAL_GUEST === true
 </script>
@@ -98,6 +100,13 @@ const localGuest = import.meta.env.VITE_LOCAL_GUEST === true
   border: none;
   transition: all 0.2s;
 }
+
+.map-help {
+  color: inherit;
+  background: transparent;
+  margin-right: 12px;
+}
+.map-help:hover { background: #292b30; }
 
 .auth-btn.login {
   background: #d97757;

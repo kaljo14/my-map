@@ -1,10 +1,10 @@
 <template>
   <div class="map-container">
-    <AppHeader v-if="!isMobile" />
+    <AppHeader v-if="!isMobile" @help="startTour" />
 
     <div class="content-wrapper">
       <div v-if="isMobile && isSidebarOpen" class="drawer-backdrop" @click="isSidebarOpen = false"></div>
-      <div class="sidebar-wrapper" :class="{ closed: !isSidebarOpen }" @keydown.esc="isSidebarOpen = false">
+      <div class="sidebar-wrapper" @transitionend.self="tour?.refresh()" :class="{ closed: !isSidebarOpen }" @keydown.esc="isSidebarOpen = false">
         <AnalysisPanel
           :inert="!isSidebarOpen"
           @logout="logout"
@@ -125,6 +125,8 @@
 </template>
 
 <script setup lang="ts">
+import { driver } from 'driver.js';
+import 'driver.js/dist/driver.css';
 import { watch, ref, shallowRef, computed, onMounted, onBeforeUnmount } from 'vue';
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import { getActivePinia } from 'pinia';
@@ -169,7 +171,27 @@ function onSwitchBaseLayer(name: string) {
 
 const { isMobile } = useMobileDetection();
 const isSidebarOpen = ref(window.matchMedia('(min-width: 1024px) and (pointer: fine)').matches);
+let tour: ReturnType<typeof driver> | undefined;
+function startTour() {
+  const wasOpen = isSidebarOpen.value;
+  isSidebarOpen.value = true;
+  tour = driver({
+    showProgress: true,
+    disableActiveInteraction: true,
+    steps: [
+      { element: '.sidebar-toggle', popover: { title: 'Map filters', description: 'Open or close the sidebar here to give the map more room.' } },
+      { element: '.analysis-panel', popover: { title: 'Listings and places', description: 'Choose which listings and businesses to show. Expand More layers for population, transport and area analysis.' } },
+      { element: '.map-div', popover: { title: 'Explore the map', description: 'Zoom in and select a marker for details. Use the drawing tools in the sidebar to study a smaller area.' } },
+    ],
+    onDestroyed() {
+      isSidebarOpen.value = wasOpen && !isMobile.value;
+      tour = undefined;
+    },
+  });
+  tour.drive();
+}
 watch(isMobile, mobile => {
+  if (mobile) tour?.destroy();
   if (mobile) isSidebarOpen.value = false;
 });
 const enableClustering = ref(true);
@@ -350,6 +372,7 @@ for (const inst of placeInstances) {
 
 let disposed = false;
 onBeforeUnmount(() => {
+  tour?.destroy();
   disposed = true;
   readyMap.value = null;
   // This store owns the current map's layer state, popups and watchers.

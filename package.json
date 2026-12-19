@@ -22,6 +22,7 @@
     "@deck.gl/layers": "^9.2.11",
     "@deck.gl/mapbox": "^9.2.11",
     "@mdi/js": "^7.4.47",
+    "driver.js": "1.4.0",
     "maplibre-gl": "^5.21.1",
     "pinia": "^3.0.4",
     "supercluster": "^8.0.1",
