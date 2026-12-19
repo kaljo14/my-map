@@ -1317,6 +1317,7 @@ const price = (e: Event) => {
   .monitor .tools > * {
     min-width: 0;
   }
+  .monitor .tools :focus-visible { outline: 2px solid #ffbc98; outline-offset: 2px; }
   .monitor .tools button, .monitor button.icon { min-height: 44px; }
   .monitor button.icon { width: 44px; }
   .monitor input:not([type='checkbox']), .monitor select, .monitor textarea {

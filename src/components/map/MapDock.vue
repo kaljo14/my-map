@@ -149,7 +149,7 @@ button[aria-expanded=true] { color: #ffbc98; background: #d9775725; }
   .handle { touch-action: none; display: grid; align-items: center; grid-template-columns: 44px 1fr; }
   .handle::after { content: ''; width: 44px; height: 5px; background: #757780; border-radius: 5px; justify-self: center; }
   .handle svg { justify-self: center; }
-  button:focus-visible { outline-offset: -2px; }
+  button:focus-visible { outline: 2px solid #ffbc98; outline-offset: -2px; }
   @media (max-height: 480px) { .open { height: 68%; } }
   .full { height: 100%; }
   #map-panel { flex: 1; }
