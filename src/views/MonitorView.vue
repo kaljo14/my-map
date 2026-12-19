@@ -46,7 +46,11 @@ const route = useRoute(),
   router = useRouter()
 const page = computed(() => (route.params.section || 'overview') as keyof typeof pages)
 const url = (s: string) => (s === 'overview' ? '/monitor' : '/monitor/' + s)
-const portals: Portal[] = ['address', 'bgproperties', 'home2u']
+const portals = computed<Portal[]>(() => {
+  const sources: Portal[] = ['address', 'bgproperties', 'home2u', 'imot']
+  if (data.value?.clocks.imoti || data.value?.scan_status.imoti) sources.push('imoti')
+  return sources
+})
 const sale = ref(false)
 const { prefs, error: storageError, previous, pastIds, toggle } = useReview(sale)
 const data = shallowRef<Market>()
@@ -272,7 +276,7 @@ const scans = computed(() =>
   ),
 )
 const health = computed(() =>
-  portals.map((source) => {
+  portals.value.map((source) => {
     const clock = data.value?.clocks[source],
       status = data.value?.scan_status[source]
     const stale = clock && now.value - Date.parse(clock) > (sale.value ? 4 : 24) * 3600000
@@ -313,6 +317,7 @@ function district(d: string) {
 watch([filters, kind, unread, watched, period, page, inventory], () => (limit.value = 50), { deep: true })
 const price = (e: Event) => {
   const v = e.after || e.before
+  if (v?.price_usd != null) return rentLabel({ price_usd: Number(v.price_usd) }, sale.value)
   return v?.price_eur == null
     ? 'On request'
     : rentLabel({ price_eur: Number(v.price_eur), price_from: !!v.price_from }, sale.value)
@@ -337,13 +342,13 @@ const price = (e: Event) => {
     <main>
       <div class="heading">
         <div>
-          <small>SOFIA &nbsp; / &nbsp; {{ sale ? 'RESIDENTIAL' : 'COMMERCIAL' }}</small>
+          <small>SOFIA &nbsp; / &nbsp; {{ sale ? 'SALES' : 'RENTALS' }}</small>
           <h1>{{ pages[page] }}</h1>
         </div>
         <div class="tools">
           <select v-model="sale" aria-label="Market">
-            <option :value="false">Commercial rentals</option>
-            <option :value="true">Apartments for sale</option>
+            <option :value="false">Rentals</option>
+            <option :value="true">Properties for sale</option>
           </select>
           <select v-model="period" aria-label="Activity period">
             <option value="visit">{{ previous ? 'Since last visit' : 'Last 24h · first visit' }}</option>

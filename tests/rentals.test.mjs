@@ -91,3 +91,33 @@ test('cover photos only load from the corresponding property media host', async 
   }
   assert.equal(offerImage({ source: 'address', image_url: 'https://home2u.skyholding.media/2026/08/flat.jpg' }), '');
 });
+
+test('Imoti links and unpinned cross-portal review hints', () => {
+  const url = 'https://imoti.bg/наеми/офис/софия/лозенец-123.htm';
+  assert.equal(addressLink(url), url);
+  assert.equal(addressLink(url.replace('.bg/', '.bg.invalid/')), undefined);
+  const a = { source: 'imoti', offer_id: 1, property_type: 'Офис', area_sqm: 50, price_eur: 600, neighborhood: 'Лозенец', floor: 3, lat: null, lng: null };
+  const b = { ...a, source: 'home2u', neighborhood: 'Lozenets', property_type: 'Office' };
+  assert.deepEqual(matchListings([a, b]).get('imoti:1'), [b]);
+  for (const change of [{ floor: 2 }, { neighborhood: 'Редута' }, { price_eur: 610 }, { price_from: true }]) {
+    assert.equal(matchListings([a, { ...b, ...change }]).size, 0);
+  }
+});
+
+test('Imot.bg is distinct from Imoti.bg and supports Sofia land and rental links', async () => {
+  const { offerImage, portalName } = await import('../src/api/adresLocations.ts');
+  const url = 'https://www.imot.bg/obiava-1r179743250986764-prodava-partsel-grad-sofiya-moderno-predgradie';
+  const rental = 'https://www.imot.bg/obiava-2d178956994631221-dava-pod-naem-tristaen-apartament-grad-sofiya-zona-b-18';
+  assert.equal(addressLink(url), url);
+  assert.equal(addressLink(rental), rental);
+  assert.equal(addressLink(url.replace('grad-sofiya', 'oblast-sofiya')), undefined);
+  assert.equal(addressLink(url.replace('imot.bg', 'imoti.bg')), undefined);
+  assert.equal(portalName('imot'), 'Imot.bg');
+  assert.equal(rentLabel({ price_usd: 140000, price_eur: null }, true), '$' + (140000).toLocaleString());
+  const image_url = 'https://imotstatic1.focus.bg/imot/photosimotbg/1/764/1r179743250986764_a.jpg';
+  assert.equal(offerImage({ source: 'imot', image_url }), image_url);
+  assert.equal(offerImage({ source: 'imoti', image_url }), '');
+  const a = { source: 'imot', offer_id: 1, property_type: 'Парцел/Терен', area_sqm: 286, price_eur: 49990, neighborhood: 'Модерно предградие', lat: null, lng: null };
+  const b = { ...a, offer_id: 2 };
+  assert.deepEqual(matchListings([a, b]).get('imot:1'), [b]);
+});

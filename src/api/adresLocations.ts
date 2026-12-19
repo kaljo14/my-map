@@ -1,20 +1,23 @@
+import { districtKey } from './districts';
 import { checkPortalListings, checkPortalPin } from './portalPins';
 import httpClient from './httpClient';
 
 const ENDPOINT = '/api/adres-locations';
 
-export type Portal = 'address' | 'bgproperties' | 'home2u';
-export const portalName = (source?: Portal) => source === 'home2u' ? 'Home2U' : source === 'bgproperties' ? 'BulgarianProperties' : 'Address.bg';
+export type Portal = 'address' | 'bgproperties' | 'home2u' | 'imoti' | 'imot';
+export const portalName = (source?: Portal) => source === 'imot' ? 'Imot.bg' : source === 'imoti' ? 'Imoti.bg' : source === 'home2u' ? 'Home2U' : source === 'bgproperties' ? 'BulgarianProperties' : 'Address.bg';
 
 interface Terms {
     price_from?: boolean;
     area_max_sqm?: number | null;
     vat?: 'included' | 'excluded' | 'unknown';
     price_eur?: number | null;
+    price_usd?: number | null;
     area_sqm?: number | null;
 }
 
 export function rentLabel(o: Terms & { baseline?: boolean; lifecycle?: string }, sale = false) {
+    if (o.price_usd != null) return '$' + o.price_usd.toLocaleString() + (sale ? '' : '/mo');
     if (o.price_eur == null && (o.baseline || o.lifecycle === 'historical')) return 'Price unknown';
     return o.price_eur == null ? 'On request' : (o.price_from ? 'From ' : '') + '€' + o.price_eur.toLocaleString() + (sale ? '' : '/mo');
 }
@@ -94,14 +97,18 @@ export function mapOffer(o: AddressOffer): AdresLocation | undefined {
     return o.lat != null && o.lng != null ? {...o,lat:o.lat,lng:o.lng} : undefined;
 }
 
-const photoPaths: Record<Portal, string> = {
+const photoPaths: Record<Exclude<Portal, 'imot'>, string> = {
     address: 'https://address.bg/storage/uploads/offers/',
     bgproperties: 'https://static.bulgarianproperties.com/property-images/',
+    imoti: 'https://imoti.bg/assets/offers/small/',
     home2u: 'https://home2u.skyholding.media/',
 };
 
 export function offerImage(offer: Pick<AdresLocation, 'source' | 'image_url'>): string {
     const { source, image_url: url } = offer;
+    if (source === 'imot') {
+        return typeof url === 'string' && /^https:\/\/(?:imotstatic[1-4]|cdn3)\.focus\.bg\/imot\/photosimotbg\/[12]\/[0-9]+\/[a-zA-Z0-9_-]+\.(?:jpe?g|png|webp)$/.test(url) ? url : '';
+    }
     if (!source || typeof url !== 'string' || !Object.hasOwn(photoPaths, source)) return '';
     const prefix = photoPaths[source];
     if (!url.startsWith(prefix) || url.includes('..') || url.length > 2048) return '';
@@ -111,6 +118,8 @@ export function offerImage(offer: Pick<AdresLocation, 'source' | 'image_url'>): 
 }
 
 export interface AdresLocation extends Terms {
+    reposts?: string[] | null;
+    other_listings?: { source: Portal; url: string; offer_id: number }[] | null;
     image_url?: string | null;
     resolution?: Resolution;
     originalPin?: {lat:number;lng:number} | null;
@@ -157,7 +166,24 @@ export function matchListings(offers: AddressOffer[]) {
         list.push(b);
         links.set(key, list);
     }
+    // Imot.bg and Imoti.bg have no pins. Use exact comparable terms for a review hint only.
+    const terms = new Map<string, AddressOffer[]>();
     for (const a of offers) {
+        if (a.neighborhood && a.area_sqm && a.price_eur && !a.area_max_sqm && !a.price_from && a.property_type) {
+            const district = districtKey(a.neighborhood);
+            const id = JSON.stringify([district, category(a), a.area_sqm, a.price_eur]);
+            const bucket = terms.get(id) ?? [];
+            for (const b of bucket) {
+                if (district && (a.source !== b.source || a.source === 'imot') &&
+                    (a.source === 'imot' || b.source === 'imot' || a.source === 'imoti' || b.source === 'imoti') &&
+                    (a.floor == null || b.floor == null || a.floor === b.floor)) {
+                    link(a, b);
+                    link(b, a);
+                }
+            }
+            bucket.push(a);
+            terms.set(id, bucket);
+        }
         if (a.lat == null || a.lng == null || !a.area_sqm || a.area_max_sqm) continue;
         const x = Math.floor(a.lng * 819);
         const y = Math.floor(a.lat * 1110);
@@ -203,6 +229,8 @@ export function sofiaDate(value: string) {
 }
 
 export function addressLink(url: string) {
+    if (/^https:\/\/www\.imot\.bg\/obiava-(?:1[a-z][0-9]{15}-prodava|2[a-z][0-9]{15}-dava-pod-naem)-[a-z0-9-]+-grad-sofiya(?:-[a-z0-9-]+)?$/.test(url)) return url;
+    if (/^https:\/\/imoti\.bg\/(?:наеми|продажби)\/[\p{L}0-9_-]+\/софия\/[\p{L}0-9_-]+-[1-9][0-9]*\.htm$/u.test(url)) return url;
     if (/^https:\/\/home2u\.bg\/en\/property\/(?:[a-z0-9-]|%[89a-fA-F][0-9a-fA-F])+\/$/.test(url)) return url;
     if (/^https:\/\/www\.bulgarianproperties\.com\/[A-Za-z0-9_()-]+_in_Bulgaria\/AD[0-9]+BG_[A-Za-z0-9_()-]+_for_(rent|sale)_in_Sofia\.html$/.test(url)) return url;
     return /^https:\/\/address\.bg\/[\p{L}0-9_-]*offer[0-9]+\/?$/u.test(url) ? url : undefined;

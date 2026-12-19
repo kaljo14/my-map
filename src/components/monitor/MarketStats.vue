@@ -23,7 +23,9 @@ const districts = computed(() => {
   const groups = new Map<string, AddressOffer[]>()
   for (const o of props.offers) {
     const name = o.neighborhood
-    if (name) groups.set(name, [...(groups.get(name) ?? []), o])
+    if (!name) continue
+    if (!groups.has(name)) groups.set(name, [])
+    groups.get(name)!.push(o)
   }
   return [...groups]
     .map(([name, group]) => {

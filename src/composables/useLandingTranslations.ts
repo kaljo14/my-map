@@ -76,7 +76,7 @@ const translations = {
       steps: [
         {
           title: 'Set your filters',
-          body: 'Open Commercial rentals in Map Layers. Choose a portal and property type, then set your budget and minimum area.',
+          body: 'Open Rentals in Map Layers. Choose a portal and property type, then set your budget and minimum area.',
         },
         {
           title: 'Check the location',
@@ -177,7 +177,7 @@ const translations = {
       steps: [
         {
           title: 'Задай филтри',
-          body: 'Отвори Commercial rentals от слоевете на картата. Избери портал, вид имот, бюджет и минимална площ.',
+          body: 'Отвори Rentals от слоевете на картата. Избери портал, вид имот, бюджет и минимална площ.',
         },
         {
           title: 'Разгледай района',

@@ -1,5 +1,5 @@
 import { pickingBuilding } from './buildingPicker';
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, reactive, ref, shallowRef, watch } from 'vue';
 import maplibregl, { type Map as MapLibreMap } from 'maplibre-gl';
 import AdresLocationsAPI, { offerImage, locationLabel, mapOffer, areaLabel, category, matchListings, portalName, rentLabel, type Portal, addressLink, rentChange, sofiaDate, type AddressOffer, type AdresLocation } from '@/api/adresLocations';
 
@@ -9,10 +9,10 @@ const PURPLE_TRANSLUCENT = 'rgba(124, 58, 237, 0.3)';
 export function useAdresLocationsLayer() {
     const showAdresLocations = ref(false);
     const sale = ref(false);
-    const all = ref<AddressOffer[]>([]);
-    const archived = ref<AddressOffer[]>([]);
+    const all = shallowRef<AddressOffer[]>([]);
+    const archived = shallowRef<AddressOffer[]>([]);
     const scanStatus = ref<Partial<Record<Portal, string>>>({});
-    const clocks = ref<Record<Portal, string | null>>({ address: null, bgproperties: null, home2u: null });
+    const clocks = ref<Record<Portal, string | null>>({ address: null, bgproperties: null, home2u: null, imoti: null, imot: null });
     const filters = reactive({ source: '', kind: '', maxRent: '' as number | '', minArea: '' as number | '' });
     const kinds = computed(() => [...new Set([...all.value, ...archived.value].map(category))].sort());
     function matches(o: AddressOffer) {
@@ -286,7 +286,7 @@ export function useAdresLocationsLayer() {
             all.value = [];
             archived.value = [];
             scanStatus.value = {};
-            clocks.value = { address: null, bgproperties: null, home2u: null };
+            clocks.value = { address: null, bgproperties: null, home2u: null, imoti: null, imot: null };
             observedAt.value = null;
             Object.assign(filters, { source: '', kind: '', maxRent: '', minArea: '' });
             cachedGeoJSON = buildGeoJSON([]);

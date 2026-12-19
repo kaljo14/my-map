@@ -49,6 +49,16 @@ onMounted(() => box.value?.showModal())
           rel="noopener noreferrer"
           >Original offer ↗</a
         >
+        <template v-for="(link, i) in offer.reposts" :key="link">
+          <a v-if="addressLink(link)" :href="addressLink(link)" target="_blank" rel="noopener noreferrer">
+            Matching ad {{ i + 1 }} ↗
+          </a>
+        </template>
+        <template v-for="other in offer.other_listings" :key="other.url">
+          <a v-if="addressLink(other.url)" :href="addressLink(other.url)" target="_blank" rel="noopener noreferrer">
+            Also on {{ portalName(other.source) }} ↗
+          </a>
+        </template>
       </div>
       <h3>Notes on this device</h3>
       <textarea v-model="note" aria-label="Notes" rows="3"></textarea>

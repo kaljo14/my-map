@@ -51,7 +51,7 @@ function locate(o: AddressOffer) {
   <section class="rentals" aria-label="Sofia listings">
     <p v-if="layer.failed" role="status">Refresh failed. Retrying shortly.</p>
     <template v-if="layer.observedAt || layer.sale">
-      <header><strong>{{ layer.listings.length + layer.unplaced.length }} {{ layer.sale ? 'apartments for sale' : 'rentals' }}</strong> Sofia · Last success</header>
+      <header><strong>{{ layer.listings.length + layer.unplaced.length }} {{ layer.sale ? 'properties for sale' : 'rentals' }}</strong> Sofia · Last success</header>
       <div v-for="(clock, source) in layer.clocks" :key="source" class="clock">
         <span>{{ portalName(source) }}
           <small v-if="layer.scanStatus[source] === 'running'"> · Scanning</small>
@@ -65,6 +65,8 @@ function locate(o: AddressOffer) {
           @change="selectPortal">
           <option value="">All portals</option>
           <option value="address">Address.bg</option>
+          <option value="imot">Imot.bg</option>
+          <option v-if="layer.clocks.imoti || layer.scanStatus.imoti" value="imoti">Imoti.bg</option>
           <option value="home2u">Home2U</option>
           <option value="bgproperties">BulgarianProperties</option>
         </select>
@@ -102,9 +104,19 @@ function locate(o: AddressOffer) {
           <small v-if="o.missing_count && tab !== 'archive'">Missing from latest scan</small>
           <small v-if="tab === 'archive'">{{ o.lifecycle === 'withdrawn' ? 'Withdrawn' : 'Historical only' }} · Last seen {{ o.scraped_at && sofiaDate(o.scraped_at) }}</small>
           <template v-if="tab !== 'archive'">
+            <template v-for="(link, i) in o.reposts" :key="link">
+              <a v-if="addressLink(link)" class="candidate" :href="addressLink(link)" target="_blank" rel="noopener noreferrer">
+                Matching ad {{ i + 1 }} ↗
+              </a>
+            </template>
+            <template v-for="other in o.other_listings" :key="other.url">
+              <a v-if="addressLink(other.url)" class="candidate" :href="addressLink(other.url)" target="_blank" rel="noopener noreferrer">
+                Also on {{ portalName(other.source) }} ↗
+              </a>
+            </template>
             <a v-for="candidate in layer.possibleMatches.get(o.source + ':' + o.offer_id)" :key="candidate.url"
               class="candidate" :href="addressLink(candidate.url)" target="_blank" rel="noopener noreferrer"
-              title="Same type, within 100 m and 3% of area. Locations are approximate.">
+              title="Similar listings nearby or matching district, type, area and price. Compare the original ads.">
               Possible match · {{ portalName(candidate.source) }} #{{ candidate.offer_id }} ↗
             </a>
           </template>

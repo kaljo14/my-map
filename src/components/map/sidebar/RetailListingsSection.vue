@@ -22,7 +22,7 @@
       <span>{{ $t('analysis.settings.approximate') }}</span>
     </div>
     <ToggleRow
-      label="Commercial rentals"
+      label="Rentals"
       variant="sidebar"
       :model-value="store.adresLocations.showAdresLocations && !store.adresLocations.sale"
       @toggle="store.toggleAdresLocations()"
@@ -32,7 +32,7 @@
       </template>
     </ToggleRow>
     <ToggleRow
-      label="Apartments for sale"
+      label="Properties for sale"
       variant="sidebar"
       :model-value="store.adresLocations.showAdresLocations && store.adresLocations.sale"
       @toggle="store.toggleAdresLocations(true)"
@@ -40,7 +40,7 @@
       <template #icon><span class="material-symbols-outlined">apartment</span></template>
     </ToggleRow>
     <details v-if="store.adresLocations.showAdresLocations" :key="String(store.adresLocations.sale)" :open="store.adresLocations.sale">
-      <summary>Browse {{ store.adresLocations.sale ? 'apartments' : 'rentals' }}</summary>
+      <summary>Browse {{ store.adresLocations.sale ? 'sales' : 'rentals' }}</summary>
       <AddressOffers />
     </details>
   </SidebarSection>
