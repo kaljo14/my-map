@@ -7,6 +7,7 @@
       </div>
     </div>
 
+    <slot />
     <div class="header-right">
       <button type="button" class="auth-btn map-help" @click="$emit('help')">Map help</button>
       <RouterLink v-if="$router.resolve('/monitor').matched.length" to="/monitor">Overview</RouterLink>
@@ -31,7 +32,7 @@ const localGuest = import.meta.env.VITE_LOCAL_GUEST === true
 
 <style scoped>
 .app-header {
-  height: 60px;
+  height: 54px;
   background: #08090c;
   border-bottom: 1px solid rgba(255, 255, 255, 0.07);
   display: flex;
@@ -39,8 +40,8 @@ const localGuest = import.meta.env.VITE_LOCAL_GUEST === true
   justify-content: space-between;
   padding: 0 16px;
   color: #f5f0e8;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.4);
-  z-index: 2000;
+  box-shadow: 0 1px 5px #0002;
+  z-index: 2100;
   position: relative;
 }
 
@@ -56,7 +57,7 @@ const localGuest = import.meta.env.VITE_LOCAL_GUEST === true
 }
 
 .logo-img {
-  height: 42px;
+  height: 34px;
   width: auto;
   display: block;
   filter: drop-shadow(
@@ -82,6 +83,7 @@ const localGuest = import.meta.env.VITE_LOCAL_GUEST === true
 }
 
 .header-right {
+  gap: 10px;
   display: flex;
   align-items: center;
 }
@@ -104,7 +106,7 @@ const localGuest = import.meta.env.VITE_LOCAL_GUEST === true
 .map-help {
   color: inherit;
   background: transparent;
-  margin-right: 12px;
+  padding-inline: 8px;
 }
 .map-help:hover { background: #292b30; }
 
@@ -118,5 +120,9 @@ const localGuest = import.meta.env.VITE_LOCAL_GUEST === true
   background: #c86843;
   transform: translateY(-1px);
   box-shadow: 0 4px 12px rgba(217, 119, 87, 0.4);
+}
+@media (max-width: 767px), (pointer: coarse) {
+  .app-header { position: absolute; inset: 0 0 auto; height: 0; border: 0; }
+  .header-left, .header-right { display: none; }
 }
 </style>

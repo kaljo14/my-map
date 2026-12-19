@@ -1,5 +1,5 @@
 <template>
-  <SidebarSection title="Spatial Tools" :default-open="false" icon="draw">
+  <SidebarSection title="Spatial Tools" :default-open="true" icon="draw">
     <div class="toggle-row-group">
       <ToggleRow
         variant="sidebar"
@@ -18,6 +18,7 @@
 
       <ToggleRow
         variant="sidebar"
+        :disabled="isDrawingMode"
         :model-value="isPinMode || pins.length > 0 || isComparisonOpen"
         @toggle="isPinMode || pins.length > 0 || isComparisonOpen ? $emit('clearComparison') : $emit('togglePinMode')"
       >
@@ -43,8 +44,10 @@
             @remove="$emit('removePin', pin.id)"
           />
         </div>
+        <button v-if="!isDrawingMode && !isPinMode && pins.length < 5 && !isComparisonOpen" class="compare-btn"
+          @click="$emit('togglePinMode')">{{ $t('workspace.addPin') }}</button>
         <button
-          v-if="pins.length >= 2"
+          v-if="!isDrawingMode && pins.length >= 2"
           :class="['compare-btn', { 'compare-btn--close': isComparisonOpen }]"
           @click="isComparisonOpen ? $emit('closeComparison') : $emit('compareLocations')"
         >

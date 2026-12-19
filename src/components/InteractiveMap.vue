@@ -1,12 +1,13 @@
 <template>
   <div class="map-container">
-    <AppHeader v-if="!isMobile" @help="startTour" />
+    <AppHeader @help="startTour">
+      <GeocodingSearch :map-instance="mapInstance" />
+    </AppHeader>
 
     <div class="content-wrapper">
-      <div v-if="isMobile && isSidebarOpen" class="drawer-backdrop" @click="isSidebarOpen = false"></div>
-      <div class="sidebar-wrapper" @transitionend.self="tour?.refresh()" :class="{ closed: !isSidebarOpen }" @keydown.esc="isSidebarOpen = false">
+      <MapDock v-model="isSidebarOpen" :mobile="isMobile" v-slot="{ tab }">
         <AnalysisPanel
-          :inert="!isSidebarOpen"
+          :tab="tab"
           @logout="logout"
           :isMobile="isMobile"
           :placeTypes="placeTypesForPanel"
@@ -21,53 +22,44 @@
           @togglePlaceType="toggleVisible"
           @toggleClustering="enableClustering = !enableClustering"
           @toggleGroceryTagFilter="toggleGroceryTagFilter"
-          @startDrawing="startDrawing"
+          @startDrawing="beginDrawing"
           @clearPolygon="clearPolygon"
-          @togglePinMode="togglePinMode"
+          @togglePinMode="beginPins"
           @clearComparison="clearComparison"
           @removePin="removeComparisonPin"
-          @compareLocations="openComparison"
+          @compareLocations="compare"
           @closeComparison="closeComparison"
           @switchBaseLayer="onSwitchBaseLayer"
           @startAddListing="startAddListing"
         >
           <button v-if="canPickBuilding && !picking" class="choose-building" @click="picking = true; isSidebarOpen = false">
-            <span class="material-symbols-outlined">domain</span> Choose a building
+            <span class="material-symbols-outlined">domain</span> {{ $t('workspace.building') }}
           </button>
         </AnalysisPanel>
-
-        <button
-          class="sidebar-toggle"
-          :aria-expanded="isSidebarOpen"
-          @click="isSidebarOpen = !isSidebarOpen"
-          :aria-label="isSidebarOpen ? 'Close sidebar' : 'Open sidebar'"
-          title="Toggle Sidebar"
-        >
-          <svg v-if="isMobile" width="24" height="24" viewBox="0 0 24 24" fill="none"
-            stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
-            <path v-if="isSidebarOpen" d="M6 6l12 12M18 6L6 18" />
-            <path v-else d="M12 3 2 8l10 5 10-5zM2 12l10 5 10-5M2 16l10 5 10-5" />
-          </svg>
-          <template v-else>
-            <span class="material-symbols-outlined" aria-hidden="true">{{ isSidebarOpen ? 'chevron_left' : 'tune' }}</span>
-            <span v-if="!isSidebarOpen">{{ $t('analysis.settings.filterButton') }}</span>
-          </template>
-        </button>
-      </div>
+      </MapDock>
 
       <!-- Map -->
-      <div :inert="isMobile && isSidebarOpen" class="map-wrapper" :class="{ 'drawing-cursor': isDrawingMode, 'pin-cursor': isPinMode, 'listing-cursor': isAddListingMode }">
-        <GeocodingSearch :map-instance="mapInstance" />
+      <div class="map-wrapper" :class="{ 'drawing-cursor': isDrawingMode, 'pin-cursor': isPinMode, 'listing-cursor': isAddListingMode }">
 
-        <BuildingPicker v-if="picking && readyMap && canPickBuilding" ref="picker" :map="readyMap" :places="nearbyPlaces"
+        <BuildingPicker v-if="picking && readyMap && canPickBuilding" v-show="!isSidebarOpen" ref="picker" :map="readyMap" :places="nearbyPlaces"
           @close="picking = false; layerStore.adresLocations.inspect()" @retail="addAtBuilding" />
 
+        <div v-if="!isSidebarOpen && !isComparisonOpen && (isPinMode || (isAddListingMode && !showListingModal))" class="mode-bar">
+          <template v-if="isPinMode">
+            {{ $t('workspace.pins') }} {{ comparisonPinCount }}/5
+            <button v-if="comparisonPinCount >= 2" @click="compare">{{ $t('workspace.compare') }}</button>
+            <button @click="togglePinMode">{{ $t('workspace.done') }}</button>
+          </template>
+          <template v-else>
+            {{ $t('workspace.pick') }}
+            <button @click="cancelAddListing">{{ $t('common.cancel') }}</button>
+          </template>
+        </div>
+
         <PolygonControls
-          v-if="!isMobile || isDrawingMode"
-          :isDrawingMode="isDrawingMode"
-          :hasActivePolygon="!!activePolygon"
+          v-if="isDrawingMode && !isSidebarOpen"
           :vertexCount="drawingVertices.length"
-          :filteredCount="totalFilteredCount"
+          @undo="drawingVertices = drawingVertices.slice(0, -1)"
           @finish="finishDrawing"
           @clear="clearPolygon"
         />
@@ -81,14 +73,14 @@
         <!-- Area Analysis Panel — floats over map when polygon is active -->
         <AreaAnalysisPanel
           v-if="activePolygon && !isDrawingMode"
+          v-show="!isComparisonOpen && !isSidebarOpen && !isPinMode && !isAddListingMode"
           :stats="areaStats"
-          :class="{ 'shifted-left': isComparisonOpen }"
           @clear="clearPolygon"
         />
 
         <!-- Location Comparison Panel — floats over map -->
         <LocationComparisonPanel
-          v-if="isComparisonOpen"
+          v-if="isComparisonOpen" v-show="!isSidebarOpen"
           :pins="comparisonPins"
           @close="closeComparison"
           @export="() => {}"
@@ -149,6 +141,7 @@ import { useLayerStore } from '@/stores/layerStore';
 // Components
 import BuildingPicker from './map/BuildingPicker.vue';
 import type { Location } from '@/composables/buildingPicker';
+import MapDock from './map/MapDock.vue';
 import AnalysisPanel from './map/AnalysisPanel.vue';
 import ShopModal from './map/ShopModal.vue';
 import RetailListingModal from './map/RetailListingModal.vue';
@@ -170,7 +163,7 @@ function onSwitchBaseLayer(name: string) {
 }
 
 const { isMobile } = useMobileDetection();
-const isSidebarOpen = ref(window.matchMedia('(min-width: 1024px) and (pointer: fine)').matches);
+const isSidebarOpen = ref(false);
 let tour: ReturnType<typeof driver> | undefined;
 function startTour() {
   const wasOpen = isSidebarOpen.value;
@@ -179,9 +172,9 @@ function startTour() {
     showProgress: true,
     disableActiveInteraction: true,
     steps: [
-      { element: '.sidebar-toggle', popover: { title: 'Map filters', description: 'Open or close the sidebar here to give the map more room.' } },
-      { element: '.analysis-panel', popover: { title: 'Listings and places', description: 'Choose which listings and businesses to show. Expand More layers for population, transport and area analysis.' } },
-      { element: '.map-div', popover: { title: 'Explore the map', description: 'Zoom in and select a marker for details. Use the drawing tools in the sidebar to study a smaller area.' } },
+      { element: '.dock nav', popover: { title: 'Map controls', description: 'Select Listings, Layers or Tools. Select the same tab again to return to the map.' } },
+      { element: '.dock nav button:nth-child(2)', popover: { title: 'Layers', description: 'Find businesses, transport and planning data. Use the active layer chips to turn individual layers off.' } },
+      { element: '.dock nav button:nth-child(3)', popover: { title: 'Tools', description: 'Draw an area for analysis or drop pins to compare locations.' } },
     ],
     onDestroyed() {
       isSidebarOpen.value = wasOpen && !isMobile.value;
@@ -290,6 +283,7 @@ function startAddListing() {
   // Ensure only one "add" mode is active at a time
   if (isDrawingMode.value) return;
   if (isPinMode.value) togglePinMode();
+  closeComparison();
   startAddListingMode();
 }
 
@@ -329,10 +323,6 @@ const { openShopPopup, addComparisonMarker, syncMarkers } = useMapMarkers(
   },
 );
 
-const totalFilteredCount = computed(() =>
-  placeInstances.reduce((sum, inst) => sum + (inst.visible ? inst.filteredPlaces.length : 0), 0)
-);
-
 const areaStats = computed(() =>
   placeInstances
     .filter(inst => inst.visible)
@@ -353,8 +343,25 @@ const areaStats = computed(() =>
     })
 );
 
+function beginPins() {
+  if (isAddListingMode.value) cancelAddListing();
+  togglePinMode();
+}
+
+function beginDrawing() {
+  if (isPinMode.value) togglePinMode();
+  if (isAddListingMode.value) cancelAddListing();
+  closeComparison();
+  startDrawing();
+}
+
+function compare() {
+  if (isPinMode.value) togglePinMode();
+  openComparison();
+}
+
 watch([isDrawingMode, isPinMode, isAddListingMode, isComparisonOpen], (current, previous) => {
-  if (isMobile.value && current.some((active, index) => active && !previous[index])) {
+  if (current.some((active, index) => active && !previous[index])) {
     isSidebarOpen.value = false;
   }
 });
@@ -414,7 +421,7 @@ onMounted(async () => {
       if (comparisonPins.value.length >= 5) togglePinMode();
     } else if (isAddListingMode.value) {
       onListingMapClick(e.lngLat);
-    } else if (picker.value) {
+    } else if (picker.value && !isSidebarOpen.value) {
       picker.value.click(e);
     } else {
       onMapClick(e.lngLat);
@@ -428,6 +435,8 @@ onMounted(async () => {
 
 <style scoped>
 .map-container {
+  position: relative;
+  isolation: isolate;
   display: flex;
   flex-direction: column;
   height: 100vh;
@@ -441,103 +450,68 @@ onMounted(async () => {
   position: relative;
 }
 
-.sidebar-wrapper {
-  position: absolute;
-  top: 0;
-  left: 0;
-  bottom: 0;
-  width: 380px;
-  z-index: 2000;
-  transition: transform 0.3s ease-in-out;
-  box-shadow: 4px 0 20px rgba(0, 0, 0, 0.4);
+.app-header .geocoding-search {
+  position: relative;
+  inset: auto;
+  width: min(38vw, 480px);
 }
-
-.sidebar-wrapper.closed {
-  transform: translateX(-100%);
+.app-header :deep(.search-input-wrapper) {
+  background: #1c1e23;
+  box-shadow: none;
+  border-color: #ffffff1a;
 }
-
-@media (min-width: 768px) and (pointer: fine) {
-  .sidebar-wrapper { position: relative; width: 332px; flex-shrink: 0; box-shadow: none; }
-  .sidebar-wrapper.closed { position: absolute; }
-  .sidebar-wrapper:not(.closed) .sidebar-toggle {
-    right: -32px;
-    width: 32px;
-    border-radius: 0 10px 10px 0;
-  }
-}
-.sidebar-toggle {
-  position: absolute;
-  top: 10px;
-  right: -112px;
-  width: 100px;
-  height: 40px;
-  background: #101216;
-  color: #fff;
+.choose-building, .mode-bar button {
   display: flex;
-  gap: 6px;
   align-items: center;
-  justify-content: center;
-  border-radius: 12px;
-  border: none;
-  cursor: pointer;
-  box-shadow: 0 3px 12px #0003;
-}
-.sidebar-toggle:hover { background: #292b30; }
-.choose-building {
-  margin: 8px 16px 16px;
-  display: flex;
   gap: 8px;
-  align-items: center;
-  background: var(--color-bg);
-  color: var(--color-text);
-  padding: 10px 14px;
-  border-radius: 10px;
-  border: 1px solid var(--color-border);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
-  font-size: 0.8125rem;
-  font-weight: 600;
+  min-height: 44px;
+  padding: 8px 14px;
+  background: #ffffff0d;
+  border-radius: 9px;
+  color: #ffbc98;
+  border: none;
+  font-size: 14px;
   cursor: pointer;
 }
-.choose-building:hover { border-color: var(--color-accent); }
-.choose-building span { color: var(--color-accent); font-size: 18px; }
+.choose-building { margin: 12px 16px; }
+.mode-bar {
+  position: absolute;
+  bottom: 36px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 6px 6px 14px;
+  color: #f5f0e8;
+  background: #111318;
+  border-radius: 12px;
+  z-index: 1000;
+  white-space: nowrap;
+  font-size: 14px;
+}
+.map-wrapper .map-stats { left: 16px; top: auto; bottom: 40px; transform: none; }
+.map-wrapper .area-panel, .map-wrapper .comparison-panel { right: 56px; }
 @media (max-width: 767px), (pointer: coarse) {
   .map-container { height: 100dvh; }
-  .drawer-backdrop {
-    position: absolute;
-    inset: 0;
-    background: rgb(0 0 0 / 40%);
-    z-index: 1900;
-  }
-  .sidebar-wrapper { width: min(380px, 100% - 64px); }
-  .sidebar-wrapper.closed { box-shadow: none; }
-  .sidebar-toggle, .sidebar-toggle:hover {
-    top: 10px;
-    right: -54px;
-    transform: none;
-    width: 44px;
-    height: 44px;
-    padding: 0;
-    border: 1px solid rgb(255 255 255 / 15%);
-    border-radius: 12px;
-    color: #f5f0e8;
-    box-shadow: 0 3px 12px rgb(0 0 0 / 22%);
-  }
-  .map-wrapper :deep(.maplibregl-ctrl-top-right) { top: 64px; }
-  .map-wrapper :deep(.maplibregl-ctrl-group button) {
-    width: 44px;
-    height: 44px;
+  .app-header .geocoding-search { position: absolute; inset: 10px 10px auto; width: auto; }
+  .map-wrapper .mode-bar { max-width: calc(100% - 16px); white-space: normal; }
+  .map-wrapper .map-stats { top: 64px; bottom: auto; left: 10px; }
+  .map-wrapper :deep(.maplibregl-ctrl-top-right) { top: 52px; }
+  .map-wrapper :deep(.maplibregl-ctrl-bottom-right) { bottom: 74px; }
+  .map-wrapper :deep(.maplibregl-ctrl-group button) { width: 44px; height: 44px; }
+  .map-wrapper .area-panel, .map-wrapper .comparison-panel, .map-wrapper .picker,
+  .map-wrapper .mode-bar, .map-wrapper .polygon-controls {
+    top: auto;
+    bottom: calc(66px + max(8px, env(safe-area-inset-bottom)));
+    max-height: min(54dvh, 100% - 146px);
   }
   .map-wrapper .area-panel, .map-wrapper .comparison-panel {
-    top: auto;
-    bottom: 0;
-    right: 0;
-    width: min(100%, 400px);
-    max-height: min(54dvh, 100% - 64px);
-    border-radius: 16px 16px 0 0;
-    padding-bottom: env(safe-area-inset-bottom);
+    right: 8px;
+    width: min(100% - 16px, 400px);
+    border-radius: 14px;
   }
 }
-
 .map-wrapper {
   flex: 1;
   position: relative;
@@ -551,7 +525,7 @@ onMounted(async () => {
   position: absolute;
   inset: 0;
   z-index: 999;
-  background: rgba(245, 158, 11, 0.3);
+  box-shadow: inset 0 0 0 3px #d97757;
   pointer-events: none;
 }
 
@@ -563,10 +537,6 @@ onMounted(async () => {
   cursor: crosshair !important;
 }
 
-/* Shift area panel left when comparison panel is also open */
-:deep(.shifted-left) {
-  right: 348px !important;
-}
 
 .map-div {
   position: absolute;

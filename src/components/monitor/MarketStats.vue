@@ -77,22 +77,24 @@ const peakScan = computed(() => Math.max(1, ...props.scans.map((s) => s.total ??
         >
       </button>
       <p v-if="!days.length">No recorded changes in this period.</p>
-      <h3>Portal inventory by scan</h3>
-      <p>
-        Source totals before property filters. Only completed scans measure inventory. Missing dates have no
-        observations.
-      </p>
-      <p v-if="!scans.length">No scans in this period.</p>
-      <div class="scanlog">
-        <div v-for="(s, i) in scans" :key="i" class="scan">
-          <b>{{ portalName(s.source) }}</b> · {{ sofiaDate(s.at) }}
-          <template v-if="s.status === 'complete' && s.total != null">
-            <span class="bar"><i :style="{ width: (100 * s.total) / peakScan + '%' }"></i></span>
-            {{ s.total }} observed · {{ s.unplaced ?? '—' }} without pins
-          </template>
-          <b v-else> · {{ s.status }}</b>
+      <details>
+        <summary>Portal inventory by scan ({{ scans.length }})</summary>
+        <p>
+          Source totals before property filters. Only completed scans measure inventory. Missing dates have no
+          observations.
+        </p>
+        <p v-if="!scans.length">No scans in this period.</p>
+        <div class="scanlog">
+          <div v-for="(s, i) in scans" :key="i" class="scan">
+            <b>{{ portalName(s.source) }}</b> · {{ sofiaDate(s.at) }}
+            <template v-if="s.status === 'complete' && s.total != null">
+              <span class="bar"><i :style="{ width: (100 * s.total) / peakScan + '%' }"></i></span>
+              {{ s.total }} observed · {{ s.unplaced ?? '—' }} without pins
+            </template>
+            <b v-else> · {{ s.status }}</b>
+          </div>
         </div>
-      </div>
+      </details>
     </section>
     <section>
       <h2>Current asking prices</h2>
@@ -116,8 +118,8 @@ const peakScan = computed(() => Math.max(1, ...props.scans.map((s) => s.total ??
   </div>
 </template>
 <style scoped>
-h3 {
-  padding: 20px 0 6px;
+details {
+  margin-top: 16px;
 }
 .scanlog {
   max-height: 450px;

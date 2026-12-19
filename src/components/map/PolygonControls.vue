@@ -1,30 +1,17 @@
 <template>
-  <div v-if="isDrawingMode || hasActivePolygon" class="polygon-controls">
-    <template v-if="isDrawingMode">
-      <span class="drawing-hint">{{ vertexCount }} point{{ vertexCount !== 1 ? 's' : '' }} — click map to add</span>
-      <button
-        class="polygon-btn finish"
-        :disabled="vertexCount < 3"
-        @click="$emit('finish')"
-      ><span class="material-symbols-outlined" style="font-size:15px;line-height:1">check</span> Finish</button>
-      <button class="polygon-btn cancel" @click="$emit('clear')"><span class="material-symbols-outlined" style="font-size:15px;line-height:1">close</span> Cancel</button>
-    </template>
-    <template v-else-if="hasActivePolygon">
-      <span class="polygon-count"><span class="material-symbols-outlined" style="font-size:14px;line-height:1;vertical-align:middle">hexagon</span> {{ filteredCount }} in area</span>
-      <button class="polygon-btn clear" @click="$emit('clear')"><span class="material-symbols-outlined" style="font-size:15px;line-height:1">close</span> Clear</button>
-    </template>
+  <div class="polygon-controls">
+    <span class="drawing-hint" aria-live="polite">{{ $t('workspace.points') }} · {{ vertexCount }}</span>
+    <button class="polygon-btn" :disabled="!vertexCount" @click="$emit('undo')">{{ $t('workspace.undo') }}</button>
+    <button class="polygon-btn finish" :disabled="vertexCount < 3" @click="$emit('finish')">{{ $t('workspace.finish') }}</button>
+    <button class="polygon-btn cancel" @click="$emit('clear')">{{ $t('common.cancel') }}</button>
   </div>
 </template>
 
 <script setup lang="ts">
-defineProps<{
-  isDrawingMode: boolean;
-  hasActivePolygon: boolean;
-  vertexCount: number;
-  filteredCount: number;
-}>();
+defineProps<{ vertexCount: number }>();
 
 defineEmits<{
+  undo: [];
   finish: [];
   clear: [];
 }>();
@@ -79,26 +66,18 @@ defineEmits<{
   background: rgba(16, 185, 129, 0.15);
 }
 
-.polygon-btn.cancel,
-.polygon-btn.clear {
+.polygon-btn.cancel {
   border-color: rgba(239, 68, 68, 0.4);
   color: #f87171;
 }
 
-.polygon-btn.cancel:hover,
-.polygon-btn.clear:hover {
+.polygon-btn.cancel:hover {
   background: rgba(239, 68, 68, 0.12);
 }
 
 .drawing-hint {
   font-size: 12px;
   color: #f59e0b;
-  white-space: nowrap;
-}
-
-.polygon-count {
-  font-size: 12px;
-  color: #10b981;
   white-space: nowrap;
 }
 
@@ -111,6 +90,6 @@ defineEmits<{
     bottom: max(34px, env(safe-area-inset-bottom));
   }
   .drawing-hint { width: 100%; text-align: center; }
-  .polygon-btn { min-height: 44px; }
+  .polygon-btn { min-height: 44px; padding: 5px 8px; }
 }
 </style>

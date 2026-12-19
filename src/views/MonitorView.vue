@@ -60,6 +60,7 @@ const error = ref(false),
 const period = ref('visit'),
   start = ref(localDay(now.value - 7 * 86400000)),
   end = ref(localDay(now.value))
+const filtersOpen = ref(false)
 const filters = ref(defaults()),
   kind = ref(''),
   unread = ref(false),
@@ -113,6 +114,22 @@ onUnmounted(() => {
   clearInterval(timer)
   document.removeEventListener('visibilitychange', resume)
 })
+const propertyChips = computed(() => {
+  const f = filters.value
+  const labels = {
+    source: f.source ? portalName(f.source as Portal) : '',
+    type: f.type,
+    district: f.district,
+    location: f.location ? (f.location === 'mapped' ? 'Mapped' : 'No pin') : '',
+    max: 'Max €' + f.max,
+    min: 'Min ' + f.min + ' m²',
+    rate: 'Max €' + f.rate + '/m²',
+  }
+  return (Object.keys(labels) as Array<keyof typeof labels>)
+    .filter(key => f[key] !== '' && f[key] != null)
+    .map(key => ({ key, label: labels[key] }))
+})
+
 function clearEvent() {
   kind.value = ''
   unread.value = false
@@ -407,61 +424,58 @@ const price = (e: Event) => {
             placeholder="District, type or ID"
             aria-label="Search"
           />
-          <select v-model="filters.source" aria-label="Source">
-            <option value="">All portals</option>
-            <option v-for="p in portals" :key="p" :value="p">{{ portalName(p) }}</option>
-          </select>
-          <select v-model="filters.type" aria-label="Property type">
-            <option value="">All types</option>
-            <option v-for="t in types" :key="t">{{ t }}</option>
-          </select>
-          <select v-model="filters.district" aria-label="Neighborhood">
-            <option value="">All neighborhoods</option>
-            <option v-for="d in districts" :key="d">{{ d }}</option>
-          </select>
-          <select v-model="filters.location" aria-label="Location">
-            <option value="">All locations</option>
-            <option value="mapped">Mapped</option>
-            <option value="none">No pin</option>
-          </select>
+          <button :aria-expanded="filtersOpen" aria-controls="property-filters" @click="filtersOpen = !filtersOpen">
+            Filters {{ filtersOpen ? '−' : '+' }}
+          </button>
           <button @click="clear">Reset</button>
-          <details>
-            <summary>More filters &amp; save</summary>
-            <div class="tools">
-              <input
-                v-model="filters.max"
-                type="number"
-                min="0"
-                placeholder="Max €"
-                aria-label="Maximum price"
-              />
-              <input
-                v-model="filters.min"
-                type="number"
-                min="0"
-                placeholder="Min m²"
-                aria-label="Minimum area"
-              />
-              <input
-                v-model="filters.rate"
-                type="number"
-                min="0"
-                placeholder="Max €/m²"
-                aria-label="Maximum price per square metre"
-              />
-              <input v-model="searchName" placeholder="Search name" aria-label="Search name" />
-              <button @click="save" :disabled="!searchName.trim()">Save property filters</button>
-            </div>
-          </details>
-        </div>
-        <div v-if="filters.polygon?.length" class="tools">
-          Drawn area active · Save with More filters &amp; save
-          <button @click="filters.polygon = []">Clear area</button>
-        </div>
-        <div v-if="filters.max || filters.min || filters.rate" class="foot">
-          Applied · {{ filters.max ? 'Max €' + filters.max : '' }}
-          {{ filters.min ? 'Min ' + filters.min + ' m²' : '' }}
-          {{ filters.rate ? 'Max €' + filters.rate + '/m²' : '' }}
+          <button v-for="chip in propertyChips" :key="chip.key" class="filter-chip"
+            :aria-label="'Remove ' + chip.label" @click="filters[chip.key] = ''">
+            {{ chip.label }} ×
+          </button>
+          <button v-if="filters.polygon?.length" class="filter-chip" aria-label="Clear area"
+            @click="filters.polygon = []">Drawn area ×</button>
+          <div v-show="filtersOpen" id="property-filters" class="tools">
+            <select v-model="filters.source" aria-label="Source">
+              <option value="">All portals</option>
+              <option v-for="p in portals" :key="p" :value="p">{{ portalName(p) }}</option>
+            </select>
+            <select v-model="filters.type" aria-label="Property type">
+              <option value="">All types</option>
+              <option v-for="t in types" :key="t">{{ t }}</option>
+            </select>
+            <select v-model="filters.district" aria-label="Neighborhood">
+              <option value="">All neighborhoods</option>
+              <option v-for="d in districts" :key="d">{{ d }}</option>
+            </select>
+            <select v-model="filters.location" aria-label="Location">
+              <option value="">All locations</option>
+              <option value="mapped">Mapped</option>
+              <option value="none">No pin</option>
+            </select>
+            <input
+              v-model="filters.max"
+              type="number"
+              min="0"
+              placeholder="Max €"
+              aria-label="Maximum price"
+            />
+            <input
+              v-model="filters.min"
+              type="number"
+              min="0"
+              placeholder="Min m²"
+              aria-label="Minimum area"
+            />
+            <input
+              v-model="filters.rate"
+              type="number"
+              min="0"
+              placeholder="Max €/m²"
+              aria-label="Maximum price per square metre"
+            />
+            <input v-model="searchName" placeholder="Search name" aria-label="Search name" />
+            <button @click="save" :disabled="!searchName.trim()">Save property filters</button>
+          </div>
         </div>
         <p v-if="areaError && (page === 'map' || page === 'overview')" role="status" class="warning">
           Neighborhood boundaries unavailable. Pins and lists still work.
@@ -601,15 +615,14 @@ const price = (e: Event) => {
               </p>
             </section>
             <section>
-              <div class="heading">
-                <h2>Portal scans</h2>
-                <small>Last success · Sofia</small>
-              </div>
-              <div class="source" v-for="h in health" :key="h.source">
-                <b>{{ portalName(h.source) }}</b
-                ><small>{{ h.clock ? sofiaDate(h.clock) : '—' }}</small
-                ><span :class="{ bad: h.state !== 'Complete' }">{{ h.state }}</span>
-              </div>
+              <details>
+                <summary>Portal scans · Last success in Sofia</summary>
+                <div class="source" v-for="h in health" :key="h.source">
+                  <b>{{ portalName(h.source) }}</b
+                  ><small>{{ h.clock ? sofiaDate(h.clock) : '—' }}</small
+                  ><span :class="{ bad: h.state !== 'Complete' }">{{ h.state }}</span>
+                </div>
+              </details>
             </section>
             <ManualListings
               v-if="!sale"
@@ -943,6 +956,18 @@ const price = (e: Event) => {
 .monitor .strip {
   margin-bottom: 18px;
 }
+.monitor #property-filters {
+  flex-basis: 100%;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.monitor .filters .filter-chip {
+  border-radius: 22px;
+  font-weight: 500;
+  color: var(--accent);
+}
+.monitor .filters button[aria-expanded=true] { border-color: var(--accent); }
 .monitor details summary {
   cursor: pointer;
   color: var(--accent);
@@ -1184,6 +1209,8 @@ const price = (e: Event) => {
   .monitor .tools > * {
     min-width: 0;
   }
+  .monitor .filters :is(button, input, select) { min-height: 44px; }
+  .monitor .filters input[type=search] { flex: 1 1 140px; }
   .monitor .filters select {
     max-width: 48%;
   }

@@ -1,40 +1,44 @@
 <template>
   <div class="analysis-panel">
-    <div class="panel-scroll">
+    <div v-show="tab === 'listings'" class="panel-scroll">
       <RouterLink v-if="isMobile && $router.resolve('/monitor').matched.length" to="/monitor">← Overview</RouterLink>
       <RetailListingsSection @startAddListing="$emit('startAddListing')" />
-      <DataLayersSection
-        :placeTypes="placeTypes"
-        :enableClustering="enableClustering"
-        :groceryTagFilters="groceryTagFilters"
-        @togglePlaceType="$emit('togglePlaceType', $event)"
-        @toggleClustering="$emit('toggleClustering')"
-        @toggleGroceryTagFilter="$emit('toggleGroceryTagFilter', $event)"
-      />
-      <SidebarSection :title="$t('analysis.settings.moreLayers')" :default-open="false" icon="layers" flush>
+    </div>
+    <div v-show="tab === 'layers'" class="panel-scroll">
+      <LayerBrowser :places="placeTypes" @toggle="$emit('togglePlaceType', $event)">
+        <DataLayersSection
+          :placeTypes="placeTypes"
+          :enableClustering="enableClustering"
+          :groceryTagFilters="groceryTagFilters"
+          @togglePlaceType="$emit('togglePlaceType', $event)"
+          @toggleClustering="$emit('toggleClustering')"
+          @toggleGroceryTagFilter="$emit('toggleGroceryTagFilter', $event)"
+        />
         <MapLayersSection />
         <FoodAccessSection />
         <SofiaPlanSection />
         <PedestrianNetworkSection />
         <TransportSection />
         <InfrastructureSection />
-        <slot />
-        <SpatialToolsSection
-          :isDrawingMode="isDrawingMode"
-          :hasActivePolygon="hasActivePolygon"
-          :pins="pins"
-          :pinCount="pinCount"
-          :isPinMode="isPinMode"
-          :isComparisonOpen="isComparisonOpen"
-          @startDrawing="$emit('startDrawing')"
-          @clearPolygon="$emit('clearPolygon')"
-          @togglePinMode="$emit('togglePinMode')"
-          @clearComparison="$emit('clearComparison')"
-          @removePin="$emit('removePin', $event)"
-          @compareLocations="$emit('compareLocations')"
-          @closeComparison="$emit('closeComparison')"
-        />
-      </SidebarSection>
+      </LayerBrowser>
+    </div>
+    <div v-show="tab === 'tools'" class="panel-scroll">
+      <slot />
+      <SpatialToolsSection
+        :isDrawingMode="isDrawingMode"
+        :hasActivePolygon="hasActivePolygon"
+        :pins="pins"
+        :pinCount="pinCount"
+        :isPinMode="isPinMode"
+        :isComparisonOpen="isComparisonOpen"
+        @startDrawing="$emit('startDrawing')"
+        @clearPolygon="$emit('clearPolygon')"
+        @togglePinMode="$emit('togglePinMode')"
+        @clearComparison="$emit('clearComparison')"
+        @removePin="$emit('removePin', $event)"
+        @compareLocations="$emit('compareLocations')"
+        @closeComparison="$emit('closeComparison')"
+      />
     </div>
     <div class="panel-footer">
       <MapStyleSwitcher @switch="$emit('switchBaseLayer', $event)" />
@@ -45,7 +49,7 @@
 </template>
 
 <script setup lang="ts">
-import SidebarSection from './SidebarSection.vue';
+import LayerBrowser from './LayerBrowser.vue';
 import LanguageSwitcher from '../LanguageSwitcher.vue';
 import MapStyleSwitcher from './MapStyleSwitcher.vue';
 import DataLayersSection from './sidebar/DataLayersSection.vue';
@@ -60,6 +64,7 @@ import SpatialToolsSection from './sidebar/SpatialToolsSection.vue';
 import type { ComparisonPin } from '@/composables/useLocationComparison';
 
 defineProps<{
+  tab: 'listings' | 'layers' | 'tools';
   isMobile: boolean;
   placeTypes: Array<{ category: string; emoji: string; labelKey: string; visible: boolean; rating?: number }>;
   enableClustering: boolean;
@@ -92,8 +97,8 @@ defineEmits<{
 <style scoped>
 .analysis-panel {
   width: 100%;
-  height: 100%;
-  background: #08090C;
+  min-height: 0;
+  background: #111318;
   color: #f5f0e8;
   padding: 0;
   overflow: hidden;
@@ -103,7 +108,7 @@ defineEmits<{
 }
 
 .panel-scroll {
-  flex: 1;
+  flex: 1 1 auto;
   overflow-y: auto;
   min-height: 0;
 }
@@ -122,7 +127,7 @@ defineEmits<{
   flex-shrink: 0;
   padding: 10px 16px;
   border-top: 1px solid rgba(245, 240, 232, 0.07);
-  background: #08090C;
+  background: #111318;
   display: flex;
   flex-direction: row;
   gap: 8px;
@@ -154,5 +159,16 @@ defineEmits<{
     color: #d6cdc4;
   }
   .panel-scroll :deep(.section-chevron) { color: #c4b8ae; opacity: 1; }
+}
+.panel-scroll :deep(.toggle-row--sidebar:not(.active)),
+.panel-scroll :deep(.layer-card:not(.active)),
+.panel-scroll :deep(.section-title) { color: #d3d4d8; }
+.panel-scroll :deep(.section-header) { min-height: 46px; }
+.panel-scroll :deep(.section-icon-wrap) { background: transparent; color: #b6b9c1; }
+.panel-scroll :deep(.section-chevron) { color: #ccc; opacity: 1; }
+.panel-footer { align-items: center; justify-content: space-between; }
+.panel-footer :deep(button) { color: #d3d4d8; }
+@media (max-width: 767px), (pointer: coarse) {
+  .panel-scroll :deep(button), .panel-footer :deep(button) { min-height: 44px; }
 }
 </style>
