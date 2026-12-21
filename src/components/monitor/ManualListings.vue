@@ -24,7 +24,6 @@ watch(() => props.now, load)
   <section>
     <div class="heading">
       <h2>Manual retail</h2>
-      <RouterLink to="/map">Map layers ↗</RouterLink>
     </div>
     <p v-if="error">Manual records unavailable. <button @click="load">Retry</button></p>
     <details v-else-if="rows">

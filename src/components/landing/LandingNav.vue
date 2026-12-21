@@ -22,7 +22,7 @@
         <button class="lang-toggle" @click="$emit('toggleLang')">
           {{ lang === 'en' ? 'БГ' : 'EN' }}
         </button>
-        <RouterLink to="/map" class="nav-cta">{{ t.nav.cta }}</RouterLink>
+        <RouterLink to="/monitor" class="nav-cta">{{ t.nav.cta }}</RouterLink>
       </div>
     </div>
   </nav>

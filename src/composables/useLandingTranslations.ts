@@ -2,13 +2,13 @@ import { ref, computed } from 'vue'
 
 const translations = {
   en: {
-    nav: { features: 'Features', howItWorks: 'How it works', cta: 'Open map' },
+    nav: { features: 'Features', howItWorks: 'How it works', cta: 'Open overview' },
     hero: {
       badge: 'Commercial rentals · Sofia, Bulgaria',
       titleLine1: 'Find a space.',
       titleLine2: 'Know the rent.',
       sub: 'Compare shops, offices and restaurants for rent across Sofia. See how asking rents have changed before you book a viewing.',
-      ctaPrimary: 'Open the map',
+      ctaPrimary: 'Open overview',
       ctaSecondary: 'How it works ↓',
       meta1: 'Address.bg',
       meta2: 'BulgarianProperties',
@@ -99,17 +99,17 @@ const translations = {
     },
     footer: {
       copy: '© 2026 · Commercial rentals in Sofia',
-      openMap: 'Open map →',
+      openMap: 'Open overview →',
     },
   },
   bg: {
-    nav: { features: 'Функции', howItWorks: 'Как работи', cta: 'Към картата' },
+    nav: { features: 'Функции', howItWorks: 'Как работи', cta: 'Към прегледа' },
     hero: {
       badge: 'Бизнес имоти под наем · София',
       titleLine1: 'Открий имот.',
       titleLine2: 'Сравни наема.',
       sub: 'Сравни магазини, офиси и заведения под наем в София. Виж как се е променяла цената, преди да уговориш оглед.',
-      ctaPrimary: 'Отвори картата',
+      ctaPrimary: 'Отвори прегледа',
       ctaSecondary: 'Как работи ↓',
       meta1: 'Address.bg',
       meta2: 'BulgarianProperties',
@@ -200,7 +200,7 @@ const translations = {
     },
     footer: {
       copy: '© 2026 · Бизнес имоти под наем в София',
-      openMap: 'Отвори картата →',
+      openMap: 'Отвори прегледа →',
     },
   },
 }

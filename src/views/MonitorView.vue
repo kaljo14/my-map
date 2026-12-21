@@ -36,13 +36,13 @@ import OfferDrawer from '@/components/monitor/OfferDrawer.vue'
 import MarketStats from '@/components/monitor/MarketStats.vue'
 import { useReview } from '@/components/monitor/useReview'
 
-const pages = {
+const navigation = {
   overview: 'Overview',
   activity: 'Activity',
-  map: 'Map',
   watchlist: 'Watchlist',
   analytics: 'Analytics',
 }
+const pages = { ...navigation, inventory: 'Listings', map: 'Map' }
 const route = useRoute(),
   router = useRouter()
 const page = computed(() => (route.params.section || 'overview') as keyof typeof pages)
@@ -100,25 +100,23 @@ function revealResults() {
   selected.value = ''
   hover.value = ''
   mode.value = 'split'
-  if (page.value !== 'map') {
-    void router.push(url('map'))
-  }
   resultsPane.value?.scrollTo(0, 0)
 }
 function pickMarker(pick: MapPick) {
-  if (page.value !== 'map') inventory.value = fallback.value
+  if (page.value !== 'map') {
+    selected.value = pick.ids.values().next().value ?? ''
+    return
+  }
   neighborhood.value = ''
   picked.value = pick
-  if (page.value !== 'map') mapView.value = { center: pick.center, zoom: mapView.value?.zoom ?? 12 }
   focus.value = undefined
   revealResults()
 }
 function chooseNeighborhood(name: string) {
-  if (page.value !== 'map' && name) inventory.value = fallback.value
   focus.value = undefined
   resetMapSelection()
   neighborhood.value = name
-  if (name) revealResults()
+  if (name && page.value === 'map') revealResults()
 }
 const mapView = ref<{ center: [number, number]; zoom: number }>()
 function openPreviewMap() {
@@ -200,7 +198,7 @@ watch(page, (p) => {
     resetMapSelection()
     bounds.value = undefined
   }
-  if (p !== 'map' && p !== 'activity') clearEvent()
+  if (p !== 'map' && p !== 'inventory' && p !== 'activity') clearEvent()
   selected.value = ''
   window.scrollTo(0, 0)
 })
@@ -214,10 +212,23 @@ function showInventory() {
   clearEvent()
   inventory.value = true
   focus.value = undefined
-  void router.push(url('map'))
+  void router.push(url('inventory'))
+}
+function showChangedListings() {
+  inventory.value = false
+  void router.push(url('inventory'))
 }
 function locate(o: AddressOffer) {
   selected.value = ''
+  const pin = mapOffer(o)
+  if (page.value !== 'map') {
+    if (pin) {
+      mapView.value = { center: [pin.lng, pin.lat], zoom: Math.max(mapView.value?.zoom ?? 0, 15) }
+      focus.value = { ...o }
+      void router.push(url('overview'))
+    }
+    return
+  }
   if (!matches(o, filters.value)) clear()
   inventory.value = o.lifecycle === 'active'
   if (!inventory.value && !flags.value.has(key(o))) {
@@ -225,11 +236,9 @@ function locate(o: AddressOffer) {
     period.value = 'all'
   }
   mode.value = 'split'
-  const pin = mapOffer(o)
   resetMapSelection()
   if (pin) picked.value = { center: [pin.lng, pin.lat], ids: new Set([key(o)]) }
   focus.value = { ...o }
-  void router.push(url('map'))
 }
 const offers = computed(() => data.value?.offers ?? [])
 const cards = computed(() => [...offers.value, ...(data.value?.archive ?? [])])
@@ -431,16 +440,15 @@ const price = (e: Event) => {
       <RouterLink class="brand" to="/monitor"><img src="/log.png" alt="" />Lonctus</RouterLink>
       <nav>
         <RouterLink
-          v-for="(label, id) in pages"
+          v-for="(label, id) in navigation"
           :key="id"
           :to="url(id)"
           :class="{ chosen: page === id }"
           :aria-current="page === id ? 'page' : undefined"
-          @click="id === 'map' && page !== 'map' && (inventory = true)"
           >{{ label }}<sup v-if="id === 'watchlist' && updates.length">{{ updates.length }}</sup></RouterLink
         >
       </nav>
-      <RouterLink to="/map">Map layers ↗</RouterLink>
+      <RouterLink v-if="page === 'map'" to="/map">Map layers ↗</RouterLink>
     </header>
     <main>
       <div class="heading">
@@ -491,7 +499,7 @@ const price = (e: Event) => {
             !scans.some((s) => s.status === 'complete') &&
             !events.length &&
             page !== 'watchlist' &&
-            !(page === 'map' && inventory)
+            !((page === 'map' || page === 'inventory') && inventory)
           "
           class="warning"
         >
@@ -592,16 +600,7 @@ const price = (e: Event) => {
               </h2>
               <button v-if="page === 'overview'" @click="activity()">All activity →</button>
               <div v-else class="tools">
-                <button
-                  @click="
-                    () => {
-                      inventory = false
-                      router.push(url('map'))
-                    }
-                  "
-                >
-                  Map results
-                </button>
+                <button @click="showChangedListings">View listings</button>
                 <button @click="reviewAll">Mark results reviewed</button>
               </div>
             </div>
@@ -666,16 +665,6 @@ const price = (e: Event) => {
             <section>
               <div class="heading">
                 <h2>{{ fallback ? 'Active inventory' : 'Activity map' }}</h2>
-                <button
-                  @click="
-                    () => {
-                      inventory = fallback
-                      router.push(url('map'))
-                    }
-                  "
-                >
-                  Explore →
-                </button>
               </div>
               <MarketMap
                 v-model:view="mapView"
@@ -685,6 +674,8 @@ const price = (e: Event) => {
                 :areas="fallback ? activeAreas : changedAreas"
                 :sale="sale"
                 :flags="flags"
+                :focus="focus"
+                :neighborhood="neighborhood"
                 highlight=""
                 @pick="pickMarker"
                 @update:neighborhood="chooseNeighborhood"
@@ -733,8 +724,8 @@ const price = (e: Event) => {
           @day="day"
           @district="district"
         />
-        <template v-if="page === 'watchlist' || page === 'map'">
-          <div v-if="page === 'map'" class="tools strip">
+        <template v-if="page === 'watchlist' || page === 'map' || page === 'inventory'">
+          <div v-if="page !== 'watchlist'" class="tools strip">
             <button
               :class="{ primary: inventory }"
               @click="
@@ -755,14 +746,16 @@ const price = (e: Event) => {
               <option value="">All changes</option>
               <option v-for="c in counts" :key="c.id" :value="c.id">{{ c.name }}</option>
             </select>
-            <button
-              v-for="v in ['list', 'split', 'map']"
-              :key="v"
-              :class="{ primary: v === mode }"
-              @click="mode = v"
-            >
-              {{ v }}
-            </button>
+            <template v-if="page === 'map'">
+              <button
+                v-for="v in ['list', 'split', 'map']"
+                :key="v"
+                :class="{ primary: v === mode }"
+                @click="mode = v"
+              >
+                {{ v }}
+              </button>
+            </template>
             <small>{{ inventory ? activeCoverage : changedCoverage }}</small>
           </div>
           <section v-else>
@@ -800,7 +793,7 @@ const price = (e: Event) => {
             </div>
           </section>
           <div :class="{ split: page === 'map' && mode === 'split' }">
-            <section v-if="page === 'watchlist' || mode !== 'map'" ref="resultsPane" class="results">
+            <section v-if="page !== 'map' || mode !== 'map'" ref="resultsPane" class="results">
               <div v-show="!inPanel || !current">
                 <div class="result-heading">
                   <h2 aria-live="polite">{{ results.length }} offers</h2>
@@ -849,8 +842,7 @@ const price = (e: Event) => {
               </div>
             </section>
             <MarketMap
-              v-if="page === 'map'"
-              v-show="mode !== 'list'"
+              v-if="page === 'map' && mode !== 'list'"
               v-model:view="mapView"
               class="bigmap"
               editable
