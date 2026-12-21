@@ -1,64 +1,25 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { portalName, sofiaDate, type AddressOffer } from '@/api/adresLocations'
-import { eventType, localDay, type Scan, type Event } from '@/api/monitor'
-const props = defineProps<{ events: Event[]; scans: Scan[]; offers: AddressOffer[]; sale: boolean }>()
+import { portalName, sofiaDate } from '@/api/adresLocations'
+import { type MarketPage } from '@/api/monitor'
+
+const props = defineProps<{ market: MarketPage; sale: boolean }>()
 defineEmits<{ day: [day: string]; district: [name: string] }>()
+
 const days = computed(() => {
-  const rows = new Map<
-    string,
-    { day: string; new: number; withdrawn: number; cut: number; increase: number }
-  >()
-  for (const e of props.events) {
-    const day = localDay(Date.parse(e.at))
+  const rows = new Map<string, { day: string; new: number; withdrawn: number; cut: number; increase: number }>()
+  for (const { day, label, count } of props.market.daily ?? []) {
     const row = rows.get(day) ?? { day, new: 0, withdrawn: 0, cut: 0, increase: 0 }
-    const type = eventType(e)
-    if (type === 'new' || type === 'withdrawn' || type === 'cut' || type === 'increase') row[type]++
+    if (label === 'new' || label === 'withdrawn' || label === 'cut' || label === 'increase') row[label] += count
     rows.set(day, row)
   }
   return [...rows.values()]
 })
 const peak = computed(() => Math.max(1, ...days.value.map((d) => d.new + d.withdrawn)))
-const districts = computed(() => {
-  const groups = new Map<string, AddressOffer[]>()
-  for (const o of props.offers) {
-    const name = o.neighborhood
-    if (!name) continue
-    if (!groups.has(name)) groups.set(name, [])
-    groups.get(name)!.push(o)
-  }
-  return [...groups]
-    .map(([name, group]) => {
-      const values = group
-        .flatMap((o) => (o.price_per_sqm != null ? [o.price_per_sqm] : []))
-        .sort((a, b) => a - b)
-      const n = values.length
-      const median = n
-        ? ((values[Math.floor(n / 2)]! + values[Math.floor((n - 1) / 2)]!) / 2).toFixed(2)
-        : '—'
-      return { name, count: group.length, median, n }
-    })
-    .sort((a, b) => b.count - a.count)
-})
-const prices = computed(() =>
-  props.offers.flatMap((o) => (o.price_per_sqm == null ? [] : [o.price_per_sqm])).sort((a, b) => a - b),
-)
-const spans = computed(() =>
-  props.offers
-    .flatMap((o) => {
-      const first = o.history?.filter((p) => !p.baseline).slice(-1)[0]
-      if (!o.scraped_at || !first) return []
-      return [Math.max(0, Math.floor((Date.parse(o.scraped_at) - Date.parse(first.observed_at)) / 86400000))]
-    })
-    .sort((a, b) => a - b),
-)
-function quantile(values: number[], q: number) {
-  if (!values.length) return '—'
-  const idx = (values.length - 1) * q
-  const lower = values[Math.floor(idx)]!
-  return Number((lower + (idx % 1) * (values[Math.ceil(idx)]! - lower)).toFixed(2))
-}
-const peakScan = computed(() => Math.max(1, ...props.scans.map((s) => s.total ?? 0)))
+const scans = computed(() => props.market.scans)
+const peakScan = computed(() => Math.max(1, ...scans.value.map((s) => s.total ?? 0)))
+const districts = computed(() => props.market.districts ?? [])
+const pricing = computed(() => props.market.pricing)
 </script>
 <template>
   <div class="columns">
@@ -78,7 +39,7 @@ const peakScan = computed(() => Math.max(1, ...props.scans.map((s) => s.total ??
       </button>
       <p v-if="!days.length">No recorded changes in this period.</p>
       <details>
-        <summary>Portal inventory by scan ({{ scans.length }})</summary>
+        <summary>Recent portal scans ({{ scans.length }})</summary>
         <p>
           Source totals before property filters. Only completed scans measure inventory. Missing dates have no
           observations.
@@ -103,16 +64,16 @@ const peakScan = computed(() => Math.max(1, ...props.scans.map((s) => s.total ??
         terms may differ.
       </p>
       <div class="scan">
-        Middle 50% · €{{ quantile(prices, 0.25) }} – €{{ quantile(prices, 0.75) }} per m² ({{ prices.length }}
+        Middle 50% · €{{ pricing?.low ?? '—' }} – €{{ pricing?.high ?? '—' }} per m² ({{ pricing?.priced ?? 0 }}
         priced)
       </div>
       <div class="scan">
-        Median observed span · {{ quantile(spans, 0.5) }} days ({{ spans.length }} offers)
+        Median observed span · {{ pricing?.span ?? '—' }} days ({{ pricing?.offers ?? 0 }} offers)
         <p>First to last live observation, including gaps. Actual listing dates may differ.</p>
       </div>
       <button class="stat" v-for="d in districts" :key="d.name" @click="$emit('district', d.name)">
         <b>{{ d.name }}</b> · {{ d.count }} active
-        <span style="float: right">{{ d.median }} ({{ d.n }} priced)</span>
+        <span style="float: right">{{ d.median ?? '—' }} ({{ d.n }} priced)</span>
       </button>
     </section>
   </div>

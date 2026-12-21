@@ -10,7 +10,7 @@ const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/', redirect: '/monitor' },
-    { path: '/monitor/:section(activity|map|watchlist|analytics)?', component: () => import('@/views/MonitorView.vue') },
+    { path: '/monitor/:section(activity|inventory|map|watchlist|analytics)?', component: () => import('@/views/MonitorView.vue') },
     { path: '/map', name: 'map', component: MapView },
   ],
 })

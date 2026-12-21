@@ -2,7 +2,7 @@ import { inside, type Vertex } from './districts'
 export { inside, type Vertex } from './districts'
 import { checkPortalListings } from './portalPins'
 import http from './httpClient'
-import { category, mapOffer, type AddressOffer, type Portal } from './adresLocations'
+import { category, mapOffer, ListingsRequestError, type AddressOffer, type Portal } from './adresLocations'
 
 type Snapshot = Record<string, string | number | boolean | null>
 export interface Event {
@@ -119,4 +119,65 @@ export function matches(o: AddressOffer, f: Filters) {
       .toLowerCase()
       .includes(f.query.trim().toLowerCase())
   )
+}
+
+export type MarketView = 'summary' | 'activity' | 'inventory' | 'archive' | 'no-pin' | 'viewport' | 'analytics' | 'detail' | 'version' | 'watchlist'
+export type MarketCursor = Record<string, string>
+export interface MarketPage extends Market {
+  observed_at?: string | null
+  version?: string
+  next_event?: MarketCursor
+  next_offer?: MarketCursor
+  counts?: Record<string, number>
+  active?: number
+  unplaced?: number
+  areas?: { neighborhood: string; count: number }[]
+  total?: number
+  types?: string[]
+  covered?: boolean
+  districts?: { name: string; count: number; n: number; median: number | null }[]
+  pricing?: { low: number | null; high: number | null; span: number | null; priced: number; offers: number }
+  clusters?: { lng: number; lat: number; count: number }[]
+  daily?: { day: string; label: string; count: number }[]
+}
+
+export async function fetchMarketPage(
+  sale: boolean, view: MarketView, params: URLSearchParams, signal: AbortSignal,
+): Promise<MarketPage> {
+  const query = new URLSearchParams(params)
+  query.set('view', view)
+  if (!sale && import.meta.env.VITE_CADASTRE_ENABLED === '1') query.set('cadastre', '1')
+  const path = '/api/' + (sale ? 'sale' : 'rental') + '-offers'
+  const response = query.has('stars') || query.has('reviewed')
+    ? await http.post(path, Object.fromEntries(query), signal)
+    : await http.get(path + '?' + query, signal)
+  if (!response.ok) throw new ListingsRequestError(response.status)
+  if (response.headers.get('X-Market-View') !== view) throw Error('Could not load market page')
+  const result = await response.json() as MarketPage
+  return {
+    ...checkPortalListings({ ...result, offers: result.offers ?? [], archive: result.archive ?? [] }),
+    clocks: result.clocks ?? {}, scan_status: result.scan_status ?? {},
+    scans: result.scans ?? [], events: result.events ?? [],
+  }
+}
+
+export function marketFilters(filters: Filters) {
+  const params = new URLSearchParams()
+  for (const [name, value] of Object.entries(filters)) {
+    if (name === 'polygon') {
+      if (filters.polygon.length >= 3) params.set(name, JSON.stringify(filters.polygon))
+    } else if (value) {
+      params.set(name, String(value))
+    }
+  }
+  return params
+}
+
+export function watchFilters(params: URLSearchParams, stars: string[], searches: { filters: Filters }[]) {
+  params.set('stars', JSON.stringify(stars.slice(0, 500)))
+  params.set('searches', JSON.stringify(searches.slice(0, 50).map(({ filters }) => {
+    const { source, type, district, location, query, max, min, rate, polygon } = filters
+    return { source, type, district, location, query, polygon, max: max ? Number(max) : null,
+      min: min ? Number(min) : null, rate: rate ? Number(rate) : null }
+  })))
 }

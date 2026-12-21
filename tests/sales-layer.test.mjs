@@ -3,12 +3,18 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 register('./source-loader.mjs', import.meta.url);
 
-const { default: api, ListingsRequestError } = await import('../src/api/adresLocations.ts');
+const { default: http } = await import('../src/api/httpClient.ts');
 const { useAdresLocationsLayer } = await import('../src/composables/useAdresLocationsLayer.ts');
 
 const offer = { offer_id: 1, source: 'address', lat: 42.7, lng: 23.3 };
-function snapshot(offers, { complete = false, date = '2026-12-21', unplaced } = {}) {
-    return { offers, complete, unplaced, archive: [], clocks: { address: date }, observed_at: date };
+function snapshot(offers, { date = '2026-12-21', unplaced, version = date, ...extra } = {}) {
+    return { offers, unplaced, clocks: { address: date }, observed_at: date, version, ...extra };
+}
+function response(view, data, status = 200) {
+    return new Response(JSON.stringify(data), { status, headers: { 'X-Market-View': view } });
+}
+function params(path) {
+    return new URL(path, 'http://localhost').searchParams;
 }
 
 function stubMap() {
@@ -25,6 +31,9 @@ function stubMap() {
         addLayer(layer) { layers.set(layer.id, layer); },
         setLayoutProperty(id, _, value) { visibility.set(id, value); },
         on() {},
+        off() {},
+        getZoom: () => 15,
+        getBounds: () => ({ getWest: () => 23.28, getEast: () => 23.35, getSouth: () => 42.68, getNorth: () => 42.73 }),
     };
 }
 
@@ -32,10 +41,12 @@ test('retains the last good sales pins, keeps market caches separate, and ignore
     let calls = 0;
     let pending;
     const rental = { ...offer, offer_id: 2 };
-    t.mock.method(api, 'current', (sale, signal) => {
-        if (!sale) return Promise.resolve(snapshot([rental], { complete: true }));
+    t.mock.method(http, 'get', (path, signal) => {
+        assert.equal(params(path).get('view'), 'viewport');
+        assert.equal(params(path).has('bounds'), true);
+        if (path.startsWith('/api/rental-offers')) return Promise.resolve(response('viewport', snapshot([rental])));
         calls++;
-        if (calls === 1) return Promise.resolve(snapshot([offer]));
+        if (calls === 1) return Promise.resolve(response('viewport', snapshot([offer])));
         if (calls === 2) return Promise.reject(new Error('temporary outage'));
         return new Promise(resolve => { pending = { resolve, signal }; });
     });
@@ -50,7 +61,7 @@ test('retains the last good sales pins, keeps market caches separate, and ignore
     const blocked = layer.refresh(map, true);
     await layer.toggleAdresLocations(map, false);
     assert.equal(pending.signal.aborted, true);
-    pending.resolve(snapshot([]));
+    pending.resolve(response('viewport', snapshot([])));
     await blocked;
     assert.deepEqual(layer.listings.value, [rental]);
 
@@ -65,32 +76,38 @@ test('loads extra sales data on demand and drops it on new publication or access
     let deny = false;
     const withoutPin = { ...offer, offer_id: 3, lat: null, lng: null };
     const calls = [];
-    t.mock.method(api, 'current', (_sale, _signal, view = 'map') => {
+    t.mock.method(http, 'get', (path) => {
+        const query = params(path);
+        const view = query.get('view');
         calls.push(view);
-        if (view === 'full' && deny) return Promise.reject(new ListingsRequestError(403));
-        return Promise.resolve(snapshot(view === 'unplaced' ? [withoutPin] : [offer], {
-            date, complete: view === 'full', unplaced: view === 'map' ? 1 : undefined,
-        }));
+        if (view === 'detail' && deny) return Promise.resolve(response(view, {}, 403));
+        if (view === 'no-pin') return Promise.resolve(response(view, snapshot([withoutPin], { date })));
+        if (view === 'detail') {
+            assert.equal(query.get('offer'), '1');
+            assert.equal(query.get('offer_source'), 'address');
+            return Promise.resolve(response(view, snapshot([{ ...offer, history: [{ price_eur: 200000 }] }], { date })));
+        }
+        return Promise.resolve(response(view, snapshot([offer], { date, unplaced: 1 })));
     });
     const layer = useAdresLocationsLayer();
     const map = stubMap();
     await layer.toggleAdresLocations(map, true);
-    assert.deepEqual(calls, ['map']);
+    assert.deepEqual(calls, ['viewport']);
     assert.equal(layer.unplacedCount.value, 1);
-    assert.equal(layer.unplacedReady.value, false);
-    await layer.loadUnplaced();
-    await layer.loadDetails();
+    assert.equal(layer.extra.value['no-pin'], undefined);
+    await layer.loadExtra('no-pin');
+    await layer.loadHistory(offer);
     assert.deepEqual(layer.unplaced.value, [withoutPin]);
-    assert.equal(layer.detailsReady.value, true);
+    assert.equal(layer.offerHistories.value.size, 1);
 
     date = '2026-12-22';
     await layer.refresh(map, true);
-    assert.equal(layer.unplacedReady.value, false);
-    assert.equal(layer.detailsReady.value, false);
+    assert.equal(layer.extra.value['no-pin'], undefined);
+    assert.equal(layer.offerHistories.value.size, 0);
     assert.deepEqual(layer.listings.value, [offer]);
 
     deny = true;
-    await layer.loadDetails();
+    await layer.loadHistory(offer);
     assert.equal(layer.failed.value, true);
     assert.deepEqual(layer.listings.value, []);
     assert.deepEqual(layer.unplaced.value, []);

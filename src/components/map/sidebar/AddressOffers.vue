@@ -10,25 +10,17 @@ const store = useLayerStore();
 const layer = store.adresLocations;
 type Tab = 'map' | 'unplaced' | 'archive' | 'changes';
 const tab = ref<Tab>('map');
-const needsDetails = computed(() => tab.value === 'archive' || tab.value === 'changes');
-const showDetailsLoading = computed(() => needsDetails.value && !layer.detailsReady);
-watch(() => layer.detailsReady, ready => {
-  if (!ready && needsDetails.value && layer.hasSnapshot) void layer.loadDetails();
-});
-watch(() => layer.unplacedReady, ready => {
-  if (!ready && tab.value === 'unplaced' && layer.hasSnapshot) void layer.loadUnplaced();
+const extraView = computed(() => tab.value === 'map' ? undefined :
+  tab.value === 'changes' ? 'activity' : tab.value === 'unplaced' ? 'no-pin' : 'archive');
+const extraPage = computed(() => extraView.value ? layer.extra[extraView.value] : undefined);
+function loadExtra(more = false) {
+  if (extraView.value) void layer.loadExtra(extraView.value, more);
+}
+watch([extraView, extraPage, () => layer.hasSnapshot], () => {
+  if (layer.hasSnapshot && !extraPage.value) loadExtra();
 });
 function selectTab(id: Tab) {
   tab.value = id;
-  if (needsDetails.value) void layer.loadDetails();
-  if (id === 'unplaced') void layer.loadUnplaced();
-}
-watch(() => layer.observedAt, (now, before) => {
-  if (!before && now) selectPortal();
-}, { immediate: true });
-function selectPortal() {
-  if (tab.value === 'map' && !layer.listings.length && layer.unplacedCount) selectTab('unplaced');
-  else if (tab.value === 'unplaced' && layer.unplacedReady && !layer.unplaced.length && layer.listings.length) selectTab('map');
 }
 const bounds = shallowRef<Bounds>();
 const rows = ref<HTMLElement>();
@@ -57,9 +49,7 @@ watch(() => layer.picked, async pick => {
   rows.value?.scrollTo(0, 0);
   rows.value?.scrollIntoView({ block: 'start' });
 });
-const changes = computed(() => (!layer.detailsReady || tab.value !== 'changes' ? [] : layer.detailOffers)
-  .filter(o => rentChange(o)?.delta)
-  .sort((a, b) => Date.parse(b.history![0]!.observed_at) - Date.parse(a.history![0]!.observed_at)));
+const changes = computed(() => layer.changes.filter(o => rentChange(o)?.delta));
 const up = computed(() => changes.value.filter(o => rentChange(o)!.delta > 0).length);
 const down = computed(() => changes.value.length - up.value);
 const tabs = computed(() => [
@@ -71,7 +61,7 @@ const tabs = computed(() => [
 const query = ref('');
 const limit = ref(50);
 watch([query, tab, layer.filters], () => { limit.value = 50; });
-const stamp = (value: string | null) => value ? new Date(value).toLocaleString('en-GB', {
+const stamp = (value?: string | null) => value ? new Date(value).toLocaleString('en-GB', {
   timeZone: 'Europe/Sofia', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
 }) : 'No scan';
 const results = computed(() => {
@@ -94,8 +84,8 @@ const candidates = computed(() => tab.value === 'archive'
 function retry() {
   void layer.refresh(store.mapInstance, true);
 }
-function expandHistory(event: Event) {
-  if ((event.currentTarget as HTMLDetailsElement).open) void layer.loadDetails();
+function expandHistory(event: Event, offer: AddressOffer) {
+  if ((event.currentTarget as HTMLDetailsElement).open) void layer.loadHistory(offer);
 }
 function locate(o: AddressOffer) {
   const map = store.mapInstance;
@@ -114,8 +104,8 @@ function locate(o: AddressOffer) {
       <p role="status">{{ layer.hasSnapshot ? 'Could not refresh. Showing the last loaded listings.' : 'Listings are temporarily unavailable.' }}</p>
       <button class="locate" @click="retry">Retry</button>
     </div>
-    <template v-if="layer.observedAt || (layer.sale && layer.hasSnapshot)">
-      <header><strong>{{ layer.sale ? layer.inventoryCount : layer.listings.length + layer.unplaced.length }} {{ layer.sale ? 'properties for sale' : 'rentals' }}</strong> Sofia · Last success</header>
+    <template v-if="layer.hasSnapshot">
+      <header><strong>{{ layer.inventoryCount }} {{ layer.sale ? 'properties for sale' : 'rentals' }}</strong> Sofia · Last success</header>
       <div v-for="(clock, source) in layer.clocks" :key="source" class="clock">
         <span>{{ portalName(source) }}
           <small v-if="layer.scanStatus[source] === 'running'"> · Scanning</small>
@@ -123,10 +113,9 @@ function locate(o: AddressOffer) {
         </span><time>{{ stamp(clock) }}</time>
       </div>
     </template>
-    <template v-if="layer.observedAt || layer.listings.length || layer.unplaced.length || (layer.sale && layer.hasSnapshot)">
+    <template v-if="layer.hasSnapshot">
       <div class="filters">
-        <select v-model="layer.filters.source" aria-label="Listing portal"
-          @change="selectPortal">
+        <select v-model="layer.filters.source" aria-label="Listing portal">
           <option value="">All portals</option>
           <option value="address">Address.bg</option>
           <option value="imot">Imot.bg</option>
@@ -146,20 +135,16 @@ function locate(o: AddressOffer) {
       <div class="switches">
         <button v-for="group in tabs" :key="group.id" :aria-pressed="tab === group.id"
           @click="selectTab(group.id)">{{ group.label }}<b v-if="group.id === 'unplaced' && layer.unplacedCount != null"><br>{{ layer.unplacedCount }}</b>
-          <b v-else-if="group.id === 'map' || (group.id === 'archive' && layer.detailsReady) || (group.id === 'changes' && tab === 'changes' && layer.detailsReady)"><br>{{ group.rows.length }}</b>
+          <b v-else-if="group.id === 'map' || (group.id === 'archive' && extraPage) || (group.id === 'changes' && tab === 'changes' && extraPage)"><br>{{ group.rows.length }}</b>
         </button>
       </div>
-      <p v-if="tab === 'changes' && layer.detailsReady">
+      <p v-if="tab === 'changes' && extraPage">
         <span class="up">↑ {{ up }} higher</span> · <span class="down">↓ {{ down }} lower</span> · Latest price changes
       </p>
       <p v-if="tab === 'archive'">Past listings · Last observed prices</p>
-      <div v-if="showDetailsLoading" role="status">
-        <p>{{ layer.detailsFailed ? 'Could not load sales history.' : 'Loading sales history…' }}</p>
-        <button v-if="layer.detailsFailed" class="locate" @click="layer.loadDetails()">Retry</button>
-      </div>
-      <div v-else-if="tab === 'unplaced' && !layer.unplacedReady" role="status">
-        <p>{{ layer.unplacedFailed ? 'Could not load listings without a pin.' : 'Loading listings without a pin…' }}</p>
-        <button v-if="layer.unplacedFailed" class="locate" @click="layer.loadUnplaced()">Retry</button>
+      <div v-if="extraView && !extraPage" role="status">
+        <p>{{ layer.extraFailed === extraView ? 'Could not load listings.' : 'Loading listings…' }}</p>
+        <button v-if="layer.extraFailed === extraView" class="locate" @click="loadExtra()">Retry</button>
       </div>
       <template v-else>
         <input v-model="query" type="search" aria-label="Search listings" placeholder="Neighborhood, type or offer ID" />
@@ -204,7 +189,7 @@ function locate(o: AddressOffer) {
                 Possible match · {{ portalName(candidate.source) }} #{{ candidate.offer_id }} ↗
               </a>
             </template>
-            <details @toggle="expandHistory">
+            <details @toggle="expandHistory($event, o)">
               <summary>
                 <span v-if="change" :class="{ up: change.delta > 0, down: change.delta < 0 }">
                   {{ change.label }} from €{{ change.previous.price_eur?.toLocaleString() }}
@@ -219,9 +204,9 @@ function locate(o: AddressOffer) {
                   <template v-if="point.price_per_sqm != null"> · €{{ point.price_per_sqm }}/m²</template>
                 </span>
               </div>
-              <template v-if="!layer.detailsReady">
-                <small v-if="layer.detailsFailed" role="status">Could not load price history.</small>
-                <button class="locate" @click="layer.loadDetails()">{{ layer.detailsFailed ? 'Retry' : 'Load price history' }}</button>
+              <template v-if="!layer.offerHistories.has(offerId(o))">
+                <small v-if="layer.historyError === offerId(o)" role="status">Could not load price history.</small>
+                <button class="locate" @click="layer.loadHistory(o)">{{ layer.historyError === offerId(o) ? 'Retry' : 'Load price history' }}</button>
               </template>
               <small v-else>First observations and changes · Sofia time</small>
             </details>
@@ -236,7 +221,12 @@ function locate(o: AddressOffer) {
           <button v-if="results.length > limit" class="locate" @click="limit += 50">
             Show more ({{ results.length - limit }} remaining)
           </button>
-          <p v-if="!results.length">{{ tab === 'map' ? 'No matches in view. Move the map or zoom out.' : 'No matching listings' }}</p>
+          <button v-if="extraPage?.next_offer || extraPage?.next_event" class="locate"
+            :disabled="layer.extraLoading === extraView" @click="loadExtra(true)">Load next page</button>
+          <button v-if="tab === 'map' && layer.hasMorePins" class="locate"
+            :disabled="layer.loading" @click="layer.morePins()">Load more pins in view</button>
+          <p v-if="tab === 'map' && layer.clusters.length">Zoom in or select a cluster to see individual listings.</p>
+          <p v-else-if="!results.length">{{ tab === 'map' ? 'No matches in view. Move the map or zoom out.' : 'No matching listings' }}</p>
         </div>
       </template>
     </template>

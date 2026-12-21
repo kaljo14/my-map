@@ -26,11 +26,12 @@ class HttpClient {
         });
     }
 
-    async post(url: string, data?: any): Promise<Response> {
+    async post(url: string, data?: any, signal?: AbortSignal): Promise<Response> {
         const headers = await this.getAuthHeaders();
         return fetch(url, {
             method: 'POST',
             headers,
+            signal,
             body: data ? JSON.stringify(data) : undefined,
         });
     }
