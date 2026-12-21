@@ -20,7 +20,7 @@ The guest starts on [Overview](http://127.0.0.1:8888/monitor). [Map layers](http
 
 ## Review market activity
 
-Open a metric to inspect changes, or choose **Active now** to browse the current inventory. The first visit shows the last 24 hours. Subsequent visits show newly received portal events. Use **All scans** and **Unread only** to work through older changes. Times are local to Sofia.
+Open a metric to inspect changes, or choose **Active now** to browse the current inventory. The default activity period is **Last 24 hours**. Use **All scans** and **Unread only** to work through older changes. Times are local to Sofia.
 
 Use **Map → Draw area** and select at least three points. Apply the area, then name it under **More filters & save**. Watchlist settings, notes and reviews are stored in this browser for each market. In-app alerts run when the selected market is open and visible. No email or Telegram messages are sent.
 

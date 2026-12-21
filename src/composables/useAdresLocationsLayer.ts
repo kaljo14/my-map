@@ -1,6 +1,6 @@
 import { pickingBuilding } from './buildingPicker';
 import { computed, reactive, ref, shallowRef, watch } from 'vue';
-import type { GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
+import type { ExpressionSpecification, GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
 import { mapOffer, category, ListingsRequestError, type Portal, type AddressOffer, type AdresLocation, type RentPoint } from '@/api/adresLocations';
 
 import { fetchMarketPage, key, marketFilters, defaults, type MarketPage } from '@/api/monitor';
@@ -12,6 +12,17 @@ const PURPLE_TRANSLUCENT = 'rgba(124, 58, 237, 0.3)';
 const EMPTY_CLOCKS = { address: null, bgproperties: null, home2u: null, imoti: null, imot: null };
 const REFRESH_MS = 180_000;
 const REQUEST_TIMEOUT_MS = 8_000;
+
+function listingRadius(radius: number): ExpressionSpecification {
+    return [
+        'case',
+        ['>=', ['get', 'count'], 1000], 25,
+        ['>=', ['get', 'count'], 100], 21,
+        ['any', ['==', ['get', 'aggregate'], true], ['>', ['get', 'count'], 1]], 17,
+        radius,
+    ];
+}
+
 export function useAdresLocationsLayer() {
     const showAdresLocations = ref(false);
     const sale = ref(false);
@@ -160,12 +171,12 @@ export function useAdresLocationsLayer() {
                 source: 'adres-locations',
                 layout: { visibility: 'none' },
                 paint: {
-                    'circle-radius': ['case', ['==', ['get', 'aggregate'], true], 17, [
+                    'circle-radius': [
                         'interpolate', ['linear'], ['zoom'],
-                        10, 4,
-                        14, 8,
-                        18, 14,
-                    ]],
+                        10, listingRadius(4),
+                        14, listingRadius(8),
+                        18, listingRadius(14),
+                    ],
                     'circle-color': [
                         'match', ['get', 'property_type'],
                         'Shop', '#16a34a',
@@ -177,8 +188,8 @@ export function useAdresLocationsLayer() {
                         'Офис Сграда/Търговски център', '#7c3aed',
                         PURPLE,
                     ],
-                    'circle-stroke-color': ['case', ['get','confirmed'], '#38faca', '#fff'],
-                    'circle-stroke-width': ['case', ['get','confirmed'], 4, 1.5],
+                    'circle-stroke-color': ['case', ['boolean', ['get', 'confirmed'], false], '#38faca', '#fff'],
+                    'circle-stroke-width': ['case', ['boolean', ['get', 'confirmed'], false], 4, 1.5],
                     'circle-opacity': 0.85,
                 },
             });
