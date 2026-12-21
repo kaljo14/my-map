@@ -14,7 +14,7 @@ function refreshRentals() {
   }
 }
 onMounted(() => {
-  rentalTimer = window.setInterval(refreshRentals, 60_000)
+  rentalTimer = window.setInterval(refreshRentals, 180_000)
   document.addEventListener('visibilitychange', refreshRentals)
 })
 onUnmounted(() => {

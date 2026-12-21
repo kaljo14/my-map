@@ -1,6 +1,6 @@
 import { ref, watch, type Ref } from 'vue'
 import { userProfile } from '@/services/auth'
-import type { Filters } from '@/api/monitor'
+import type { Filters, MarketCursor } from '@/api/monitor'
 
 interface Preferences {
   reviewed: string[]
@@ -10,7 +10,9 @@ interface Preferences {
   last: number
   seenEvents?: string[]
   alerts?: 'live' | 'daily' | 'off'
-  alertBaseline?: string[]
+  alertSince?: number
+  alertThrough?: number
+  alertCursor?: MarketCursor
   digestDate?: string
   pending?: string[]
 }

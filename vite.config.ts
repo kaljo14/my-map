@@ -54,6 +54,10 @@ export default defineConfig(({ mode }) => {
           target: process.env.PLACES_API_URL || env.PLACES_API_URL || 'http://localhost:8080',
           changeOrigin: true,
         },
+        '^/api/(rental|sale)-offers': {
+          target: process.env.PLACES_API_URL || env.PLACES_API_URL || 'http://localhost:8080',
+          changeOrigin: true,
+        },
         '/api/cadastre': {
           target: process.env.PLACES_API_URL || env.PLACES_API_URL || 'http://localhost:8080',
           changeOrigin: true,

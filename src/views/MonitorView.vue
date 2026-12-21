@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { mapResults, type MapPick, type Bounds } from '@/api/mapResults'
 import OfferPhoto from '@/components/OfferPhoto.vue'
-import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
+import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   areaLabel,
+  ListingsRequestError,
   category,
   mapOffer,
   matchListings,
@@ -18,31 +19,36 @@ import {
   changes,
   defaults,
   eventType,
-  fetchMarket,
-  inPeriod,
+  fetchMarketPage,
+  marketFilters,
+  watchFilters,
   key,
   labels,
   localDay,
   matches,
   movement,
-  type Market,
+  type MarketPage,
+  type MarketView,
+  type MarketCursor,
   type Event,
 } from '@/api/monitor'
 import { fetchNeighborhoodNames } from '@/api/sofiaplan'
 import { marketAreas } from '@/api/marketAreas'
 import ManualListings from '@/components/monitor/ManualListings.vue'
-import MarketMap from '@/components/monitor/MarketMap.vue'
 import OfferDrawer from '@/components/monitor/OfferDrawer.vue'
 import MarketStats from '@/components/monitor/MarketStats.vue'
 import { useReview } from '@/components/monitor/useReview'
 
-const pages = {
+const MarketMap = defineAsyncComponent(() => import('@/components/monitor/MarketMap.vue'))
+
+const navigation = {
   overview: 'Overview',
   activity: 'Activity',
   map: 'Map',
   watchlist: 'Watchlist',
   analytics: 'Analytics',
 }
+const pages = { ...navigation, inventory: 'Listings' }
 const route = useRoute(),
   router = useRouter()
 const page = computed(() => (route.params.section || 'overview') as keyof typeof pages)
@@ -53,8 +59,10 @@ const portals = computed<Portal[]>(() => {
   return sources
 })
 const sale = ref(false)
-const { prefs, error: storageError, previous, pastIds, toggle } = useReview(sale)
-const data = shallowRef<Market>()
+const { prefs, error: storageError, previous, toggle } = useReview(sale)
+const data = shallowRef<MarketPage>()
+const selectedDetails = shallowRef<MarketPage>()
+const pageCursor = ref<MarketCursor>()
 const error = ref(false),
   busy = ref(false),
   now = ref(Date.now())
@@ -70,8 +78,7 @@ const filters = ref(defaults()),
 const selected = ref(''),
   hover = ref(''),
   focus = ref<AddressOffer>(),
-  mode = ref('split'),
-  limit = ref(50)
+  mode = ref('split')
 const searchName = ref('')
 const inventory = ref(true)
 const resultsPane = ref<HTMLElement>()
@@ -100,66 +107,189 @@ function revealResults() {
   selected.value = ''
   hover.value = ''
   mode.value = 'split'
-  if (page.value !== 'map') {
-    void router.push(url('map'))
-  }
   resultsPane.value?.scrollTo(0, 0)
 }
 function pickMarker(pick: MapPick) {
-  if (page.value !== 'map') inventory.value = fallback.value
+  if (page.value !== 'map') {
+    selected.value = pick.ids.values().next().value ?? ''
+    return
+  }
   neighborhood.value = ''
   picked.value = pick
-  if (page.value !== 'map') mapView.value = { center: pick.center, zoom: mapView.value?.zoom ?? 12 }
   focus.value = undefined
   revealResults()
 }
 function chooseNeighborhood(name: string) {
-  if (page.value !== 'map' && name) inventory.value = fallback.value
   focus.value = undefined
   resetMapSelection()
   neighborhood.value = name
-  if (name) revealResults()
+  if (name && page.value === 'map') revealResults()
 }
 const mapView = ref<{ center: [number, number]; zoom: number }>()
 function openPreviewMap() {
-  inventory.value = fallback.value
+  inventory.value = true
   focus.value = undefined
   mode.value = 'map'
   void router.push(url('map'))
 }
 let request: AbortController | undefined
-let timer: number
-async function refresh() {
-  request?.abort()
-  const controller = (request = new AbortController())
-  busy.value = true
-  try {
-    const market = await fetchMarket(sale.value, controller.signal)
-    if (controller.signal.aborted) return
-    data.value = market
-    error.value = false
-    now.value = Date.now()
-    checkAlerts(market)
-    prefs.value.last = now.value
-    prefs.value.seenEvents = market.events.map((e) => e.id)
-  } catch {
-    if (!controller.signal.aborted) error.value = true
-  } finally {
-    if (!controller.signal.aborted) busy.value = false
+let refreshTimer: ReturnType<typeof setTimeout>
+let refreshAgain: ReturnType<typeof setTimeout>
+let versionRequest: AbortController | undefined
+let retryAlerts: AbortController | undefined
+let loadedQuery: URLSearchParams | undefined
+function marketQuery() {
+  const params = marketFilters(filters.value)
+  const date = (day: string) => {
+    const midnight = new Date(day + 'T00:00:00Z')
+    if (!Number.isFinite(+midnight)) return
+    const formatter = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Sofia', timeZoneName: 'longOffset' })
+    const offset = formatter.formatToParts(midnight).find(p => p.type === 'timeZoneName')?.value.slice(3)
+    return new Date(day + 'T00:00:00' + (offset || 'Z'))
+  }
+  if (period.value === 'today' || period.value === 'custom') {
+    const from = date(period.value === 'today' ? localDay(Date.now()) : start.value)
+    if (from && Number.isFinite(+from)) params.set('from', from.toISOString())
+    if (period.value === 'custom' && end.value) {
+      const next = new Date(end.value + 'T00:00:00Z')
+      next.setUTCDate(next.getUTCDate() + 1)
+      if (Number.isFinite(+next)) {
+        const through = date(next.toISOString().slice(0, 10))
+        if (through && Number.isFinite(+through)) params.set('through', through.toISOString())
+      }
+    }
+  } else if (period.value !== 'all') {
+    const from = period.value === 'visit' ? previous.value || Date.now() - 86400000
+      : Date.now() - Number(period.value) * 86400000
+    params.set('from', new Date(from).toISOString())
+  }
+  if (kind.value) params.set('kind', kind.value)
+  if (percent.value) params.set('percent', percent.value)
+  if (page.value === 'watchlist' || watched.value) watchFilters(params, prefs.value.stars, prefs.value.searches)
+  if (unread.value) params.set('reviewed', JSON.stringify(prefs.value.reviewed.slice(-1000)))
+  return params
+}
+function pageView(): MarketView {
+  switch (page.value) {
+    case 'overview': return 'summary'
+    case 'activity': return 'activity'
+    case 'analytics': return 'analytics'
+    case 'map': return !inventory.value ? 'activity' : bounds.value && mode.value !== 'list' ? 'viewport' : 'inventory'
+    case 'inventory': return inventory.value ? 'inventory' : 'activity'
+    case 'watchlist': return 'watchlist'
   }
 }
-function resume() {
-  if (!document.hidden && !busy.value) void refresh()
+function refresh() { return loadMarket() }
+function more() {
+  if (pageCursor.value && !busy.value) void loadMarket(pageCursor.value)
+}
+async function loadMarket(cursor?: MarketCursor) {
+  request?.abort()
+  const controller = (request = new AbortController())
+  const params = cursor && loadedQuery ? new URLSearchParams(loadedQuery) : marketQuery()
+  const view = pageView()
+  if (view === 'viewport' && bounds.value) {
+    const [west, south, east, north] = bounds.value
+    params.set('bounds', [Math.max(-180, west), Math.max(-90, south), Math.min(180, east), Math.min(90, north)].join(','))
+    const zoom = mapView.value?.zoom ?? 10.7
+    if (zoom < 13) params.set('cluster', '1')
+    if (zoom >= 17) params.set('pins', '1')
+  }
+  if (cursor) {
+    for (const [name, value] of Object.entries(cursor)) params.set(name, value)
+  } else {
+    loadedQuery = new URLSearchParams(params)
+  }
+  busy.value = true
+  const deadline = window.setTimeout(() => controller.abort('timeout'), 8000)
+  try {
+    const market = await fetchMarketPage(sale.value, view, params, controller.signal)
+    if (controller.signal.aborted) return
+    if (cursor && data.value && data.value.version !== market.version) {
+      await loadMarket()
+      return
+    }
+    const previousData = cursor ? data.value : undefined
+    if (previousData) {
+      market.offers = [...new Map([...previousData.offers, ...market.offers].map(o => [key(o), o])).values()]
+      market.events = [...new Map([...previousData.events, ...market.events].map(e => [e.id, e])).values()]
+    }
+    data.value = market
+    pageCursor.value = market.next_event ?? market.next_offer
+    error.value = false
+    now.value = Date.now()
+    prefs.value.last = now.value
+    if (!cursor) void refreshAlerts()
+  } catch (failure) {
+    if (request === controller && failure instanceof ListingsRequestError && [401, 403].includes(failure.status)) {
+      data.value = undefined
+      pageCursor.value = undefined
+    }
+    if (request === controller && (!controller.signal.aborted || controller.signal.reason === 'timeout')) error.value = true
+  } finally {
+    window.clearTimeout(deadline)
+    if (request === controller) busy.value = false
+  }
+}
+function queueRefresh() {
+  request?.abort()
+  window.clearTimeout(refreshTimer)
+  pageCursor.value = undefined
+  refreshTimer = window.setTimeout(refresh, 220)
+}
+async function resume() {
+  if (document.hidden || busy.value || versionRequest || page.value !== 'overview') return
+  const controller = new AbortController()
+  versionRequest = controller
+  const buying = sale.value
+  const timer = window.setTimeout(() => controller.abort(), 8000)
+  try {
+    const current = await fetchMarketPage(buying, 'version', new URLSearchParams(), controller.signal)
+    if (controller.signal.aborted || buying !== sale.value || page.value !== 'overview' || busy.value) return
+    if (!data.value || current.version !== data.value.version) {
+      await refresh()
+    } else {
+      data.value = { ...data.value, scan_status: current.scan_status }
+      error.value = false
+      void refreshAlerts()
+    }
+  } catch (failure) {
+    if (failure instanceof ListingsRequestError && [401, 403].includes(failure.status)) {
+      data.value = undefined
+      pageCursor.value = undefined
+    }
+    error.value = true
+  } finally {
+    window.clearTimeout(timer)
+    if (versionRequest === controller) versionRequest = undefined
+  }
 }
 onMounted(() => {
   void refresh()
-  timer = window.setInterval(resume, 60000)
-  document.addEventListener('visibilitychange', resume)
+  refreshAgain = window.setInterval(resume, 180000)
 })
 onUnmounted(() => {
   request?.abort()
-  clearInterval(timer)
-  document.removeEventListener('visibilitychange', resume)
+  versionRequest?.abort()
+  retryAlerts?.abort()
+  window.clearTimeout(refreshTimer)
+  window.clearInterval(refreshAgain)
+})
+watch([filters, period, start, end, page, inventory, kind, percent, unread, watched], queueRefresh, { deep: true })
+watch([bounds, mode], () => { if (page.value === 'map') queueRefresh() })
+watch([selected, sale], async ([id, buying], _, cleanup) => {
+  selectedDetails.value = undefined
+  if (!id) return
+  const [source, offerID] = id.split(':')
+  if (!source || !offerID) return
+  const controller = new AbortController()
+  cleanup(() => controller.abort())
+  try {
+    const detail = await fetchMarketPage(buying, 'detail', new URLSearchParams({ offer_source: source, offer: offerID }), controller.signal)
+    if (!controller.signal.aborted) selectedDetails.value = detail
+  } catch {
+    // The already loaded card remains available when details time out.
+  }
 })
 const propertyChips = computed(() => {
   const f = filters.value
@@ -190,17 +320,19 @@ function clear() {
   focus.value = undefined
 }
 watch(sale, () => {
+  versionRequest?.abort()
+  retryAlerts?.abort()
   data.value = undefined
   selected.value = ''
   clear()
-  void refresh()
+  queueRefresh()
 })
 watch(page, (p) => {
   if (p !== 'map') {
     resetMapSelection()
     bounds.value = undefined
   }
-  if (p !== 'map' && p !== 'activity') clearEvent()
+  if (p !== 'map' && p !== 'inventory' && p !== 'activity') clearEvent()
   selected.value = ''
   window.scrollTo(0, 0)
 })
@@ -214,10 +346,24 @@ function showInventory() {
   clearEvent()
   inventory.value = true
   focus.value = undefined
-  void router.push(url('map'))
+  void router.push(url('inventory'))
+}
+function showChangedListings() {
+  inventory.value = false
+  void router.push(url('inventory'))
 }
 function locate(o: AddressOffer) {
   selected.value = ''
+  const pin = mapOffer(o)
+  if (page.value !== 'map') {
+    if (pin) {
+      mapView.value = { center: [pin.lng, pin.lat], zoom: Math.max(mapView.value?.zoom ?? 0, 15) }
+      focus.value = { ...o }
+      mode.value = 'split'
+      void router.push(url('map'))
+    }
+    return
+  }
   if (!matches(o, filters.value)) clear()
   inventory.value = o.lifecycle === 'active'
   if (!inventory.value && !flags.value.has(key(o))) {
@@ -225,19 +371,17 @@ function locate(o: AddressOffer) {
     period.value = 'all'
   }
   mode.value = 'split'
-  const pin = mapOffer(o)
   resetMapSelection()
   if (pin) picked.value = { center: [pin.lng, pin.lat], ids: new Set([key(o)]) }
   focus.value = { ...o }
-  void router.push(url('map'))
 }
 const offers = computed(() => data.value?.offers ?? [])
 const cards = computed(() => [...offers.value, ...(data.value?.archive ?? [])])
 const byKey = computed(() => new Map(cards.value.map((o) => [key(o), o])))
 const offer = (e: Event) => byKey.value.get(key(e))!
-const current = computed(() => byKey.value.get(selected.value))
+const current = computed(() => selectedDetails.value?.offers[0] ?? byKey.value.get(selected.value))
 const similar = computed(() => matchListings(offers.value))
-const types = computed(() => [...new Set(cards.value.map(category))].sort())
+const types = computed(() => [...new Set([...(data.value?.types ?? []), ...cards.value.map(category)])].sort())
 const districts = computed(() =>
   [...new Set(cards.value.flatMap((o) => (o.neighborhood ? [o.neighborhood] : [])))].sort(),
 )
@@ -252,26 +396,50 @@ const events = computed(() =>
   (data.value?.events ?? []).filter(
     (e) =>
       offer(e) &&
-      matches(offer(e), filters.value) &&
-      (period.value === 'visit' && pastIds.value
-        ? !pastIds.value.has(e.id)
-        : inPeriod(e.at, period.value, now.value, previous.value, start.value, end.value)),
+      matches(offer(e), filters.value),
   ),
 )
 function resetAlerts() {
-  prefs.value.alertBaseline = data.value?.events.map((e) => e.id) ?? []
-  prefs.value.digestDate = localDay(Date.now())
+  retryAlerts?.abort()
+  retryAlerts = undefined
+  prefs.value.alertSince = Date.now()
+  prefs.value.alertCursor = undefined
+  prefs.value.alertThrough = undefined
+  prefs.value.digestDate = undefined
   prefs.value.pending = []
 }
-function checkAlerts(market: Market) {
+async function refreshAlerts() {
   const p = prefs.value
-  if (!p.alerts || p.alerts === 'off' || (p.alerts === 'daily' && p.digestDate === localDay(now.value)))
-    return
-  const baseline = new Set(p.alertBaseline)
-  const fresh = market.events.filter((e) => !baseline.has(e.id) && offer(e) && isWatched(offer(e)))
-  p.pending = [...new Set([...(p.pending ?? []), ...fresh.map((e) => e.id)])]
-  p.alertBaseline = market.events.map((e) => e.id)
-  p.digestDate = localDay(now.value)
+  if (retryAlerts || !p.alerts || p.alerts === 'off' || (!p.stars.length && !p.searches.length)) return
+  const today = localDay(Date.now())
+  if (p.alerts === 'daily' && !p.alertCursor && p.digestDate === today) return
+  const since = p.alertSince ?? (previous.value || Date.now())
+  const through = p.alertThrough ?? Date.now()
+  const params = new URLSearchParams({
+    published_from: new Date(since).toISOString(),
+    published_through: new Date(through).toISOString(),
+  })
+  watchFilters(params, p.stars, p.searches)
+  if (p.alertCursor) for (const [name,value] of Object.entries(p.alertCursor)) params.set(name,value)
+  const controller = new AbortController()
+  retryAlerts = controller
+  const timer = window.setTimeout(() => controller.abort(), 8000)
+  try {
+    const activity = await fetchMarketPage(sale.value, 'activity', params, controller.signal)
+    if (controller.signal.aborted || p !== prefs.value) return
+    p.pending = [...new Set([...(p.pending ?? []), ...activity.events.map(e => e.id)])]
+    p.alertCursor = activity.next_event
+    p.alertThrough = activity.next_event ? through : undefined
+    if (!activity.next_event) {
+      p.alertSince = through
+      p.digestDate = today
+    }
+  } catch {
+    // The next refresh retries from the saved checkpoint.
+  } finally {
+    window.clearTimeout(timer)
+    if (retryAlerts === controller) retryAlerts = undefined
+  }
 }
 const notifications = computed(() => (prefs.value.pending ?? []).filter((id) => !reviewed.value.has(id)))
 function openAlerts() {
@@ -292,7 +460,7 @@ const filtered = computed(() =>
   ),
 )
 const visible = computed(() =>
-  page.value === 'overview' ? events.value.slice(0, 8) : filtered.value.slice(0, limit.value),
+  page.value === 'overview' ? events.value : filtered.value,
 )
 const flags = computed(() => {
   const map = new Map<string, string>()
@@ -316,7 +484,7 @@ async function loadAreas() {
     areaError.value = true
   }
 }
-onMounted(loadAreas)
+watch(page, (p) => { if (p === 'map' && !areaNames.value.length) void loadAreas() }, { immediate: true })
 const changedAreas = computed(() => marketAreas(changed.value, areaNames.value))
 const activeAreas = computed(() => marketAreas(active.value, areaNames.value))
 const areas = computed(() => inventory.value ? activeAreas.value : changedAreas.value)
@@ -327,7 +495,6 @@ const results = computed(() => {
 })
 const inPanel = computed(() => split.value && !!resultsPane.value)
 watch([bounds, picked, neighborhood], () => {
-  limit.value = 50
   if (split.value && !selected.value) resultsPane.value?.scrollTo(0, 0)
 })
 watch([filters, inventory, kind, period], () => {
@@ -357,25 +524,12 @@ function coverage(rows: AddressOffer[], areas: Map<string, AddressOffer[]>) {
 }
 const activeCoverage = computed(() => coverage(active.value, activeAreas.value))
 const changedCoverage = computed(() => coverage(changed.value, changedAreas.value))
-const fallback = computed(
-  () =>
-    !mapped(changed.value) &&
-    !changedAreas.value.size &&
-    (mapped(active.value) > 0 || activeAreas.value.size > 0),
-)
 const counts = computed(() =>
   Object.entries(labels).map(([id, name]) => ({
     id,
     name,
-    count: events.value.filter((e) => eventType(e) === id).length,
+    count: data.value?.counts?.[id] ?? events.value.filter((e) => eventType(e) === id).length,
   })),
-)
-const scans = computed(() =>
-  (data.value?.scans ?? []).filter(
-    (s) =>
-      (!filters.value.source || filters.value.source === s.source) &&
-      inPeriod(s.at, period.value, now.value, previous.value, start.value, end.value),
-  ),
 )
 const health = computed(() =>
   portals.value.map((source) => {
@@ -416,7 +570,6 @@ function district(d: string) {
   filters.value.district = d
   showInventory()
 }
-watch([filters, kind, unread, watched, period, page, inventory], () => (limit.value = 50), { deep: true })
 const price = (e: Event) => {
   const v = e.after || e.before
   if (v?.price_usd != null) return rentLabel({ price_usd: Number(v.price_usd) }, sale.value)
@@ -431,7 +584,7 @@ const price = (e: Event) => {
       <RouterLink class="brand" to="/monitor"><img src="/log.png" alt="" />Lonctus</RouterLink>
       <nav>
         <RouterLink
-          v-for="(label, id) in pages"
+          v-for="(label, id) in navigation"
           :key="id"
           :to="url(id)"
           :class="{ chosen: page === id }"
@@ -488,10 +641,10 @@ const price = (e: Event) => {
         </div>
         <p
           v-if="
-            !scans.some((s) => s.status === 'complete') &&
+            data.covered === false &&
             !events.length &&
             page !== 'watchlist' &&
-            !(page === 'map' && inventory)
+            !((page === 'map' || page === 'inventory') && inventory)
           "
           class="warning"
         >
@@ -563,14 +716,14 @@ const price = (e: Event) => {
             <button @click="save" :disabled="!searchName.trim()">Save property filters</button>
           </div>
         </div>
-        <p v-if="areaError && (page === 'map' || page === 'overview')" role="status" class="warning">
+        <p v-if="areaError && page === 'map'" role="status" class="warning">
           Neighborhood boundaries unavailable. Pins and lists still work.
           <button @click="loadAreas">Retry</button>
         </p>
         <div v-if="page === 'overview'" class="metrics">
           <button @click="showInventory">
             <span>Active now</span><strong>{{ active.length }}</strong
-            ><small>{{ active.length - mapped(active) }} without pins</small>
+            ><small>{{ data.unplaced ?? 0 }} without pins</small>
           </button>
           <button
             v-for="metric in counts.filter((c) => ['new', 'cut', 'withdrawn', 'relisted'].includes(c.id))"
@@ -587,28 +740,19 @@ const price = (e: Event) => {
           <section>
             <div class="heading">
               <h2>
-                {{ page === 'overview' ? 'Latest activity' : filtered.length + ' events' }}
+                {{ page === 'overview' ? 'Latest activity' : filtered.length + ' loaded events' }}
                 <small>· {{ filtered.filter((e) => !reviewed.has(e.id)).length }} unread</small>
               </h2>
               <button v-if="page === 'overview'" @click="activity()">All activity →</button>
               <div v-else class="tools">
-                <button
-                  @click="
-                    () => {
-                      inventory = false
-                      router.push(url('map'))
-                    }
-                  "
-                >
-                  Map results
-                </button>
+                <button @click="showChangedListings">View listings</button>
                 <button @click="reviewAll">Mark results reviewed</button>
               </div>
             </div>
             <div v-if="page === 'activity'" class="tools">
               <select v-model="kind" aria-label="Change type">
                 <option value="">All changes</option>
-                <option v-for="c in counts" :key="c.id" :value="c.id">{{ c.name }} ({{ c.count }})</option>
+                <option v-for="c in counts" :key="c.id" :value="c.id">{{ c.name }}</option>
               </select>
               <input
                 v-model="percent"
@@ -655,7 +799,7 @@ const price = (e: Event) => {
             <p v-if="!visible.length" class="empty">
               No matching events in the available scans. Try a longer period or reset filters.
             </p>
-            <button v-if="page === 'activity' && filtered.length > limit" @click="limit += 50">
+            <button v-if="page === 'activity' && pageCursor" :disabled="busy" @click="more">
               Show more
             </button>
             <p class="foot">
@@ -665,41 +809,13 @@ const price = (e: Event) => {
           <aside v-if="page === 'overview'">
             <section>
               <div class="heading">
-                <h2>{{ fallback ? 'Active inventory' : 'Activity map' }}</h2>
-                <button
-                  @click="
-                    () => {
-                      inventory = fallback
-                      router.push(url('map'))
-                    }
-                  "
-                >
-                  Explore →
-                </button>
+                <h2>Active listings by neighborhood</h2>
+                <button @click="openPreviewMap">Open map →</button>
               </div>
-              <MarketMap
-                v-model:view="mapView"
-                @expand="openPreviewMap"
-                :polygon="filters.polygon"
-                :offers="fallback ? active : changed"
-                :areas="fallback ? activeAreas : changedAreas"
-                :sale="sale"
-                :flags="flags"
-                highlight=""
-                @pick="pickMarker"
-                @update:neighborhood="chooseNeighborhood"
-              />
-              <p v-if="fallback" class="foot">
-                {{
-                  changed.length
-                    ? 'All ' + changed.length + ' changed offers lack pins.'
-                    : 'No changes in this period.'
-                }}
-                Active inventory · {{ activeCoverage }}
-              </p>
-              <p v-else class="foot">
-                {{ changedCoverage }}
-              </p>
+              <div v-for="area in data.areas" :key="area.neighborhood" class="source">
+                <button @click="district(area.neighborhood)">{{ area.neighborhood }}</button>
+                <b>{{ area.count }}</b>
+              </div>
             </section>
             <section>
               <details>
@@ -726,15 +842,13 @@ const price = (e: Event) => {
         </div>
         <MarketStats
           v-if="page === 'analytics'"
-          :events="events"
-          :scans="scans"
-          :offers="active"
+          :market="data"
           :sale="sale"
           @day="day"
           @district="district"
         />
-        <template v-if="page === 'watchlist' || page === 'map'">
-          <div v-if="page === 'map'" class="tools strip">
+        <template v-if="page === 'watchlist' || page === 'map' || page === 'inventory'">
+          <div v-if="page !== 'watchlist'" class="tools strip">
             <button
               :class="{ primary: inventory }"
               @click="
@@ -755,14 +869,16 @@ const price = (e: Event) => {
               <option value="">All changes</option>
               <option v-for="c in counts" :key="c.id" :value="c.id">{{ c.name }}</option>
             </select>
-            <button
-              v-for="v in ['list', 'split', 'map']"
-              :key="v"
-              :class="{ primary: v === mode }"
-              @click="mode = v"
-            >
-              {{ v }}
-            </button>
+            <template v-if="page === 'map'">
+              <button
+                v-for="v in ['list', 'split', 'map']"
+                :key="v"
+                :class="{ primary: v === mode }"
+                @click="mode = v"
+              >
+                {{ v }}
+              </button>
+            </template>
             <small>{{ inventory ? activeCoverage : changedCoverage }}</small>
           </div>
           <section v-else>
@@ -794,26 +910,26 @@ const price = (e: Event) => {
                   }
                 "
               >
-                {{ s.name }} · {{ offers.filter((o) => matches(o, s.filters)).length }} active
+                {{ s.name }}
               </button>
               <button @click="prefs.searches.splice(i, 1)">Remove</button>
             </div>
           </section>
           <div :class="{ split: page === 'map' && mode === 'split' }">
-            <section v-if="page === 'watchlist' || mode !== 'map'" ref="resultsPane" class="results">
+            <section v-if="page !== 'map' || mode !== 'map'" ref="resultsPane" class="results">
               <div v-show="!inPanel || !current">
                 <div class="result-heading">
-                  <h2 aria-live="polite">{{ results.length }} offers</h2>
+                  <h2 aria-live="polite">{{ results.length }} loaded offers</h2>
                   <small v-if="split && !neighborhood">In map view</small>
                 </div>
                 <button v-if="split && (neighborhood || picked)" class="map-choice" @click="resetMapSelection">
                   {{ neighborhood ? neighborhood + ' · No exact pins' : 'Nearest to selection first' }} ×
                 </button>
                 <p v-if="split && !results.length" class="foot">
-                  Move the map or zoom out. <button @click="mode = 'list'">All filtered offers</button>
+                  {{ data.clusters?.length ? 'Zoom in or select a cluster.' : 'Move the map or zoom out.' }} <button @click="mode = 'list'">All filtered offers</button>
                 </p>
                 <div
-                  v-for="o in results.slice(0, limit)"
+                  v-for="o in results"
                   :key="key(o)"
                   class="row"
                   :class="{ lit: hover === key(o) || (split && picked?.ids.has(key(o))) }"
@@ -845,12 +961,11 @@ const price = (e: Event) => {
                     {{ prefs.stars.includes(key(o)) ? '★' : '☆' }}
                   </button>
                 </div>
-                <button v-if="results.length > limit" @click="limit += 50">Show more</button>
+                <button v-if="pageCursor" :disabled="busy" @click="more">Show more</button>
               </div>
             </section>
             <MarketMap
-              v-if="page === 'map'"
-              v-show="mode !== 'list'"
+              v-if="page === 'map' && mode !== 'list'"
               v-model:view="mapView"
               class="bigmap"
               editable
@@ -858,6 +973,7 @@ const price = (e: Event) => {
               :polygon="filters.polygon"
               @area="filters.polygon = $event"
               :offers="list"
+              :clusters="data.clusters"
               :areas="areas"
               :neighborhood="neighborhood"
               @update:neighborhood="chooseNeighborhood"
@@ -888,7 +1004,7 @@ const price = (e: Event) => {
                 .slice(0, 5)
             "
             :sale="sale"
-            :events="data.events.filter((e) => key(e) === selected)"
+            :events="selectedDetails?.events ?? data.events.filter((e) => key(e) === selected)"
             :starred="prefs.stars.includes(selected)"
             :similar="similar.get(selected) ?? []"
             v-model="prefs.notes[selected]"

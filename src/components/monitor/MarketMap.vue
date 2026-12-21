@@ -6,13 +6,14 @@ import tiles from '@/api/tiles'
 import { isMarketTile } from '@/api/marketAreas'
 import Supercluster from 'supercluster'
 import { mapOffer, rentLabel, category, type AddressOffer } from '@/api/adresLocations'
-import { key, type Vertex } from '@/api/monitor'
+import { key, type MarketPage, type Vertex } from '@/api/monitor'
 import type { Bounds, MapPick } from '@/api/mapResults'
 
 const neighborhood = defineModel<string>('neighborhood', { default: '' })
 const view = defineModel<{ center: Vertex; zoom: number }>('view')
 const props = defineProps<{
   offers: AddressOffer[]
+  clusters?: MarketPage['clusters']
   areas: Map<string, AddressOffer[]>
   sale: boolean
   highlight: string
@@ -146,6 +147,16 @@ function draw() {
   const b = map.getBounds()
   const bounds: Bounds = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]
   emit('viewport', bounds)
+  for (const cluster of props.clusters ?? []) {
+    const node = document.createElement('button')
+    node.className = 'pin group'
+    node.textContent = String(cluster.count)
+    node.setAttribute('aria-label', cluster.count + ' offers · zoom in')
+    node.onclick = () => {
+      if (map && !draft.value) map.easeTo({ center: [cluster.lng, cluster.lat], zoom: map.getZoom() + 2 })
+    }
+    markers.push(new Marker({ element: node }).setLngLat([cluster.lng, cluster.lat]).addTo(map))
+  }
   for (const point of index.value.getClusters(bounds, Math.floor(map.getZoom()))) {
     const center = point.geometry.coordinates as [number, number]
     const p = point.properties
@@ -197,7 +208,7 @@ function focusOffer() {
   const p = props.focus && mapOffer(props.focus)
   if (p) map?.jumpTo({ center: [p.lng, p.lat], zoom: 16 })
 }
-watch([index, () => props.flags], draw)
+watch([index, () => props.flags, () => props.clusters], draw)
 watch(() => props.highlight, highlightMarkers)
 watch(() => props.focus, focusOffer)
 onMounted(() => {
