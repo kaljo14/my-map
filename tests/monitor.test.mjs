@@ -16,14 +16,13 @@ test('compare like-for-like prices and separate multiple transitions', () => {
   assert.equal(eventType({ ...e, kind: 'relisted' }), 'relisted')
   assert.equal(eventType({ ...e, kind: 'withdrawn', after: null }), 'withdrawn')
 })
-test('Sofia date boundaries, visit cutoff and rolling periods', () => {
+test('Sofia date boundaries and rolling periods', () => {
   const now = Date.parse('2026-07-02T02:00:00Z')
   const at = '2026-07-01T21:00:00Z'
   assert(inPeriod(at, 'today', now))
   assert(!inPeriod('2026-07-01T20:59:59Z', 'today', now))
-  assert(inPeriod(at, 'custom', now, 0, '2026-07-02', '2026-07-02'))
-  assert(!inPeriod(at, 'visit', now, Date.parse(at)))
-  assert(inPeriod(at, 'visit', now, 0))
+  assert(inPeriod(at, 'custom', now, '2026-07-02', '2026-07-02'))
+  assert(inPeriod(at, '1', now))
   assert(!inPeriod(at, '1', now + 86400000))
 })
 test('inventory includes unplaced and missing listings and respects portal identity', () => {

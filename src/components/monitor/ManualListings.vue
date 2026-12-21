@@ -3,13 +3,13 @@ import { ref } from 'vue'
 import api, { type RetailListing } from '@/api/retailListings'
 import { sofiaDate } from '@/api/adresLocations'
 import { inPeriod } from '@/api/monitor'
-const props = defineProps<{ period: string; now: number; previous: number; start: string; end: string }>()
+const props = defineProps<{ period: string; now: number; start: string; end: string }>()
 const rows = ref<RetailListing[]>()
 const error = ref(false)
 const loading = ref(false)
 const stamp = (o: RetailListing) => o.updated_at || o.created_at
 const recent = (o: RetailListing) =>
-  !!stamp(o) && inPeriod(stamp(o)!, props.period, props.now, props.previous, props.start, props.end)
+  !!stamp(o) && inPeriod(stamp(o)!, props.period, props.now, props.start, props.end)
 async function load() {
   if (loading.value) return
   loading.value = true

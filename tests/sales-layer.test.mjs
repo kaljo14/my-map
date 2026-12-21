@@ -1,6 +1,7 @@
 import { register } from 'node:module';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { createPropertyExpression, latest, validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
 register('./source-loader.mjs', import.meta.url);
 
 const { default: http } = await import('../src/api/httpClient.ts');
@@ -22,7 +23,7 @@ function stubMap() {
     const sources = new Map();
     const visibility = new Map();
     return {
-        sources, visibility, isStyleLoaded: () => true,
+        layers, sources, visibility, isStyleLoaded: () => true,
         getSource: id => sources.get(id),
         addSource(id, source) {
             sources.set(id, { ...source, setData(data) { this.data = data; } });
@@ -36,6 +37,40 @@ function stubMap() {
         getBounds: () => ({ getWest: () => 23.28, getEast: () => 23.35, getSouth: () => 42.68, getNorth: () => 42.73 }),
     };
 }
+
+test('full map renders listing circles and cluster counts for rentals and sales', async t => {
+    const clusters = [{ lat: 42.71, lng: 23.31, count: 125 }];
+    const samePin = { ...offer, offer_id: 2 };
+    const otherPin = { ...offer, offer_id: 3, lat: 42.69 };
+    t.mock.method(http, 'get', () =>
+        Promise.resolve(response('viewport', snapshot([offer, samePin, otherPin], { clusters }))));
+    const map = stubMap();
+    const layer = useAdresLocationsLayer();
+
+    for (const buying of [false, true]) {
+        await layer.toggleAdresLocations(map, buying);
+        const source = map.sources.get('adres-locations');
+        const style = {
+            version: 8,
+            sources: { 'adres-locations': { type: 'geojson', data: source.data } },
+            layers: [...map.layers.values()],
+        };
+        assert.deepEqual(validateStyleMin(style).map(error => error.message), []);
+        assert.equal(map.visibility.get('adres-locations-circle'), 'visible');
+        assert.equal(map.visibility.get('adres-locations-count'), 'visible');
+
+        const circles = map.layers.get('adres-locations-circle');
+        const radius = createPropertyExpression(circles.paint['circle-radius'], latest.paint_circle['circle-radius']);
+        assert.equal(radius.result, 'success');
+        const [group, single, cluster] = source.data.features;
+        assert.equal(group.properties.count, 2);
+        assert.deepEqual(cluster.properties, { count: 125, aggregate: true });
+        const size = (zoom, feature) => radius.value.evaluateWithoutErrorHandling({ zoom }, feature);
+        assert.ok(size(18, single) > size(10, single));
+        assert.ok(size(14, group) > size(14, single));
+        assert.ok(size(10, cluster) > size(10, group));
+    }
+});
 
 test('retains the last good sales pins, keeps market caches separate, and ignores a replaced request', async t => {
     let calls = 0;

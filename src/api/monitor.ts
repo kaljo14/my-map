@@ -28,6 +28,7 @@ export interface Market {
   archive: AddressOffer[]
   clocks: Partial<Record<Portal, string | null>>
   scan_status: Partial<Record<Portal, string>>
+  scan_progress?: Partial<Record<Portal, { phase: string; done: number; expected: number }>>
 }
 export async function fetchMarket(sale: boolean, signal: AbortSignal): Promise<Market> {
   const endpoint = sale ? 'sale' : 'rental'
@@ -81,12 +82,12 @@ export function changes(e: Event) {
 
 const day = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Sofia' })
 export const localDay = (at: number) => day.format(at)
-export function inPeriod(at: string, period: string, now: number, last: number, start: string, end: string) {
+export function inPeriod(at: string, period: string, now: number, start: string, end: string) {
   const time = Date.parse(at)
   if (period === 'today') return localDay(time) === localDay(now)
   if (period === 'custom') return localDay(time) >= start && localDay(time) <= end
   if (period === 'all') return true
-  return time > (period === 'visit' && last ? last : now - Number(period === 'visit' ? 1 : period) * 86400000)
+  return time > now - Number(period) * 86400000
 }
 
 export const defaults = () => ({

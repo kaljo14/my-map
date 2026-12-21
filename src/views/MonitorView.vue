@@ -70,7 +70,7 @@ const pageCursor = ref<MarketCursor>()
 const error = ref(false),
   busy = ref(false),
   now = ref(Date.now())
-const period = ref('visit'),
+const period = ref('1'),
   start = ref(localDay(now.value - 7 * 86400000)),
   end = ref(localDay(now.value))
 const filtersOpen = ref(false)
@@ -162,11 +162,8 @@ function marketQuery() {
         if (through && Number.isFinite(+through)) params.set('through', through.toISOString())
       }
     }
-  } else if (period.value === 'visit' && previous.value) {
-    params.set('published_from', new Date(previous.value).toISOString())
   } else if (period.value !== 'all') {
-    const from = period.value === 'visit' ? Date.now() - 86400000
-      : Date.now() - Number(period.value) * 86400000
+    const from = Date.now() - Number(period.value) * 86400000
     params.set('from', new Date(from).toISOString())
   }
   if (kind.value) params.set('kind', kind.value)
@@ -255,7 +252,7 @@ async function resume() {
     if (!data.value || current.version !== data.value.version) {
       await refresh()
     } else {
-      data.value = { ...data.value, scan_status: current.scan_status }
+      data.value = { ...data.value, scan_status: current.scan_status, scan_progress: current.scan_progress }
       error.value = false
       void refreshAlerts()
     }
@@ -564,6 +561,15 @@ const counts = computed(() =>
     count: data.value?.counts?.[id] ?? events.value.filter((e) => eventType(e) === id).length,
   })),
 )
+function scanProgress(source: Portal) {
+  const progress = data.value?.scan_progress?.[source]
+  if (!progress) return 'Running'
+  const { phase, done, expected } = progress
+  if (phase === 'waiting') return `Recovery scheduled after ${done} min`
+  if (phase === 'recovering') return 'Recovering'
+  if (phase === 'retrying') return `Retrying request (${done}/${expected})`
+  return `${done}/${expected} ${phase}`
+}
 const health = computed(() =>
   portals.value.map((source) => {
     const clock = data.value?.clocks[source],
@@ -572,11 +578,12 @@ const health = computed(() =>
     return {
       source,
       clock,
+      updating: status === 'running' && !!clock && !stale,
       state:
         status === 'failed'
           ? 'Failed'
           : status === 'running'
-            ? 'Running'
+            ? scanProgress(source)
             : !clock
               ? 'No scan'
               : stale
@@ -640,9 +647,8 @@ const price = (e: Event) => {
             <option :value="true">Properties for sale</option>
           </select>
           <select v-model="period" aria-label="Activity period">
-            <option value="visit">{{ previous ? 'Since last visit' : 'Last 24h · first visit' }}</option>
-            <option value="today">Today</option>
             <option value="1">Last 24 hours</option>
+            <option value="today">Today</option>
             <option value="7">Last 7 days</option>
             <option value="30">Last 30 days</option>
             <option value="all">All scans</option>
@@ -684,9 +690,10 @@ const price = (e: Event) => {
           No completed scans for this period and portal selection. Change counts have no coverage.
         </p>
         <p v-if="health.some((h) => h.state !== 'Complete')" role="status" class="warning">
-          Partial coverage ·
+          {{ health.some(h => !h.updating && h.state !== 'Complete') ? 'Partial coverage' : 'Updating' }} ·
           <span v-for="h in health.filter((h) => h.state !== 'Complete')" :key="h.source"
-            >{{ portalName(h.source) }} — {{ h.state }} &nbsp;</span
+            >{{ portalName(h.source) }} — {{ h.state }}
+            <small v-if="h.clock">· Last success {{ sofiaDate(h.clock) }} Sofia</small> &nbsp;</span
           >
         </p>
         <div class="tools filters">
@@ -861,7 +868,7 @@ const price = (e: Event) => {
                 <div class="source" v-for="h in health" :key="h.source">
                   <b>{{ portalName(h.source) }}</b
                   ><small>{{ h.clock ? sofiaDate(h.clock) : '—' }}</small
-                  ><span :class="{ bad: h.state !== 'Complete' }">{{ h.state }}</span>
+                  ><span :class="{ bad: !h.updating && h.state !== 'Complete' }">{{ h.state }}</span>
                 </div>
               </details>
             </section>
@@ -869,7 +876,6 @@ const price = (e: Event) => {
               v-if="!sale"
               :period="period"
               :now="now"
-              :previous="previous"
               :start="start"
               :end="end"
             />
