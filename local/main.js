@@ -83,8 +83,9 @@ watch(
   () => layers.mapInstance,
   (map) => {
     if (!map) return
-    status.textContent = [
-      'April 2026 · read only',
+    status.textContent = 'April 2026 · read only'
+    const details = document.createElement('span')
+    details.textContent = ' / ' + [
       addresses.length + ' Address.bg',
       retail.length + ' BulgarianProperties (Retail)',
       omitted + ' unplaced',

@@ -2,17 +2,20 @@ import { register } from 'node:module'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 register('./source-loader.mjs', import.meta.url)
-const { eventType, changes, matches, defaults, inPeriod, key } = await import('../src/api/monitor.ts')
+const { eventType, changes, matches, defaults, inPeriod, key, priceMovement, dailyMovement } = await import('../src/api/monitor.ts')
 
 test('compare like-for-like prices and separate multiple transitions', () => {
-  const before = { price_eur: '1000', vat: 'included', floor: 0 }
-  const after = { ...before, price_eur: '900', floor: 1 }
+  const before = { price_eur: '1000', vat: 'included', floor: 0, area_sqm: '40.00' }
+  const after = { ...before, price_eur: '900' }
   const e = { kind: 'price_changed', before, after }
   assert.equal(eventType(e), 'cut')
   assert.equal(eventType({ ...e, before: after, after: before }), 'increase')
-  for (const field of [{ vat: 'excluded' }, { price_from: true }, { price_eur: null }, { currency: 'BGN' }])
+  for (const field of [
+    { vat: 'excluded' }, { price_from: true }, { price_eur: null }, { price_eur: -1 },
+    { price_eur: 'Infinity' }, { currency: 'BGN' }, { area_sqm: '50' }, { area_max_sqm: '60' }, { floor: 1 },
+  ])
     assert.equal(eventType({ ...e, after: { ...after, ...field } }), 'price_changed')
-  assert.deepEqual(changes({ ...e, kind: 'terms_changed' }), ['floor · 0 → 1'])
+  assert.deepEqual(changes({ ...e, kind: 'terms_changed', after: { ...after, floor: 1 } }), ['floor · 0 → 1'])
   assert.equal(eventType({ ...e, kind: 'relisted' }), 'relisted')
   assert.equal(eventType({ ...e, kind: 'withdrawn', after: null }), 'withdrawn')
 })

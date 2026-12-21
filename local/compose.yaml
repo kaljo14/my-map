@@ -72,7 +72,9 @@ services:
     environment:
       LOCAL_MAP: "1"
       PGPASSWORD: local-only
+      INGEST_ARCHIVE_DIR: ${INGEST_ARCHIVE_DIR:-}
     volumes:
+      - &scan-archive scan-archive:/scan-archive
       - ${GEOPULSE_ROOT:-../../geopulse-home2u}/scraper/scrape_address.py:/app/scraper/scrape_address.py:ro
     depends_on:
       api:
@@ -87,6 +89,7 @@ services:
   bgproperties-collector: &bg-job
     <<: *address-job
     volumes:
+      - *scan-archive
       - ${GEOPULSE_ROOT:-../../geopulse-home2u}/scraper/scrape_address.py:/app/scraper/scrape_address.py:ro
       - ${GEOPULSE_ROOT:-../../geopulse-home2u}/scraper/scrape_bgproperties.py:/app/scraper/scrape_bgproperties.py:ro
     entrypoint: ["/ingest", "collect", "--source", "bgproperties", "--live", "--local-compose"]
@@ -115,6 +118,7 @@ services:
     profiles: []
     restart: unless-stopped
     volumes:
+      - *scan-archive
       - ${GEOPULSE_ROOT:-../../geopulse-home2u}/scraper/scrape_address.py:/app/scraper/scrape_address.py:ro
       - ${GEOPULSE_ROOT:-../../geopulse-home2u}/scraper/scrape_bgproperties.py:/app/scraper/scrape_bgproperties.py:ro
       - ${GEOPULSE_ROOT:-../../geopulse-home2u}/scraper/scrape_home2u.py:/app/scraper/scrape_home2u.py:ro
@@ -171,3 +175,4 @@ services:
       - "127.0.0.1:13000:3000"
 volumes:
   pgdata:
+  scan-archive:

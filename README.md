@@ -14,6 +14,8 @@ Use a local Docker engine with Compose 2.20+ and the existing sibling paths `../
 
 The guest starts on [Overview](http://127.0.0.1:8888/monitor). [Map layers](http://127.0.0.1:8888/map) opens the existing geographic tools with commercial rentals and manual retail enabled. Startup uses saved data and starts the rental and sale schedulers. Clerk features, the separate analysis service and the legacy tile server are outside guest mode. Keep the ports private because the local API allows writes without login.
 
+Set `INGEST_ARCHIVE_DIR=/scan-archive` in the Compose environment before starting the collectors to save validated gzip JSONL in the named `scan-archive` volume. The archive is opt-in. Include the volume in backups when enabled. The database tracks file paths relative to the archive root.
+
 - Check the map proxy, listings, places and two Sofia tiles with `docker compose exec frontend node local/check.mjs`.
 - Inspect startup with `docker compose logs --tail 60`. The snapshot container exits successfully after initialization.
 - Vue source changes reload automatically. Repeat the startup command after backend or dependency changes.

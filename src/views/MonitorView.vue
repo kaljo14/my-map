@@ -31,6 +31,7 @@ import {
   type MarketView,
   type MarketCursor,
   type Event,
+  type Snapshot,
 } from '@/api/monitor'
 import { fetchNeighborhoodNames } from '@/api/sofiaplan'
 import { marketAreas } from '@/api/marketAreas'
@@ -632,8 +633,16 @@ const price = (e: Event) => {
   const v = e.after || e.before
   if (v?.price_usd != null) return rentLabel({ price_usd: Number(v.price_usd) }, sale.value)
   return v?.price_eur == null
-    ? 'On request'
+    ? fallback
     : rentLabel({ price_eur: Number(v.price_eur), price_from: !!v.price_from }, sale.value)
+}
+function changeLabel(e: Event) {
+  const change = priceMovement(e)
+  if (!change) return ''
+  const sign = change.amount > 0 ? '+' : '−'
+  const symbol = change.currency === 'USD' ? '$' : '€'
+  return sign + symbol + Math.abs(change.amount).toLocaleString() +
+    ' · ' + sign + Math.abs(change.percent).toFixed(1) + '%'
 }
 </script>
 <template>
@@ -649,6 +658,7 @@ const price = (e: Event) => {
           :aria-current="page === id ? 'page' : undefined"
           >{{ label }}<sup v-if="id === 'watchlist' && updates.length">{{ updates.length }}</sup></RouterLink
         >
+        <a v-if="localInspector" href="http://127.0.0.1:8891/" target="_blank" rel="noopener">Inspector ↗</a>
       </nav>
       <RouterLink class="full-map-link" :to="{ name: 'map' }">
         <span class="material-symbols-outlined" aria-hidden="true">layers</span>
@@ -687,7 +697,7 @@ const price = (e: Event) => {
       <p v-if="storageError" role="alert">Browser storage unavailable. Changes may not persist.</p>
       <p v-if="error" role="alert">
         Refresh failed. {{ data ? 'Showing the last loaded data.' : 'Market unavailable.' }}
-        <button @click="refresh">Retry</button>
+        <button @click="refresh()">Retry</button>
       </p>
       <MapLoader v-else-if="!data" :label="$t('loading.listings')" />
       <MapLoader v-if="busy && data" variant="inline" :label="$t('loading.updatingListings')" />
@@ -787,7 +797,7 @@ const price = (e: Event) => {
             ><small>{{ data.unplaced ?? 0 }} without pins</small>
           </button>
           <button
-            v-for="metric in counts.filter((c) => ['new', 'cut', 'withdrawn', 'relisted'].includes(c.id))"
+            v-for="metric in counts.filter((c) => ['new', 'cut', 'increase', 'withdrawn', 'relisted'].includes(c.id))"
             :key="metric.id"
             @click="activity(metric.id)"
             :data-kind="metric.id"
@@ -842,11 +852,11 @@ const price = (e: Event) => {
                     changes(e).join(' · ') || 'Listing refreshed'
                   }}</small>
                 </span>
-                <span class="money"
-                  ><small v-if="e.kind === 'price_changed'">{{ e.before?.price_eur ?? '—' }} →</small
-                  >{{ price(e)
-                  }}<small v-if="movement(e) != null">{{ movement(e)!.toFixed(1) }}%</small></span
-                >
+                <span class="money">
+                  <small v-if="e.kind === 'price_changed'">{{ price(e.before, '—') }} →</small>
+                  {{ price(e.after || e.before) }}
+                  <small v-if="changeLabel(e)">{{ changeLabel(e) }}</small>
+                </span>
               </button>
               <button
                 class="icon"
@@ -1287,7 +1297,7 @@ const price = (e: Event) => {
 }
 .monitor .metrics {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
   margin-bottom: 20px;
 }

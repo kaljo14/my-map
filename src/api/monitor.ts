@@ -4,7 +4,7 @@ import { checkPortalListings } from './portalPins'
 import http from './httpClient'
 import { category, mapOffer, ListingsRequestError, type AddressOffer, type Portal } from './adresLocations'
 
-type Snapshot = Record<string, string | number | boolean | null>
+export type Snapshot = Record<string, string | number | boolean | null>
 export interface Event {
   id: string
   source: Portal
@@ -13,6 +13,7 @@ export interface Event {
   kind: 'new' | 'price_changed' | 'terms_changed' | 'withdrawn' | 'relisted'
   before: Snapshot | null
   after: Snapshot | null
+  baseline?: boolean
 }
 export interface Scan {
   source: Portal
@@ -20,9 +21,11 @@ export interface Scan {
   status: string
   total: number | null
   unplaced: number | null
+  baseline?: boolean
 }
 export interface Market {
   scans: Scan[]
+  revision?: string
   events: Event[]
   offers: AddressOffer[]
   archive: AddressOffer[]
@@ -30,34 +33,72 @@ export interface Market {
   scan_status: Partial<Record<Portal, string>>
   scan_progress?: Partial<Record<Portal, { phase: string; done: number; expected: number }>>
 }
+export async function saleRevisionMatches(revision: string, signal: AbortSignal) {
+  try {
+    const response = await http.get('/api/sale-offers?status=1', signal)
+    if (!response.ok || response.headers.get('X-Market-Revision') !== '1') {
+      await response.body?.cancel()
+      return false
+    }
+    const status = await response.json()
+    return status.revision === revision
+  } catch (error) {
+    if (signal.aborted) throw error
+    return false
+  }
+}
+
 export async function fetchMarket(sale: boolean, signal: AbortSignal): Promise<Market> {
   const endpoint = sale ? 'sale' : 'rental'
   const cadastre = !sale && import.meta.env.VITE_CADASTRE_ENABLED === '1' ? '&cadastre=1' : ''
-  const response = await http.get('/api/' + endpoint + '-offers?activity=1' + cadastre, signal)
+  const response = await http.get('/api/' + endpoint + '-offers?activity=1&baseline=exclude' + cadastre, signal)
   if (!response.ok) throw Error('Could not load market')
   const data = checkPortalListings(await response.json())
   if (!Array.isArray(data.events)) throw Error('Missing activity')
-  return { ...data, scans: data.scans ?? [], scan_status: data.scan_status ?? {} }
+  return {
+    ...data,
+    events: data.events.filter((event: Event) => !(event.kind === 'new' && event.baseline)),
+    scans: data.scans ?? [],
+    scan_status: data.scan_status ?? {},
+  }
 }
 
 export const key = (o: Pick<AddressOffer, 'source' | 'offer_id'>) => o.source + ':' + o.offer_id
-export function movement(e: Event) {
+export function priceMovement(e: Event) {
   const a = e.before,
     b = e.after
   if (
     e.kind !== 'price_changed' ||
     !a ||
     !b ||
-    !Number(a.price_eur) ||
-    !Number(b.price_eur) ||
     !!a.price_from !== !!b.price_from ||
     a.vat !== b.vat ||
     a.currency !== b.currency ||
-    a.period !== b.period
+    a.period !== b.period ||
+    a.transaction !== b.transaction ||
+    a.property_type !== b.property_type ||
+    (a.floor != null && b.floor != null && Number(a.floor) !== Number(b.floor)) ||
+    !positiveAmount(a.area_sqm) ||
+    Number(a.area_sqm) !== Number(b.area_sqm) ||
+    a.area_max_sqm != null ||
+    b.area_max_sqm != null
   )
     return null
-  return (Number(b.price_eur) / Number(a.price_eur) - 1) * 100
+  const currency = a.currency ?? 'EUR'
+  if (currency !== 'EUR' && currency !== 'USD') return null
+  const field = currency === 'USD' ? 'price_usd' : 'price_eur'
+  const previous = positiveAmount(a[field])
+  const current = positiveAmount(b[field])
+  if (!previous || !current || previous === current) return null
+  const amount = Math.round((current - previous) * 100) / 100
+  return { currency, amount, percent: (amount / previous) * 100 }
 }
+function positiveAmount(value: Snapshot[string] | undefined) {
+  if (typeof value !== 'number' && typeof value !== 'string') return null
+  const amount = Number(value)
+  return Number.isFinite(amount) && amount > 0 ? amount : null
+}
+export const movement = (e: Event) => priceMovement(e)?.percent ?? null
 export function eventType(e: Event) {
   const percent = movement(e)
   return percent ? (percent < 0 ? 'cut' : 'increase') : e.kind
@@ -76,7 +117,7 @@ export function changes(e: Event) {
     b = e.after
   if (!a || !b) return []
   return [...new Set([...Object.keys(a), ...Object.keys(b)])]
-    .filter((k) => a[k] !== b[k] && (e.kind === 'price_changed' ? k === 'price_eur' : k !== 'price_eur'))
+    .filter((k) => a[k] !== b[k] && (e.kind === 'price_changed') === (k === 'price_eur' || k === 'price_usd'))
     .map((k) => k.replace(/_/g, ' ') + ' · ' + (a[k] ?? '—') + ' → ' + (b[k] ?? '—'))
 }
 

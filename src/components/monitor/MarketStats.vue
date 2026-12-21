@@ -25,17 +25,19 @@ const pricing = computed(() => props.market.pricing)
   <div class="columns">
     <section>
       <h2>Daily movement</h2>
-      <p>Days with events only. First scans can include existing stock.</p>
+      <p>Asking-price edits observed by scheduled scans. Initial inventory appears in the scan log.</p>
       <button class="stat" v-for="d in days" :key="d.day" @click="$emit('day', d.day)">
         <b>{{ d.day }}</b>
-        <span class="bar"
-          ><i :style="{ width: (100 * d.new) / peak + '%' }"></i
-          ><i :style="{ width: (100 * d.withdrawn) / peak + '%' }"></i
-        ></span>
-        <span
-          >{{ d.new }} first seen · {{ d.withdrawn }} withdrawn · {{ d.cut }} cuts ·
-          {{ d.increase }} rises</span
-        >
+        <span v-if="d.completed" class="bar" aria-hidden="true">
+          <i :style="{ width: (100 * d.cut) / peak + '%' }"></i>
+          <i :style="{ width: (100 * d.increase) / peak + '%' }"></i>
+        </span>
+        <span v-if="d.completed">
+          {{ d.cut }} cuts · {{ d.increase }} rises · {{ d.new }} first seen · {{ d.withdrawn }} withdrawn
+          · {{ d.completed }} scans across {{ d.sources.size }} portals
+          <template v-if="d.baselines"> · {{ d.baselines }} initial</template>
+        </span>
+        <span v-else>No completed scans</span>
       </button>
       <p v-if="!days.length">No recorded changes in this period.</p>
       <details>
