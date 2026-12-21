@@ -40,7 +40,23 @@ export function useAdresLocationsLayer() {
             return [{ ...offer, history: [point(event.after), point(event.before)] }];
         }) ?? [];
     });
-    const kinds = computed(() => [...new Set([...(snapshot.value?.types ?? []), ...all.value.map(category)])].sort());
+    const marketKinds = shallowRef<Partial<Record<'sale' | 'rent', string[]>>>({});
+    const kinds = computed(() => [...new Set([...(marketKinds.value[sale.value ? 'sale' : 'rent'] ?? []), ...all.value.map(category)])].sort());
+    let loadingKinds = false;
+    async function loadKinds() {
+        const buying = sale.value;
+        const market = buying ? 'sale' : 'rent';
+        if (marketKinds.value[market] || loadingKinds) return;
+        loadingKinds = true;
+        try {
+            const result = await fetchMarketPage(buying, 'facets', new URLSearchParams(), AbortSignal.timeout(8000));
+            marketKinds.value = { ...marketKinds.value, [market]: result.types ?? [] };
+        } catch (error) {
+            handleAccessError(error);
+        } finally {
+            loadingKinds = false;
+        }
+    }
     const unplacedCount = computed(() => snapshot.value?.unplaced);
     const inventoryCount = computed(() => snapshot.value?.active ?? 0);
     const matchInventory = computed(() => [...all.value, ...unplaced.value]);
@@ -472,7 +488,7 @@ export function useAdresLocationsLayer() {
     }
 
     return {
-        request, currentOffer, inspect, filtered, filters, clocks, scanStatus, kinds, observedAt,
+        request, currentOffer, inspect, filtered, filters, clocks, scanStatus, kinds, loadKinds, observedAt,
         unplaced, archive, changes, failed, picked, pickOffer, clusters,
         sale, showAdresLocations, listings, matchInventory, loading, hasSnapshot, inventoryCount,
         unplacedCount, extra, extraLoading, extraFailed, loadExtra, offerHistories, historyError, loadHistory,
