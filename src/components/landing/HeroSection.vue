@@ -28,7 +28,7 @@
         <p class="hero-sub">{{ t.hero.sub }}</p>
 
         <div class="hero-actions">
-          <RouterLink to="/map" class="btn-primary">
+          <RouterLink to="/monitor" class="btn-primary">
             <span>{{ t.hero.ctaPrimary }}</span>
             <svg
               width="16"

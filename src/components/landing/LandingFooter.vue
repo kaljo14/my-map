@@ -5,7 +5,7 @@
       <span class="logo-name">Lonctus</span>
     </span>
     <span class="footer-copy">{{ t.footer.copy }}</span>
-    <RouterLink to="/map" class="footer-link">{{
+    <RouterLink to="/monitor" class="footer-link">{{
       t.footer.openMap
     }}</RouterLink>
   </footer>

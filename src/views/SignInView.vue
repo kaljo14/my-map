@@ -19,7 +19,7 @@
         v-else
         routing="path"
         path="/sign-in"
-        :fallback-redirect-url="'/monitor'"
+        force-redirect-url="/monitor"
         :appearance="{
           variables: {
             colorPrimary: '#d97757',

@@ -6,7 +6,7 @@
       <h2 class="ea-title">{{ t.access.title }}</h2>
       <p class="ea-sub">{{ t.access.sub }}</p>
 
-      <RouterLink to="/map" class="btn-primary ea-btn">{{
+      <RouterLink to="/monitor" class="btn-primary ea-btn">{{
         t.footer.openMap
       }}</RouterLink>
     </div>

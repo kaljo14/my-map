@@ -57,7 +57,6 @@ const MarketMap = defineAsyncComponent({
 const navigation = {
   overview: 'Overview',
   activity: 'Activity',
-  map: 'Map',
   watchlist: 'Watchlist',
   analytics: 'Analytics',
 }
@@ -648,7 +647,6 @@ const price = (e: Event) => {
           :to="url(id)"
           :class="{ chosen: page === id }"
           :aria-current="page === id ? 'page' : undefined"
-          @click="id === 'map' && page !== 'map' && (inventory = true)"
           >{{ label }}<sup v-if="id === 'watchlist' && updates.length">{{ updates.length }}</sup></RouterLink
         >
       </nav>
