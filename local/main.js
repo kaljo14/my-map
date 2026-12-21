@@ -87,8 +87,9 @@ watch(
       layers.toggleAdresLocations(),
       layers.toggleRetailListings(),
     ])
-    status.textContent = [
-      'April 2026 · read only',
+    status.textContent = 'April 2026 · read only'
+    const details = document.createElement('span')
+    details.textContent = ' / ' + [
       layers.adresLocations.listings.length + ' Address.bg',
       layers.retailListings.listings.length + ' BulgarianProperties (Retail)',
       omitted + ' unplaced',
@@ -96,6 +97,7 @@ watch(
         ? places.length + ' places'
         : 'No SQL backup · streets and places unavailable',
     ].join('   /   ')
+    status.append(details)
   },
 )
 router.isReady().then(() => app.mount('#app'))

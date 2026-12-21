@@ -65,7 +65,7 @@ defineProps<{
   inset: 0;
   background: radial-gradient(
     ellipse 80% 60% at 50% 100%,
-    rgba(226, 123, 53, 0.05) 0%,
+    rgba(217, 119, 87, 0.05) 0%,
     transparent 70%
   );
   pointer-events: none;
@@ -79,7 +79,7 @@ defineProps<{
   height: 400px;
   background: radial-gradient(
     ellipse,
-    rgba(226, 123, 53, 0.08) 0%,
+    rgba(217, 119, 87, 0.08) 0%,
     transparent 70%
   );
   pointer-events: none;
@@ -143,14 +143,14 @@ defineProps<{
   inset: 0;
   background: linear-gradient(
     135deg,
-    rgba(255, 255, 255, 0.15) 0%,
+    rgba(245, 240, 232, 0.15) 0%,
     transparent 60%
   );
   pointer-events: none;
 }
 .btn-primary:hover {
   transform: translateY(-2px);
-  box-shadow: 0 8px 32px rgba(226, 123, 53, 0.35);
+  box-shadow: 0 8px 32px rgba(217, 119, 87, 0.35);
 }
 .ea-btn {
   width: 100%;
@@ -160,14 +160,14 @@ defineProps<{
   padding: 16px 24px;
   letter-spacing: 0.02em;
   box-shadow:
-    0 0 0 1px rgba(226, 123, 53, 0.4),
-    0 4px 24px rgba(226, 123, 53, 0.35);
+    0 0 0 1px rgba(217, 119, 87, 0.4),
+    0 4px 24px rgba(217, 119, 87, 0.35);
   border-radius: 6px;
 }
 .ea-btn:hover {
   box-shadow:
-    0 0 0 1px rgba(226, 123, 53, 0.6),
-    0 8px 32px rgba(226, 123, 53, 0.5);
+    0 0 0 1px rgba(217, 119, 87, 0.6),
+    0 8px 32px rgba(217, 119, 87, 0.5);
   transform: translateY(-2px);
 }
 @media (max-width: 900px) {

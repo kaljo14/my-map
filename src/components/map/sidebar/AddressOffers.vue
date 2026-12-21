@@ -144,4 +144,14 @@ article .point { display:grid; gap:0; border-left:2px solid #705446; padding-lef
 time, small { color:#bdb7b1; font-size:11px; }
 .switches { gap:4px; }
 .switches button { padding:5px 1px; font-size:11px; }
+@media (max-width: 767px), (pointer: coarse) {
+  .rentals { padding: 10px 6px; font-size: 13px; overflow-wrap: anywhere; }
+  .rows { max-height: none; overflow: visible; }
+  .switches { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .switches button { font-size: 12px; }
+  input, select { font-size: 16px; }
+  input, select, button, summary { min-height: 44px; }
+  summary { padding: 12px 0; }
+  .locate { white-space: normal; }
+}
 </style>

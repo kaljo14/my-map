@@ -2,7 +2,7 @@
   <SidebarSection title="Pedestrian Network" :default-open="false" icon="directions_walk">
     <div class="toggle-row-group">
       <ToggleRow
-        label="Show All Layers"
+        skip-index label="Show All Layers"
         variant="sidebar"
         :model-value="store.pedestrianNetwork.showAnyPedestrianNetwork"
         @toggle="store.toggleAllPedestrianNetwork()"

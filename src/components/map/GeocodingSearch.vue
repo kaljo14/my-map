@@ -5,11 +5,12 @@
       <input
         v-model="query"
         type="text"
+        :aria-label="$t('search.placeholder')"
         :placeholder="$t('search.placeholder')"
         @focus="isOpen = true"
-        @keydown.escape="clearSearch"
+        @keydown.escape.stop="clearSearch"
       />
-      <button v-if="query" class="clear-btn" @click="clearSearch">
+      <button v-if="query" class="clear-btn" :aria-label="$t('workspace.reset')" @click="clearSearch">
         <span class="material-symbols-outlined">close</span>
       </button>
     </div>
@@ -17,6 +18,10 @@
       <li
         v-for="(result, i) in results"
         :key="`${result.lat},${result.lng},${i}`"
+        tabindex="0"
+        role="button"
+        @keydown.enter="selectResult(result)"
+        @keydown.space.prevent="selectResult(result)"
         @click="selectResult(result)"
       >
         <span class="material-symbols-outlined result-icon">location_on</span>
@@ -74,6 +79,8 @@ onUnmounted(() => document.removeEventListener('click', onClickOutside));
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
 }
 
+.search-input-wrapper:focus-within { outline: 2px solid #d97757; }
+
 .search-icon {
   color: rgba(245, 240, 232, 0.5);
   font-size: 18px;
@@ -92,7 +99,7 @@ input {
 }
 
 input::placeholder {
-  color: rgba(245, 240, 232, 0.4);
+  color: #b6b9c1;
 }
 
 .clear-btn {
@@ -114,6 +121,8 @@ input::placeholder {
 }
 
 .results-dropdown {
+  position: absolute;
+  inset: 100% 0 auto;
   margin-top: 4px;
   background: rgba(8, 9, 12, 0.95);
   backdrop-filter: blur(10px);

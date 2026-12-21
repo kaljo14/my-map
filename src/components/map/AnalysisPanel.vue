@@ -1,20 +1,28 @@
 <template>
   <div class="analysis-panel">
-    <div class="panel-scroll">
-      <DataLayersSection
-        :placeTypes="placeTypes"
-        :enableClustering="enableClustering"
-        :groceryTagFilters="groceryTagFilters"
-        @togglePlaceType="$emit('togglePlaceType', $event)"
-        @toggleClustering="$emit('toggleClustering')"
-        @toggleGroceryTagFilter="$emit('toggleGroceryTagFilter', $event)"
-      />
-      <MapLayersSection @startAddListing="$emit('startAddListing')" />
-      <FoodAccessSection />
-      <SofiaPlanSection />
-      <PedestrianNetworkSection />
-      <TransportSection />
-      <InfrastructureSection />
+    <div v-show="tab === 'listings'" class="panel-scroll">
+      <RetailListingsSection @startAddListing="$emit('startAddListing')" />
+    </div>
+    <div v-show="tab === 'layers'" class="panel-scroll">
+      <LayerBrowser :places="placeTypes" @toggle="$emit('togglePlaceType', $event)">
+        <DataLayersSection
+          :placeTypes="placeTypes"
+          :enableClustering="enableClustering"
+          :groceryTagFilters="groceryTagFilters"
+          @togglePlaceType="$emit('togglePlaceType', $event)"
+          @toggleClustering="$emit('toggleClustering')"
+          @toggleGroceryTagFilter="$emit('toggleGroceryTagFilter', $event)"
+        />
+        <MapLayersSection />
+        <FoodAccessSection />
+        <SofiaPlanSection />
+        <PedestrianNetworkSection />
+        <TransportSection />
+        <InfrastructureSection />
+      </LayerBrowser>
+    </div>
+    <div v-show="tab === 'tools'" class="panel-scroll">
+      <slot />
       <SpatialToolsSection
         :isDrawingMode="isDrawingMode"
         :hasActivePolygon="hasActivePolygon"
@@ -31,7 +39,7 @@
         @closeComparison="$emit('closeComparison')"
       />
     </div>
-    <div class="panel-footer">
+    <div v-show="!isMobile || tab === 'tools'" class="panel-footer">
       <MapStyleSwitcher @switch="$emit('switchBaseLayer', $event)" />
       <LanguageSwitcher />
       <button v-if="isMobile" class="logout" @click="$emit('logout')">{{ $t('common.logout') }}</button>
@@ -40,9 +48,11 @@
 </template>
 
 <script setup lang="ts">
+import LayerBrowser from './LayerBrowser.vue';
 import LanguageSwitcher from '../LanguageSwitcher.vue';
 import MapStyleSwitcher from './MapStyleSwitcher.vue';
 import DataLayersSection from './sidebar/DataLayersSection.vue';
+import RetailListingsSection from './sidebar/RetailListingsSection.vue';
 import MapLayersSection from './sidebar/MapLayersSection.vue';
 import FoodAccessSection from './sidebar/FoodAccessSection.vue';
 import SofiaPlanSection from './sidebar/SofiaPlanSection.vue';
@@ -53,6 +63,7 @@ import SpatialToolsSection from './sidebar/SpatialToolsSection.vue';
 import type { ComparisonPin } from '@/composables/useLocationComparison';
 
 defineProps<{
+  tab: 'listings' | 'layers' | 'tools';
   isMobile: boolean;
   placeTypes: Array<{ category: string; emoji: string; labelKey: string; visible: boolean }>;
   enableClustering: boolean;
@@ -85,8 +96,8 @@ defineEmits<{
 <style scoped>
 .analysis-panel {
   width: 100%;
-  height: 100%;
-  background: #08090C;
+  min-height: 0;
+  background: #111318;
   color: #f5f0e8;
   padding: 0;
   overflow: hidden;
@@ -96,7 +107,7 @@ defineEmits<{
 }
 
 .panel-scroll {
-  flex: 1;
+  flex: 1 1 auto;
   overflow-y: auto;
   min-height: 0;
 }
@@ -115,19 +126,21 @@ defineEmits<{
   flex-shrink: 0;
   padding: 10px 16px;
   border-top: 1px solid rgba(245, 240, 232, 0.07);
-  background: #08090C;
+  background: #111318;
   display: flex;
   flex-direction: row;
   gap: 8px;
 }
 
 @media (max-width: 767px), (pointer: coarse) {
-  .panel-scroll { overscroll-behavior: contain; }
+  .panel-scroll { overscroll-behavior: contain; scroll-padding-block: 12px; }
+  .panel-scroll > a { display: flex; align-items: center; min-height: 44px; padding: 0 16px; font-size: 14px; color: #ffbc98; }
+  .panel-footer :deep(button) { min-height: 44px; min-width: 44px; }
   .panel-scroll :deep(.layer-cards) {
     grid-template-columns: repeat(auto-fit, minmax(136px, 1fr));
   }
   .panel-footer {
-    padding: 8px 10px max(8px, env(safe-area-inset-bottom));
+    padding: 5px 10px;
     flex-wrap: wrap;
   }
   .panel-footer button {
@@ -147,5 +160,16 @@ defineEmits<{
     color: #d6cdc4;
   }
   .panel-scroll :deep(.section-chevron) { color: #c4b8ae; opacity: 1; }
+}
+.panel-scroll :deep(.toggle-row--sidebar:not(.active)),
+.panel-scroll :deep(.layer-card:not(.active)),
+.panel-scroll :deep(.section-title) { color: #d3d4d8; }
+.panel-scroll :deep(.section-header) { min-height: 46px; }
+.panel-scroll :deep(.section-icon-wrap) { background: transparent; color: #b6b9c1; }
+.panel-scroll :deep(.section-chevron) { color: #ccc; opacity: 1; }
+.panel-footer { align-items: center; justify-content: space-between; }
+.panel-footer :deep(button) { color: #d3d4d8; }
+@media (max-width: 767px), (pointer: coarse) {
+  .panel-scroll :deep(button), .panel-footer :deep(button) { min-height: 44px; }
 }
 </style>

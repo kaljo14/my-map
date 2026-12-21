@@ -1,4 +1,27 @@
 {
+  "workspace": {
+    "undo": "Undo",
+    "navigation": "Map controls",
+    "listings": "Listings",
+    "layers": "Layers",
+    "tools": "Tools",
+    "expand": "Expand",
+    "reduce": "Reduce",
+    "find": "Find a layer",
+    "active": "Active layers",
+    "clear": "Clear layers",
+    "empty": "No matching layers",
+    "building": "Choose a building",
+    "pick": "Select a point on the map",
+    "pins": "Pins",
+    "compare": "Compare",
+    "done": "Done",
+    "population": "Population & foot traffic",
+    "addPin": "Add pin",
+    "finish": "Finish",
+    "points": "Draw area · Points",
+    "reset": "Clear"
+  },
   "common": {
     "loading": "Loading...",
     "cancel": "Cancel",

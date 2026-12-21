@@ -7,8 +7,9 @@
       </div>
     </div>
 
+    <slot />
     <div class="header-right">
-      <div v-if="localGuest">Local guest</div>
+      <a v-if="localGuest" href="http://127.0.0.1:8891/" target="_blank" rel="noopener">Inspector ↗</a>
       <div v-else class="auth-controls">
         <RouterLink v-if="!isSignedIn" to="/sign-in" class="auth-btn login">
           {{ $t('common.login') }}
@@ -28,7 +29,7 @@ const localGuest = import.meta.env.VITE_LOCAL_GUEST === true
 
 <style scoped>
 .app-header {
-  height: 60px;
+  height: 54px;
   background: #08090c;
   border-bottom: 1px solid rgba(255, 255, 255, 0.07);
   display: flex;
@@ -36,8 +37,8 @@ const localGuest = import.meta.env.VITE_LOCAL_GUEST === true
   justify-content: space-between;
   padding: 0 16px;
   color: #f5f0e8;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.4);
-  z-index: 2000;
+  box-shadow: 0 1px 5px #0002;
+  z-index: 2100;
   position: relative;
 }
 
@@ -53,7 +54,7 @@ const localGuest = import.meta.env.VITE_LOCAL_GUEST === true
 }
 
 .logo-img {
-  height: 42px;
+  height: 34px;
   width: auto;
   display: block;
   filter: drop-shadow(
@@ -79,6 +80,7 @@ const localGuest = import.meta.env.VITE_LOCAL_GUEST === true
 }
 
 .header-right {
+  gap: 16px;
   display: flex;
   align-items: center;
 }
@@ -108,5 +110,9 @@ const localGuest = import.meta.env.VITE_LOCAL_GUEST === true
   background: #c86843;
   transform: translateY(-1px);
   box-shadow: 0 4px 12px rgba(217, 119, 87, 0.4);
+}
+@media (max-width: 767px), (pointer: coarse) {
+  .app-header { position: absolute; inset: 0 0 auto; height: 0; border: 0; }
+  .header-left, .header-right { display: none; }
 }
 </style>

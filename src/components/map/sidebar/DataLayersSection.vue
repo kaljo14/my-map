@@ -1,9 +1,10 @@
 <template>
-  <SidebarSection :title="$t('analysis.settings.title')" :default-open="true" icon="tune">
+  <SidebarSection :title="$t('analysis.settings.title')" :default-open="false" icon="tune">
     <div class="layer-cards">
       <button
         v-for="pt in placeTypes"
         :key="pt.category"
+        :aria-pressed="pt.visible"
         :class="['layer-card', { active: pt.visible }]"
         @click="$emit('togglePlaceType', pt.category)"
       >
@@ -28,7 +29,7 @@
       </div>
     </div>
     <div class="toggle-row-group">
-      <ToggleRow variant="sidebar" :label="$t('analysis.settings.enableClustering')" :model-value="enableClustering" @toggle="$emit('toggleClustering')">
+      <ToggleRow skip-index variant="sidebar" :label="$t('analysis.settings.enableClustering')" :model-value="enableClustering" @toggle="$emit('toggleClustering')">
         <template #icon>
           <span class="material-symbols-outlined">bubble_chart</span>
         </template>

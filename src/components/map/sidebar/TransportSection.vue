@@ -2,7 +2,7 @@
   <SidebarSection title="Transport & Accessibility" :default-open="false" icon="directions_transit">
     <div class="toggle-row-group">
       <ToggleRow
-        label="Show All Layers"
+        skip-index label="Show All Layers"
         variant="sidebar"
         :model-value="store.transport.showAnyTransport"
         @toggle="store.toggleAllTransport()"
