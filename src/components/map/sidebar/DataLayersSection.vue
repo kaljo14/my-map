@@ -33,7 +33,7 @@
       </div>
     </div>
     <div class="toggle-row-group">
-      <ToggleRow variant="sidebar" :label="$t('analysis.settings.enableClustering')" :model-value="enableClustering" @toggle="$emit('toggleClustering')">
+      <ToggleRow skip-index variant="sidebar" :label="$t('analysis.settings.enableClustering')" :model-value="enableClustering" @toggle="$emit('toggleClustering')">
         <template #icon>
           <span class="material-symbols-outlined">bubble_chart</span>
         </template>

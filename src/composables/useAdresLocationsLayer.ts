@@ -1,7 +1,9 @@
 import { pickingBuilding } from './buildingPicker';
-import { computed, reactive, ref, watch } from 'vue';
-import maplibregl, { type Map as MapLibreMap } from 'maplibre-gl';
-import AdresLocationsAPI, { locationLabel, mapOffer, areaLabel, category, matchListings, portalName, rentLabel, type Portal, addressLink, rentChange, sofiaDate, type AddressOffer, type AdresLocation } from '@/api/adresLocations';
+import { computed, reactive, ref, shallowRef, watch } from 'vue';
+import type { GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
+import AdresLocationsAPI, { mapOffer, category, matchListings, type Portal, type AddressOffer, type AdresLocation } from '@/api/adresLocations';
+
+import { offerId, type MapPick } from '@/api/mapResults';
 
 const PURPLE = '#7c3aed';
 const PURPLE_TRANSLUCENT = 'rgba(124, 58, 237, 0.3)';
@@ -9,10 +11,10 @@ const PURPLE_TRANSLUCENT = 'rgba(124, 58, 237, 0.3)';
 export function useAdresLocationsLayer() {
     const showAdresLocations = ref(false);
     const sale = ref(false);
-    const all = ref<AddressOffer[]>([]);
-    const archived = ref<AddressOffer[]>([]);
+    const all = shallowRef<AddressOffer[]>([]);
+    const archived = shallowRef<AddressOffer[]>([]);
     const scanStatus = ref<Partial<Record<Portal, string>>>({});
-    const clocks = ref<Record<Portal, string | null>>({ address: null, bgproperties: null, home2u: null });
+    const clocks = ref<Record<Portal, string | null>>({ address: null, bgproperties: null, home2u: null, imoti: null, imot: null });
     const filters = reactive({ source: '', kind: '', maxRent: '' as number | '', minArea: '' as number | '' });
     const kinds = computed(() => [...new Set([...all.value, ...archived.value].map(category))].sort());
     function matches(o: AddressOffer) {
@@ -28,7 +30,6 @@ export function useAdresLocationsLayer() {
     const currentOffer = computed(() => showAdresLocations.value && request.value
         ? filtered.value.find(o=>o.offer_id===request.value!.id && o.source===request.value!.source) : undefined);
     function inspect(offer?:AddressOffer, candidate?:string) {
-        activePopup?.remove();
         request.value = offer ? {source:offer.source, id:offer.offer_id, candidate} : undefined;
     }
     const archive = computed(() => archived.value.filter(matches));
@@ -37,18 +38,17 @@ export function useAdresLocationsLayer() {
     const failed = ref(false);
 
 
-    let activePopup: maplibregl.Popup | null = null;
+    const picked = shallowRef<MapPick>();
+    watch([sale, showAdresLocations, filters], () => { picked.value = undefined; });
+    const groupId = (o: AdresLocation) => o.resolution?.building_id || o.lng + ',' + o.lat;
     let cachedGeoJSON: GeoJSON.FeatureCollection | null = null;
 
     function buildGeoJSON(data: AdresLocation[]): GeoJSON.FeatureCollection {
         const groups = new Map<string, number>();
-        for (const { resolution } of data) {
-            if (resolution?.building_id) groups.set(resolution.building_id, 1 + (groups.get(resolution.building_id) ?? 0));
-        }
+        for (const o of data) groups.set(groupId(o), (groups.get(groupId(o)) ?? 0) + 1);
         const seen = new Set<string>();
         const markers = data.filter(o => {
-            const id = o.resolution?.building_id;
-            if (!id) return true;
+            const id = groupId(o);
             if (seen.has(id)) return false;
             seen.add(id);
             return true;
@@ -63,7 +63,7 @@ export function useAdresLocationsLayer() {
                 },
                 properties: {
                     confirmed: !!l.resolution?.building_id,
-                    count: groups.get(l.resolution?.building_id ?? "") ?? 0,
+                    count: groups.get(groupId(l)),
                     portal: l.source ?? "address",
                     offer_id: l.offer_id,
                     url: l.url,
@@ -81,66 +81,12 @@ export function useAdresLocationsLayer() {
         };
     }
 
-    function formatFloor(floor: number | null): string {
-        if (floor === null || floor === undefined) return '';
-        if (floor === 0) return 'Ground floor';
-        if (floor === -1) return 'Basement';
-        return `Floor ${floor}`;
-    }
-
-    function openOffer(map: MapLibreMap, offer: AdresLocation) {
-        const content = document.createElement('div');
-        content.style.cssText = 'min-width:215px;color:#18181b;padding:6px;line-height:1.6;font:14px/1.65 system-ui';
-        function line(text: string, style = '') {
-            const row = document.createElement('div');
-            row.textContent = text;
-            row.style.cssText = style;
-            content.append(row);
-        }
-        line([offer.property_type, offer.neighborhood].filter(Boolean).join(' · '), 'font-weight:700;font-size:16px');
-        line(rentLabel(offer, sale.value), 'font-weight:650');
-        line([areaLabel(offer), offer.price_per_sqm && '€' + offer.price_per_sqm.toFixed(2) + '/m²',
-            formatFloor(offer.floor ?? null)].filter(Boolean).join(' · '));
-        if (offer.vat && offer.vat !== 'unknown') line('VAT ' + offer.vat);
-        const change = rentChange(offer);
-        if (change) {
-            line(change.label + ' from €' + change.previous.price_eur?.toLocaleString() + (sale.value ? '' : '/mo'), 'font-weight:600');
-            line('Previous observation · ' + sofiaDate(change.previous.observed_at), 'color:#666;font-size:12px');
-            if (change.areaChanged) line('Area changed from ' + change.previous.area_sqm + ' m²');
-        }
-        if (offer.address_text) line(offer.address_text);
-        line(offer.resolution ? locationLabel(offer.resolution) : 'Approximate location', 'color:#666;font-size:12px');
-        if (offer.resolution && offer.resolution.status !== 'land') {
-            const button = document.createElement('button');
-            button.textContent = offer.resolution.building_id ? 'Open cadastral property' : 'Review on cadastre';
-            button.style.cssText = 'display:block;color:#096765;font-weight:600;cursor:pointer;margin:6px 0';
-            button.onclick = () => inspect(offer);
-            content.append(button);
-            if (offer.resolution.building_id) {
-                for (const other of listings.value) {
-                    if (other.resolution?.building_id !== offer.resolution.building_id ||
-                        (other.source === offer.source && other.offer_id === offer.offer_id)) continue;
-                    const more = button.cloneNode() as HTMLButtonElement;
-                    more.textContent = portalName(other.source) + ' #' + other.offer_id + ' · ' + rentLabel(other, sale.value);
-                    more.onclick = () => inspect(other);
-                    content.append(more);
-                }
-            }
-        }
-        if (offer.missing_count) line('Missing from latest scan');
-        const href = addressLink(offer.url);
-        if (href) {
-            const link = document.createElement('a');
-            link.href = href;
-            link.target = '_blank';
-            link.rel = 'noopener noreferrer';
-            link.style.cssText = 'color:#6d28d9;font-weight:600';
-            link.textContent = 'View on ' + portalName(offer.source) + ' →';
-            content.append(link);
-        }
-        activePopup?.remove();
-        activePopup = new maplibregl.Popup({ offset: 12, maxWidth: '340px' })
-            .setLngLat([offer.lng, offer.lat]).setDOMContent(content).addTo(map);
+    function pickOffer(offer: AdresLocation) {
+        const id = groupId(offer);
+        picked.value = {
+            center: [offer.lng, offer.lat],
+            ids: new Set(listings.value.filter(o => groupId(o) === id).map(offerId)),
+        };
     }
 
     let latestLoad = 0;
@@ -163,16 +109,14 @@ export function useAdresLocationsLayer() {
             archived.value = [];
             observedAt.value = null;
         }
-        activePopup?.remove();
         cachedGeoJSON = buildGeoJSON(listings.value);
     }
 
     let currentMap: MapLibreMap | null = null;
     watch(filters, () => {
-        activePopup?.remove();
         if (!cachedGeoJSON) return;
         cachedGeoJSON = buildGeoJSON(listings.value);
-        const source = currentMap?.getSource('adres-locations') as maplibregl.GeoJSONSource | undefined;
+        const source = currentMap?.getSource('adres-locations') as GeoJSONSource | undefined;
         source?.setData(cachedGeoJSON);
     });
 
@@ -241,7 +185,7 @@ export function useAdresLocationsLayer() {
                 type: 'symbol',
                 source: 'adres-locations',
                 minzoom: 14,
-                filter: ['==', ['get','confirmed'], true],
+                filter: ['>', ['get','count'], 1],
                 layout: { visibility:'none', 'text-field':['to-string',['get','count']], 'text-size':13,
                     'text-allow-overlap': true, 'text-ignore-placement':true },
                 paint: {'text-color':'#fff', 'text-halo-color':'#182c35','text-halo-width':1},
@@ -252,7 +196,7 @@ export function useAdresLocationsLayer() {
                 const feature = e.features?.[0];
                 if (!feature || pickingBuilding(map)) return;
                 const offer = listings.value.find(row => row.offer_id === feature.properties.offer_id && (row.source ?? "address") === feature.properties.portal);
-                if (offer) openOffer(map, offer);
+                if (offer) pickOffer(offer);
             });
 
             map.on('mouseenter', 'adres-locations-circle', () => {
@@ -262,7 +206,7 @@ export function useAdresLocationsLayer() {
                 map.getCanvas().style.cursor = '';
             });
         } else {
-            const source = map.getSource('adres-locations') as maplibregl.GeoJSONSource | undefined;
+            const source = map.getSource('adres-locations') as GeoJSONSource | undefined;
             if (source) source.setData(cachedGeoJSON);
         }
     }
@@ -276,11 +220,11 @@ export function useAdresLocationsLayer() {
             all.value = [];
             archived.value = [];
             scanStatus.value = {};
-            clocks.value = { address: null, bgproperties: null, home2u: null };
+            clocks.value = { address: null, bgproperties: null, home2u: null, imoti: null, imot: null };
             observedAt.value = null;
             Object.assign(filters, { source: '', kind: '', maxRent: '', minArea: '' });
             cachedGeoJSON = buildGeoJSON([]);
-            (map.getSource('adres-locations') as maplibregl.GeoJSONSource | undefined)?.setData(cachedGeoJSON);
+            (map.getSource('adres-locations') as GeoJSONSource | undefined)?.setData(cachedGeoJSON);
             showAdresLocations.value = true;
         } else {
             showAdresLocations.value = !showAdresLocations.value;
@@ -319,7 +263,7 @@ export function useAdresLocationsLayer() {
     };
 
     return {
-        request, currentOffer, inspect, filtered, filters, clocks, scanStatus, kinds, possibleMatches, observedAt, unplaced, archive, failed, openOffer,
+        request, currentOffer, inspect, filtered, filters, clocks, scanStatus, kinds, possibleMatches, observedAt, unplaced, archive, failed, picked, pickOffer,
         sale, showAdresLocations,
         listings,
         toggleAdresLocations,

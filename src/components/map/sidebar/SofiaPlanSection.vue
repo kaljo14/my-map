@@ -2,7 +2,7 @@
   <SidebarSection title="SofiaPlan" :default-open="false" icon="location_city">
     <div class="toggle-row-group">
       <ToggleRow
-        label="Show All Layers"
+        skip-index label="Show All Layers"
         variant="sidebar"
         :model-value="store.sofiaPlan.showAnySofiaPlan"
         @toggle="store.toggleAllSofiaPlan()"

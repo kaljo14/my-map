@@ -1,6 +1,7 @@
 <template>
   <button
     :class="['toggle-row', `toggle-row--${variant}`, { active: modelValue }]"
+    :aria-pressed="modelValue"
     :disabled="disabled"
     @click="$emit('toggle')"
   >
@@ -17,6 +18,8 @@
 </template>
 
 <script setup lang="ts">
+import { inject, onUnmounted } from 'vue';
+import { layerGroup, layerIndex, type LayerEntry } from '../map/layerIndex';
 import TogglePill from './TogglePill.vue';
 
 const props = defineProps<{
@@ -25,11 +28,26 @@ const props = defineProps<{
   icon?: string;
   variant?: 'sidebar' | 'control';
   disabled?: boolean;
+  skipIndex?: boolean;
 }>();
 
-defineEmits<{
+const emit = defineEmits<{
   (e: 'toggle'): void;
 }>();
+
+const index = inject(layerIndex, null);
+const group = inject(layerGroup, null);
+if (index && group && props.label && !props.skipIndex) {
+  const entry: LayerEntry = {
+    get label() { return props.label ?? ''; },
+    get group() { return group(); },
+    get active() { return props.modelValue; },
+    get disabled() { return props.disabled; },
+    toggle: () => emit('toggle'),
+  };
+  index.add(entry);
+  onUnmounted(() => index.delete(entry));
+}
 
 const pillSize = props.variant === 'control' ? 'md' : 'sm';
 </script>

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { mapResults, type MapPick, type Bounds } from '@/api/mapResults'
+import OfferPhoto from '@/components/OfferPhoto.vue'
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
@@ -23,8 +25,11 @@ import {
   localDay,
   matches,
   movement,
+  priceMovement,
+  saleRevisionMatches,
   type Market,
   type Event,
+  type Snapshot,
 } from '@/api/monitor'
 import { fetchNeighborhoodNames } from '@/api/sofiaplan'
 import { marketAreas } from '@/api/marketAreas'
@@ -34,6 +39,7 @@ import OfferDrawer from '@/components/monitor/OfferDrawer.vue'
 import MarketStats from '@/components/monitor/MarketStats.vue'
 import { useReview } from '@/components/monitor/useReview'
 
+const localInspector = import.meta.env.VITE_LOCAL_GUEST === true
 const pages = {
   overview: 'Overview',
   activity: 'Activity',
@@ -45,7 +51,11 @@ const route = useRoute(),
   router = useRouter()
 const page = computed(() => (route.params.section || 'overview') as keyof typeof pages)
 const url = (s: string) => (s === 'overview' ? '/monitor' : '/monitor/' + s)
-const portals: Portal[] = ['address', 'bgproperties', 'home2u']
+const portals = computed<Portal[]>(() => {
+  const sources: Portal[] = ['address', 'bgproperties', 'home2u', 'imot']
+  if (data.value?.clocks.imoti || data.value?.scan_status.imoti) sources.push('imoti')
+  return sources
+})
 const sale = ref(false)
 const { prefs, error: storageError, previous, pastIds, toggle } = useReview(sale)
 const data = shallowRef<Market>()
@@ -55,6 +65,7 @@ const error = ref(false),
 const period = ref('visit'),
   start = ref(localDay(now.value - 7 * 86400000)),
   end = ref(localDay(now.value))
+const filtersOpen = ref(false)
 const filters = ref(defaults()),
   kind = ref(''),
   unread = ref(false),
@@ -67,18 +78,82 @@ const selected = ref(''),
   limit = ref(50)
 const searchName = ref('')
 const inventory = ref(true)
+const resultsPane = ref<HTMLElement>()
+const bounds = shallowRef<Bounds>()
+const picked = shallowRef<MapPick>()
+const neighborhood = ref('')
+const split = computed(() => page.value === 'map' && mode.value === 'split')
+
+function updateViewport(next: Bounds) {
+  // A data refresh redraws markers without changing the visible area.
+  if (bounds.value?.every((value, i) => value === next[i])) return
+  bounds.value = next
+  if (!split.value || neighborhood.value) return
+  if (selected.value && !results.value.some(o => key(o) === selected.value)) selected.value = ''
+  if (picked.value && !results.value.some(o => picked.value?.ids.has(key(o)))) picked.value = undefined
+}
+
+function resetMapSelection() {
+  neighborhood.value = ''
+  picked.value = undefined
+  hover.value = ''
+}
+
+function revealResults() {
+  listScroll = 0
+  selected.value = ''
+  hover.value = ''
+  mode.value = 'split'
+  if (page.value !== 'map') {
+    void router.push(url('map'))
+  }
+  resultsPane.value?.scrollTo(0, 0)
+}
+function pickMarker(pick: MapPick) {
+  if (page.value !== 'map') inventory.value = fallback.value
+  neighborhood.value = ''
+  picked.value = pick
+  if (page.value !== 'map') mapView.value = { center: pick.center, zoom: mapView.value?.zoom ?? 12 }
+  focus.value = undefined
+  revealResults()
+}
+function chooseNeighborhood(name: string) {
+  if (page.value !== 'map' && name) inventory.value = fallback.value
+  focus.value = undefined
+  resetMapSelection()
+  neighborhood.value = name
+  if (name) revealResults()
+}
+const mapView = ref<{ center: [number, number]; zoom: number }>()
+function openPreviewMap() {
+  inventory.value = fallback.value
+  focus.value = undefined
+  mode.value = 'map'
+  void router.push(url('map'))
+}
 let request: AbortController | undefined
 let timer: number
-async function refresh() {
+let fullRefreshAt = 0
+async function refresh(checkRevision = false) {
   request?.abort()
   const controller = (request = new AbortController())
   busy.value = true
   try {
+    const revision = sale.value && data.value?.revision
+    if (checkRevision && revision && Date.now() - fullRefreshAt < 15 * 60_000 &&
+      await saleRevisionMatches(revision, controller.signal)) {
+      if (controller.signal.aborted) return
+      error.value = false
+      now.value = Date.now()
+      if (data.value) checkAlerts(data.value)
+      return
+    }
     const market = await fetchMarket(sale.value, controller.signal)
     if (controller.signal.aborted) return
     data.value = market
     error.value = false
     now.value = Date.now()
+    fullRefreshAt = now.value
     checkAlerts(market)
     prefs.value.last = now.value
     prefs.value.seenEvents = market.events.map((e) => e.id)
@@ -89,7 +164,7 @@ async function refresh() {
   }
 }
 function resume() {
-  if (!document.hidden && !busy.value) void refresh()
+  if (!document.hidden && !busy.value) void refresh(true)
 }
 onMounted(() => {
   void refresh()
@@ -101,6 +176,22 @@ onUnmounted(() => {
   clearInterval(timer)
   document.removeEventListener('visibilitychange', resume)
 })
+const propertyChips = computed(() => {
+  const f = filters.value
+  const labels = {
+    source: f.source ? portalName(f.source as Portal) : '',
+    type: f.type,
+    district: f.district,
+    location: f.location ? (f.location === 'mapped' ? 'Mapped' : 'No pin') : '',
+    max: 'Max €' + f.max,
+    min: 'Min ' + f.min + ' m²',
+    rate: 'Max €' + f.rate + '/m²',
+  }
+  return (Object.keys(labels) as Array<keyof typeof labels>)
+    .filter(key => f[key] !== '' && f[key] != null)
+    .map(key => ({ key, label: labels[key] }))
+})
+
 function clearEvent() {
   kind.value = ''
   unread.value = false
@@ -108,6 +199,7 @@ function clearEvent() {
   percent.value = ''
 }
 function clear() {
+  resetMapSelection()
   filters.value = defaults()
   clearEvent()
   focus.value = undefined
@@ -119,6 +211,10 @@ watch(sale, () => {
   void refresh()
 })
 watch(page, (p) => {
+  if (p !== 'map') {
+    resetMapSelection()
+    bounds.value = undefined
+  }
   if (p !== 'map' && p !== 'activity') clearEvent()
   selected.value = ''
   window.scrollTo(0, 0)
@@ -144,7 +240,10 @@ function locate(o: AddressOffer) {
     period.value = 'all'
   }
   mode.value = 'split'
-  focus.value = o
+  const pin = mapOffer(o)
+  resetMapSelection()
+  if (pin) picked.value = { center: [pin.lng, pin.lat], ids: new Set([key(o)]) }
+  focus.value = { ...o }
   void router.push(url('map'))
 }
 const offers = computed(() => data.value?.offers ?? [])
@@ -235,6 +334,36 @@ async function loadAreas() {
 onMounted(loadAreas)
 const changedAreas = computed(() => marketAreas(changed.value, areaNames.value))
 const activeAreas = computed(() => marketAreas(active.value, areaNames.value))
+const areas = computed(() => inventory.value ? activeAreas.value : changedAreas.value)
+const results = computed(() => {
+  if (!split.value) return list.value
+  if (neighborhood.value) return areas.value.get(neighborhood.value) ?? []
+  return bounds.value ? mapResults(list.value, bounds.value, picked.value) : list.value
+})
+const inPanel = computed(() => split.value && !!resultsPane.value)
+watch([bounds, picked, neighborhood], () => {
+  limit.value = 50
+  if (split.value && !selected.value) resultsPane.value?.scrollTo(0, 0)
+})
+watch([filters, inventory, kind, period], () => {
+  if (page.value === 'map') {
+    resetMapSelection()
+    selected.value = ''
+  }
+}, { deep: true, flush: 'sync' })
+watch(mode, () => {
+  selected.value = ''
+  if (mode.value !== 'split') resetMapSelection()
+})
+let listScroll = 0
+watch(selected, (id, previous) => {
+  if (id && !previous) listScroll = resultsPane.value?.scrollTop ?? 0
+})
+watch(selected, id => {
+  if (!split.value || !resultsPane.value) return
+  hover.value = ''
+  resultsPane.value.scrollTo(0, id ? 0 : listScroll)
+}, { flush: 'post' })
 function coverage(rows: AddressOffer[], areas: Map<string, AddressOffer[]>) {
   const pins = mapped(rows)
   if (!areaNames.value.length) return pins + ' pins · ' + (rows.length - pins) + ' without pins'
@@ -264,7 +393,7 @@ const scans = computed(() =>
   ),
 )
 const health = computed(() =>
-  portals.map((source) => {
+  portals.value.map((source) => {
     const clock = data.value?.clocks[source],
       status = data.value?.scan_status[source]
     const stale = clock && now.value - Date.parse(clock) > (sale.value ? 4 : 24) * 3600000
@@ -303,11 +432,19 @@ function district(d: string) {
   showInventory()
 }
 watch([filters, kind, unread, watched, period, page, inventory], () => (limit.value = 50), { deep: true })
-const price = (e: Event) => {
-  const v = e.after || e.before
+const price = (v: Snapshot | null, fallback = 'On request') => {
+  if (v?.price_usd != null) return rentLabel({ price_usd: Number(v.price_usd) }, sale.value)
   return v?.price_eur == null
-    ? 'On request'
+    ? fallback
     : rentLabel({ price_eur: Number(v.price_eur), price_from: !!v.price_from }, sale.value)
+}
+function changeLabel(e: Event) {
+  const change = priceMovement(e)
+  if (!change) return ''
+  const sign = change.amount > 0 ? '+' : '−'
+  const symbol = change.currency === 'USD' ? '$' : '€'
+  return sign + symbol + Math.abs(change.amount).toLocaleString() +
+    ' · ' + sign + Math.abs(change.percent).toFixed(1) + '%'
 }
 </script>
 <template>
@@ -320,22 +457,24 @@ const price = (e: Event) => {
           :key="id"
           :to="url(id)"
           :class="{ chosen: page === id }"
+          :aria-current="page === id ? 'page' : undefined"
           @click="id === 'map' && page !== 'map' && (inventory = true)"
           >{{ label }}<sup v-if="id === 'watchlist' && updates.length">{{ updates.length }}</sup></RouterLink
         >
+        <a v-if="localInspector" href="http://127.0.0.1:8891/" target="_blank" rel="noopener">Inspector ↗</a>
       </nav>
       <RouterLink to="/map">Map layers ↗</RouterLink>
     </header>
     <main>
       <div class="heading">
         <div>
-          <small>SOFIA &nbsp; / &nbsp; {{ sale ? 'RESIDENTIAL' : 'COMMERCIAL' }}</small>
+          <small>SOFIA &nbsp; / &nbsp; {{ sale ? 'SALES' : 'RENTALS' }}</small>
           <h1>{{ pages[page] }}</h1>
         </div>
         <div class="tools">
           <select v-model="sale" aria-label="Market">
-            <option :value="false">Commercial rentals</option>
-            <option :value="true">Apartments for sale</option>
+            <option :value="false">Rentals</option>
+            <option :value="true">Properties for sale</option>
           </select>
           <select v-model="period" aria-label="Activity period">
             <option value="visit">{{ previous ? 'Since last visit' : 'Last 24h · first visit' }}</option>
@@ -353,13 +492,13 @@ const price = (e: Event) => {
               :min="start"
               aria-label="Through"
           /></template>
-          <button aria-label="Refresh" @click="refresh" :disabled="busy">{{ busy ? '…' : '↻' }}</button>
+          <button aria-label="Refresh" @click="refresh()" :disabled="busy">{{ busy ? '…' : '↻' }}</button>
         </div>
       </div>
       <p v-if="storageError" role="alert">Browser storage unavailable. Changes may not persist.</p>
       <p v-if="error" role="alert">
         Refresh failed. {{ data ? 'Showing the last loaded data.' : 'Market unavailable.' }}
-        <button @click="refresh">Retry</button>
+        <button @click="refresh()">Retry</button>
       </p>
       <p v-else-if="!data" role="status">Loading Sofia listings…</p>
       <template v-if="data">
@@ -394,61 +533,58 @@ const price = (e: Event) => {
             placeholder="District, type or ID"
             aria-label="Search"
           />
-          <select v-model="filters.source" aria-label="Source">
-            <option value="">All portals</option>
-            <option v-for="p in portals" :key="p" :value="p">{{ portalName(p) }}</option>
-          </select>
-          <select v-model="filters.type" aria-label="Property type">
-            <option value="">All types</option>
-            <option v-for="t in types" :key="t">{{ t }}</option>
-          </select>
-          <select v-model="filters.district" aria-label="Neighborhood">
-            <option value="">All neighborhoods</option>
-            <option v-for="d in districts" :key="d">{{ d }}</option>
-          </select>
-          <select v-model="filters.location" aria-label="Location">
-            <option value="">All locations</option>
-            <option value="mapped">Mapped</option>
-            <option value="none">No pin</option>
-          </select>
+          <button :aria-expanded="filtersOpen" aria-controls="property-filters" @click="filtersOpen = !filtersOpen">
+            Filters {{ filtersOpen ? '−' : '+' }}
+          </button>
           <button @click="clear">Reset</button>
-          <details>
-            <summary>More filters &amp; save</summary>
-            <div class="tools">
-              <input
-                v-model="filters.max"
-                type="number"
-                min="0"
-                placeholder="Max €"
-                aria-label="Maximum price"
-              />
-              <input
-                v-model="filters.min"
-                type="number"
-                min="0"
-                placeholder="Min m²"
-                aria-label="Minimum area"
-              />
-              <input
-                v-model="filters.rate"
-                type="number"
-                min="0"
-                placeholder="Max €/m²"
-                aria-label="Maximum price per square metre"
-              />
-              <input v-model="searchName" placeholder="Search name" aria-label="Search name" />
-              <button @click="save" :disabled="!searchName.trim()">Save property filters</button>
-            </div>
-          </details>
-        </div>
-        <div v-if="filters.polygon?.length" class="tools">
-          Drawn area active · Save with More filters &amp; save
-          <button @click="filters.polygon = []">Clear area</button>
-        </div>
-        <div v-if="filters.max || filters.min || filters.rate" class="foot">
-          Applied · {{ filters.max ? 'Max €' + filters.max : '' }}
-          {{ filters.min ? 'Min ' + filters.min + ' m²' : '' }}
-          {{ filters.rate ? 'Max €' + filters.rate + '/m²' : '' }}
+          <button v-for="chip in propertyChips" :key="chip.key" class="filter-chip"
+            :aria-label="'Remove ' + chip.label" @click="filters[chip.key] = ''">
+            {{ chip.label }} ×
+          </button>
+          <button v-if="filters.polygon?.length" class="filter-chip" aria-label="Clear area"
+            @click="filters.polygon = []">Drawn area ×</button>
+          <div v-show="filtersOpen" id="property-filters" class="tools">
+            <select v-model="filters.source" aria-label="Source">
+              <option value="">All portals</option>
+              <option v-for="p in portals" :key="p" :value="p">{{ portalName(p) }}</option>
+            </select>
+            <select v-model="filters.type" aria-label="Property type">
+              <option value="">All types</option>
+              <option v-for="t in types" :key="t">{{ t }}</option>
+            </select>
+            <select v-model="filters.district" aria-label="Neighborhood">
+              <option value="">All neighborhoods</option>
+              <option v-for="d in districts" :key="d">{{ d }}</option>
+            </select>
+            <select v-model="filters.location" aria-label="Location">
+              <option value="">All locations</option>
+              <option value="mapped">Mapped</option>
+              <option value="none">No pin</option>
+            </select>
+            <input
+              v-model="filters.max"
+              type="number"
+              min="0"
+              placeholder="Max €"
+              aria-label="Maximum price"
+            />
+            <input
+              v-model="filters.min"
+              type="number"
+              min="0"
+              placeholder="Min m²"
+              aria-label="Minimum area"
+            />
+            <input
+              v-model="filters.rate"
+              type="number"
+              min="0"
+              placeholder="Max €/m²"
+              aria-label="Maximum price per square metre"
+            />
+            <input v-model="searchName" placeholder="Search name" aria-label="Search name" />
+            <button @click="save" :disabled="!searchName.trim()">Save property filters</button>
+          </div>
         </div>
         <p v-if="areaError && (page === 'map' || page === 'overview')" role="status" class="warning">
           Neighborhood boundaries unavailable. Pins and lists still work.
@@ -460,7 +596,7 @@ const price = (e: Event) => {
             ><small>{{ active.length - mapped(active) }} without pins</small>
           </button>
           <button
-            v-for="metric in counts.filter((c) => ['new', 'cut', 'withdrawn', 'relisted'].includes(c.id))"
+            v-for="metric in counts.filter((c) => ['new', 'cut', 'increase', 'withdrawn', 'relisted'].includes(c.id))"
             :key="metric.id"
             @click="activity(metric.id)"
             :data-kind="metric.id"
@@ -514,7 +650,8 @@ const price = (e: Event) => {
                   ><small>{{ sofiaDate(e.at) }}</small></span
                 >
                 <span
-                  ><b>{{ category(offer(e)) }} · {{ offer(e).neighborhood || 'Sofia' }}</b>
+                  ><OfferPhoto :offer="offer(e)" thumbnail />
+                  <b>{{ category(offer(e)) }} · {{ offer(e).neighborhood || 'Sofia' }}</b>
                   <small
                     >{{ portalName(e.source) }} · #{{ e.offer_id }}
                     {{ mapOffer(offer(e)) ? '' : '· No pin' }}</small
@@ -523,11 +660,11 @@ const price = (e: Event) => {
                     changes(e).join(' · ') || 'Listing refreshed'
                   }}</small>
                 </span>
-                <span class="money"
-                  ><small v-if="e.kind === 'price_changed'">{{ e.before?.price_eur ?? '—' }} →</small
-                  >{{ price(e)
-                  }}<small v-if="movement(e) != null">{{ movement(e)!.toFixed(1) }}%</small></span
-                >
+                <span class="money">
+                  <small v-if="e.kind === 'price_changed'">{{ price(e.before, '—') }} →</small>
+                  {{ price(e.after || e.before) }}
+                  <small v-if="changeLabel(e)">{{ changeLabel(e) }}</small>
+                </span>
               </button>
               <button
                 class="icon"
@@ -564,13 +701,16 @@ const price = (e: Event) => {
                 </button>
               </div>
               <MarketMap
+                v-model:view="mapView"
+                @expand="openPreviewMap"
                 :polygon="filters.polygon"
                 :offers="fallback ? active : changed"
                 :areas="fallback ? activeAreas : changedAreas"
                 :sale="sale"
                 :flags="flags"
                 highlight=""
-                @select="selected = key($event)"
+                @pick="pickMarker"
+                @update:neighborhood="chooseNeighborhood"
               />
               <p v-if="fallback" class="foot">
                 {{
@@ -585,15 +725,14 @@ const price = (e: Event) => {
               </p>
             </section>
             <section>
-              <div class="heading">
-                <h2>Portal scans</h2>
-                <small>Last success · Sofia</small>
-              </div>
-              <div class="source" v-for="h in health" :key="h.source">
-                <b>{{ portalName(h.source) }}</b
-                ><small>{{ h.clock ? sofiaDate(h.clock) : '—' }}</small
-                ><span :class="{ bad: h.state !== 'Complete' }">{{ h.state }}</span>
-              </div>
+              <details>
+                <summary>Portal scans · Last success in Sofia</summary>
+                <div class="source" v-for="h in health" :key="h.source">
+                  <b>{{ portalName(h.source) }}</b
+                  ><small>{{ h.clock ? sofiaDate(h.clock) : '—' }}</small
+                  ><span :class="{ bad: h.state !== 'Complete' }">{{ h.state }}</span>
+                </div>
+              </details>
             </section>
             <ManualListings
               v-if="!sale"
@@ -668,7 +807,7 @@ const price = (e: Event) => {
                 day.</small
               >
             </div>
-            <p>Star offers or use More filters &amp; save. Stored on this browser for this market.</p>
+            <p>Star offers or save a search under Filters. Stored on this browser for this market.</p>
             <div v-for="(s, i) in prefs.searches" :key="i" class="tools">
               <button
                 @click="
@@ -684,101 +823,122 @@ const price = (e: Event) => {
             </div>
           </section>
           <div :class="{ split: page === 'map' && mode === 'split' }">
-            <section v-if="page === 'watchlist' || mode !== 'map'" class="results">
-              <h2>{{ list.length }} offers</h2>
-              <div
-                v-for="o in list.slice(0, limit)"
-                :key="key(o)"
-                class="row"
-                :class="{ lit: hover === key(o) || (focus && key(focus) === key(o)) }"
-                @mouseenter="hover = key(o)"
-                @mouseleave="hover = ''"
-              >
-                <button class="cardrow" @click="selected = key(o)">
-                  <b>{{ category(o) }} · {{ o.neighborhood || 'Sofia' }}</b>
-                  <small
-                    >{{ portalName(o.source) }} · #{{ o.offer_id }} · {{ areaLabel(o) }}
-                    {{ mapOffer(o) ? '' : '· No pin' }}</small
-                  >
-                  {{ rentLabel(o, sale) }}
-                  <small v-if="flags.has(key(o))">{{
-                    labels[flags.get(key(o)) as keyof typeof labels]
-                  }}</small>
-                  <small
-                    >{{ o.lifecycle }}
-                    {{ o.missing_count && o.lifecycle === 'active' ? '· Missing from last scan' : '' }}</small
-                  >
+            <section v-if="page === 'watchlist' || mode !== 'map'" ref="resultsPane" class="results">
+              <div v-show="!inPanel || !current">
+                <div class="result-heading">
+                  <h2 aria-live="polite">{{ results.length }} offers</h2>
+                  <small v-if="split && !neighborhood">In map view</small>
+                </div>
+                <button v-if="split && (neighborhood || picked)" class="map-choice" @click="resetMapSelection">
+                  {{ neighborhood ? neighborhood + ' · No exact pins' : 'Nearest to selection first' }} ×
                 </button>
-                <button
-                  class="icon"
-                  aria-label="Watch offer"
-                  :aria-pressed="prefs.stars.includes(key(o))"
-                  @click="toggle(prefs.stars, key(o))"
+                <p v-if="split && !results.length" class="foot">
+                  Move the map or zoom out. <button @click="mode = 'list'">All filtered offers</button>
+                </p>
+                <div
+                  v-for="o in results.slice(0, limit)"
+                  :key="key(o)"
+                  class="row"
+                  :class="{ lit: hover === key(o) || (split && picked?.ids.has(key(o))) }"
+                  @mouseenter="hover = key(o)"
+                  @mouseleave="hover = ''"
                 >
-                  {{ prefs.stars.includes(key(o)) ? '★' : '☆' }}
-                </button>
+                  <button class="cardrow" @click="selected = key(o)">
+                    <OfferPhoto :offer="o" thumbnail />
+                    <b>{{ category(o) }} · {{ o.neighborhood || 'Sofia' }}</b>
+                    <small
+                      >{{ portalName(o.source) }} · #{{ o.offer_id }} · {{ areaLabel(o) }}
+                      {{ mapOffer(o) ? '' : '· No pin' }}</small
+                    >
+                    {{ rentLabel(o, sale) }}
+                    <small v-if="flags.has(key(o))">{{
+                      labels[flags.get(key(o)) as keyof typeof labels]
+                    }}</small>
+                    <small
+                      >{{ o.lifecycle }}
+                      {{ o.missing_count && o.lifecycle === 'active' ? '· Missing from last scan' : '' }}</small
+                    >
+                  </button>
+                  <button
+                    class="icon"
+                    aria-label="Watch offer"
+                    :aria-pressed="prefs.stars.includes(key(o))"
+                    @click="toggle(prefs.stars, key(o))"
+                  >
+                    {{ prefs.stars.includes(key(o)) ? '★' : '☆' }}
+                  </button>
+                </div>
+                <button v-if="results.length > limit" @click="limit += 50">Show more</button>
               </div>
-              <button v-if="list.length > limit" @click="limit += 50">Show more</button>
             </section>
             <MarketMap
               v-if="page === 'map'"
               v-show="mode !== 'list'"
+              v-model:view="mapView"
               class="bigmap"
               editable
+              :full-screen="mode === 'map'"
               :polygon="filters.polygon"
               @area="filters.polygon = $event"
               :offers="list"
-              :areas="inventory ? activeAreas : changedAreas"
+              :areas="areas"
+              :neighborhood="neighborhood"
+              @update:neighborhood="chooseNeighborhood"
+              @viewport="updateViewport"
+              @pick="pickMarker"
               :sale="sale"
               :flags="flags"
-              :highlight="hover || selected || (focus ? key(focus) : '')"
+              :highlight="hover || selected || picked?.ids.values().next().value || ''"
               :focus="focus"
-              @select="selected = key($event)"
               @hover="hover = $event"
             />
           </div>
         </template>
-        <OfferDrawer
-          v-if="current"
-          :key="selected"
-          :offer="current"
-          :nearby="
-            offers
-              .filter(
-                (o) =>
-                  o.neighborhood &&
-                  o.neighborhood === current?.neighborhood &&
-                  category(o) === category(current!) &&
-                  key(o) !== selected,
-              )
-              .slice(0, 5)
-          "
-          :sale="sale"
-          :events="data.events.filter((e) => key(e) === selected)"
-          :starred="prefs.stars.includes(selected)"
-          :similar="similar.get(selected) ?? []"
-          v-model="prefs.notes[selected]"
-          @star="toggle(prefs.stars, selected)"
-          @close="selected = ''"
-          @select="selected = key($event)"
-          @locate="locate(current)"
-        />
+        <Teleport v-if="current" :disabled="!inPanel" :to="resultsPane || 'body'">
+          <OfferDrawer
+            :inline="inPanel"
+            :key="selected"
+            :offer="current"
+            :nearby="
+              offers
+                .filter(
+                  (o) =>
+                    o.neighborhood &&
+                    o.neighborhood === current?.neighborhood &&
+                    category(o) === category(current!) &&
+                    key(o) !== selected,
+                )
+                .slice(0, 5)
+            "
+            :sale="sale"
+            :events="data.events.filter((e) => key(e) === selected)"
+            :starred="prefs.stars.includes(selected)"
+            :similar="similar.get(selected) ?? []"
+            v-model="prefs.notes[selected]"
+            @star="toggle(prefs.stars, selected)"
+            @close="selected = ''"
+            @select="selected = key($event)"
+            @locate="locate(current)"
+          />
+        </Teleport>
       </template>
     </main>
   </div>
 </template>
 <style>
 .monitor {
-  --line: #dce4ec;
-  --ink: #122b42;
-  --teal: #00776f;
-  background: #f2f5f8;
+  --line: #433b35;
+  --panel: #1b1918;
+  --hover: #32251f;
+  --ink: var(--color-text);
+  --accent: var(--color-accent);
+  background: #121112;
   min-height: 100dvh;
   color: var(--ink);
   font:
     14px/1.5 system-ui,
     sans-serif;
-  color-scheme: light;
+  color-scheme: dark;
 }
 .monitor * {
   box-sizing: border-box;
@@ -795,15 +955,15 @@ const price = (e: Event) => {
   gap: 12px;
 }
 .monitor header {
-  background: #10263b;
+  background: var(--color-bg);
   padding: 0 4vw;
   justify-content: space-between;
-  color: white;
+  color: var(--ink);
 }
 .monitor .brand {
   font-size: 21px;
   font-weight: 750;
-  color: white;
+  color: var(--ink);
   letter-spacing: -0.7px;
   gap: 7px;
 }
@@ -813,11 +973,11 @@ const price = (e: Event) => {
   object-fit: contain;
 }
 .monitor a {
-  color: var(--teal);
+  color: var(--accent);
   font-weight: 600;
 }
 .monitor header a {
-  color: #c3d1de;
+  color: var(--color-muted-light);
   white-space: nowrap;
 }
 .monitor nav a {
@@ -826,12 +986,12 @@ const price = (e: Event) => {
 }
 .monitor header a:hover,
 .monitor nav .chosen {
-  color: white;
-  border-color: #51d7c0;
+  color: var(--ink);
+  border-color: var(--accent);
 }
 .monitor sup {
-  background: #81ead7;
-  color: #10263b;
+  background: var(--accent);
+  color: var(--color-bg);
   padding: 1px 5px;
   border-radius: 20px;
   margin-left: 4px;
@@ -869,7 +1029,7 @@ const price = (e: Event) => {
 .monitor small,
 .monitor .foot,
 .monitor section p {
-  color: #576c7e;
+  color: var(--color-muted-light);
   font-size: 12px;
   font-weight: 450;
   letter-spacing: 0;
@@ -885,7 +1045,7 @@ const price = (e: Event) => {
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 1.6px;
-  color: var(--teal);
+  color: var(--accent);
 }
 .monitor .tools {
   gap: 8px;
@@ -896,7 +1056,7 @@ const price = (e: Event) => {
 .monitor input:not([type='checkbox']),
 .monitor textarea {
   color: var(--ink);
-  background: white;
+  background: var(--panel);
   border: 1px solid var(--line);
   font: 550 13px/1.45 system-ui;
   border-radius: 8px;
@@ -910,22 +1070,34 @@ const price = (e: Event) => {
   width: 138px;
 }
 .monitor input {
-  accent-color: var(--teal);
+  accent-color: var(--accent);
 }
 .monitor button:disabled {
   opacity: 0.55;
 }
 .monitor button:hover:not(:disabled),
 .monitor select:hover {
-  border-color: var(--teal);
+  border-color: var(--accent);
 }
 .monitor .filters,
 .monitor .strip {
   margin-bottom: 18px;
 }
+.monitor #property-filters {
+  flex-basis: 100%;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.monitor .filters .filter-chip {
+  border-radius: 22px;
+  font-weight: 500;
+  color: var(--accent);
+}
+.monitor .filters button[aria-expanded=true] { border-color: var(--accent); }
 .monitor details summary {
   cursor: pointer;
-  color: var(--teal);
+  color: var(--accent);
   font-size: 13px;
   font-weight: 600;
   padding: 8px;
@@ -935,17 +1107,17 @@ const price = (e: Event) => {
 }
 .monitor .metrics {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
   margin-bottom: 20px;
 }
 .monitor section,
 .monitor .metrics button {
   border: 1px solid var(--line);
-  background: white;
+  background: var(--panel);
   border-radius: 14px;
   padding: 18px 20px;
-  box-shadow: 0 2px 3px #142c4503;
+  box-shadow: 0 2px 3px #0002;
   min-width: 0;
   text-align: left;
 }
@@ -958,7 +1130,7 @@ const price = (e: Event) => {
   position: absolute;
   inset: 0 auto 0 0;
   width: 4px;
-  background: var(--tone, #203f62);
+  background: var(--tone, var(--accent));
 }
 .monitor strong {
   font-size: 32px;
@@ -967,24 +1139,24 @@ const price = (e: Event) => {
   color: var(--tone);
 }
 .monitor [data-kind='new'] {
-  --tone: #007769;
-  --wash: #dcf6ef;
+  --tone: #8fc5a1;
+  --wash: #20352b;
 }
 .monitor [data-kind='cut'] {
-  --tone: #185fa4;
-  --wash: #e4f2ff;
+  --tone: #9bc7ec;
+  --wash: #213244;
 }
 .monitor [data-kind='withdrawn'] {
-  --tone: #b03748;
-  --wash: #fcebf0;
+  --tone: #f7988f;
+  --wash: #442523;
 }
 .monitor [data-kind='relisted'] {
-  --tone: #7247ae;
-  --wash: #f0eafa;
+  --tone: #c6afe5;
+  --wash: #342a40;
 }
 .monitor [data-kind='increase'] {
-  --tone: #995112;
-  --wash: #fff2df;
+  --tone: #efb875;
+  --wash: #402e1e;
 }
 .monitor .columns,
 .monitor .split {
@@ -1000,14 +1172,14 @@ const price = (e: Event) => {
 }
 .monitor .row,
 .monitor .source {
-  border-top: 1px solid #e8edf2;
+  border-top: 1px solid var(--line);
   padding: 13px 0;
   gap: 6px;
   margin: 0;
 }
 .monitor .row:hover,
 .monitor .lit {
-  background: #f2faf9;
+  background: var(--hover);
 }
 .monitor button.event,
 .monitor button.cardrow,
@@ -1040,8 +1212,8 @@ const price = (e: Event) => {
 }
 .monitor .row .tag {
   display: inline-block;
-  background: var(--wash, #edf1f7);
-  color: var(--tone, #435d77);
+  background: var(--wash, var(--color-bg-elevated));
+  color: var(--tone, var(--color-muted-light));
   padding: 4px 8px;
   border-radius: 6px;
   font-size: 12px;
@@ -1051,32 +1223,32 @@ const price = (e: Event) => {
   width: 32px;
   min-height: 34px;
   text-align: center;
-  color: var(--teal);
+  color: var(--accent);
 }
 .monitor .seen {
   opacity: 0.72;
 }
 .monitor .source {
   font-size: 12px;
-  color: var(--teal);
+  color: var(--accent);
 }
 .monitor .source b {
   color: var(--ink);
 }
 .monitor button.primary {
-  background: var(--teal);
-  color: white;
-  border-color: var(--teal);
+  background: var(--accent);
+  color: var(--color-bg);
+  border-color: var(--accent);
 }
 .monitor .bad,
 .monitor [role='alert'],
 .monitor .warning {
-  color: #9e4510;
+  color: #efb875;
 }
 .monitor [role='alert'],
 .monitor .warning {
   padding: 10px 14px;
-  background: #fff2db;
+  background: #402e1e;
   border-radius: 10px;
   margin-bottom: 14px;
 }
@@ -1090,6 +1262,8 @@ const price = (e: Event) => {
 .monitor .bigmap {
   height: 68dvh;
 }
+.monitor .result-heading { display: flex; align-items: baseline; justify-content: space-between; }
+.monitor .map-choice { margin: 8px 0; color: var(--accent); }
 .monitor .split .results {
   max-height: 68dvh;
   overflow: auto;
@@ -1126,8 +1300,10 @@ const price = (e: Event) => {
     width: 100%;
   }
   .monitor nav a {
-    padding: 13px 9px;
-    font-size: 13px;
+    padding: 13px 4px;
+    font-size: clamp(11px, 3.25vw, 14px);
+    flex: 1;
+    text-align: center;
   }
   .monitor main {
     padding: 15px 12px;
@@ -1164,8 +1340,45 @@ const price = (e: Event) => {
   .monitor .tools > * {
     min-width: 0;
   }
-  .monitor .filters select {
-    max-width: 48%;
+  .monitor .tools :focus-visible { outline: 2px solid #ffbc98; outline-offset: 2px; }
+  .monitor .tools button, .monitor button.icon { min-height: 44px; }
+  .monitor button.icon { width: 44px; }
+  .monitor input:not([type='checkbox']), .monitor select, .monitor textarea {
+    min-height: 44px;
+    font-size: 16px;
+    padding: 8px;
+  }
+  .monitor main > .heading { position: relative; }
+  .monitor main > .heading .tools {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .monitor main > .heading button[aria-label="Refresh"] {
+    position: absolute;
+    top: 4px;
+    right: 0;
+    width: 44px;
+    font-size: 20px;
+    padding: 0;
+  }
+  .monitor main > .heading :is(select, input) { width: 100%; max-width: none; }
+  .monitor .filters input[type=search] { flex: 1 1 126px; }
+  .monitor .filters > button { padding-inline: 8px; }
+  .monitor #property-filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 8px;
+    background: #ffffff04;
+  }
+  .monitor #property-filters > * { width: 100%; max-width: none; }
+  .monitor #property-filters :is(button, [aria-label="Neighborhood"], [aria-label="Location"]) {
+    grid-column: 1 / -1;
+  }
+  @media (max-width: 410px) {
+    .monitor main > .heading select { grid-column: 1 / -1; }
+    .monitor .filters input[type=search] { flex-basis: 100%; }
+    .monitor .filters > button:not(.filter-chip) { flex: 1 0 42%; }
   }
   .monitor h1 {
     font-size: 26px;

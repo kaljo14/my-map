@@ -33,7 +33,7 @@ defineProps<{
   line-height: 0.5;
   color: var(--orange-dim);
   margin-bottom: 24px;
-  border: 1px solid rgba(226, 123, 53, 0.08);
+  border: 1px solid rgba(217, 119, 87, 0.08);
   border-radius: 50%;
   width: 80px;
   height: 80px;

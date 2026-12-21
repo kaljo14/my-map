@@ -8,7 +8,16 @@
   .material-symbols-outlined{display:none!important}
   *{box-sizing:border-box;margin:0}body{font-family:system-ui}
   #status{position:fixed;bottom:6px;left:8px;max-width:80%;background:#102039;color:white;
-    padding:6px 12px;border-radius:8px;font:12px/1.5 system-ui;z-index:1000;pointer-events:none}</style>
+    padding:6px 12px;border-radius:8px;font:12px/1.5 system-ui;z-index:1000;pointer-events:none}
+  @media (max-width:767px), (pointer:coarse) {
+    #status{top:64px;bottom:auto;left:10px;max-width:calc(100% - 82px);padding:4px 8px;
+      background:#102039cf}
+    #status span{display:none}
+    .section-icon-wrap,.toggle-row-icon:has(.material-symbols-outlined){display:none!important}
+    .section-header::after{content:"";width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}
+    .section-header[aria-expanded=true]::after{transform:rotate(225deg)}
+    body:has(.dock.open) #status{display:none}
+  }</style>
 </head>
 <body>
   <div id="app"></div><div id="status">Loading April 2026 snapshot…</div>

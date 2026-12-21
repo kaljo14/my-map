@@ -13,7 +13,7 @@
     <div v-if="totalCount === 0" class="empty-state">
       <span class="material-symbols-outlined empty-icon">hexagon</span>
       <p>No visible places found in the selected area.</p>
-      <p class="empty-hint">Try enabling more layers in the sidebar.</p>
+      <p class="empty-hint">Open Layers to show more places.</p>
     </div>
 
     <!-- Category breakdown -->

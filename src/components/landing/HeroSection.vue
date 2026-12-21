@@ -199,7 +199,7 @@ function onHeroMouseLeave() {
     ),
     radial-gradient(
       ellipse at 30% 40%,
-      rgba(226, 123, 53, 0.07) 0%,
+      rgba(217, 119, 87, 0.07) 0%,
       transparent 60%
     );
   pointer-events: none;
@@ -262,18 +262,18 @@ function onHeroMouseLeave() {
   height: 7px;
   border-radius: 50%;
   background: var(--orange);
-  box-shadow: 0 0 0 0 rgba(226, 123, 53, 0.4);
+  box-shadow: 0 0 0 0 rgba(217, 119, 87, 0.4);
   animation: pulse 2s infinite;
 }
 @keyframes pulse {
   0% {
-    box-shadow: 0 0 0 0 rgba(226, 123, 53, 0.5);
+    box-shadow: 0 0 0 0 rgba(217, 119, 87, 0.5);
   }
   70% {
-    box-shadow: 0 0 0 8px rgba(226, 123, 53, 0);
+    box-shadow: 0 0 0 8px rgba(217, 119, 87, 0);
   }
   100% {
-    box-shadow: 0 0 0 0 rgba(226, 123, 53, 0);
+    box-shadow: 0 0 0 0 rgba(217, 119, 87, 0);
   }
 }
 .hero-title {
@@ -293,7 +293,7 @@ function onHeroMouseLeave() {
 }
 .title-em {
   font-style: normal;
-  background: linear-gradient(135deg, #e27b35 0%, #f0a060 60%, #d46020 100%);
+  background: linear-gradient(135deg, var(--color-accent) 0%, #efa486 60%, var(--color-accent-dark) 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
@@ -304,8 +304,8 @@ function onHeroMouseLeave() {
 .hero-center-logo {
   height: 340px;
   width: auto;
-  filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.4))
-    drop-shadow(0 12px 24px rgba(226, 123, 53, 0.35));
+  filter: drop-shadow(0 0 1px rgba(245, 240, 232, 0.4))
+    drop-shadow(0 12px 24px rgba(217, 119, 87, 0.35));
 }
 .hero-sub {
   font-size: 1.1rem;
@@ -349,14 +349,14 @@ function onHeroMouseLeave() {
   inset: 0;
   background: linear-gradient(
     135deg,
-    rgba(255, 255, 255, 0.15) 0%,
+    rgba(245, 240, 232, 0.15) 0%,
     transparent 60%
   );
   pointer-events: none;
 }
 .btn-primary:hover {
   transform: translateY(-2px);
-  box-shadow: 0 8px 32px rgba(226, 123, 53, 0.35);
+  box-shadow: 0 8px 32px rgba(217, 119, 87, 0.35);
 }
 .btn-ghost {
   display: inline-flex;
@@ -367,9 +367,9 @@ function onHeroMouseLeave() {
   font-weight: 500;
   text-decoration: none;
   padding: 12px 22px;
-  border: 1px solid rgba(255, 255, 255, 0.25);
+  border: 1px solid rgba(245, 240, 232, 0.25);
   border-radius: 4px;
-  background: rgba(255, 255, 255, 0.06);
+  background: rgba(245, 240, 232, 0.06);
   transition:
     color 0.2s,
     border-color 0.2s,
@@ -378,7 +378,7 @@ function onHeroMouseLeave() {
 .btn-ghost:hover {
   color: var(--text);
   border-color: var(--orange);
-  background: rgba(226, 123, 53, 0.08);
+  background: rgba(217, 119, 87, 0.08);
 }
 .hero-meta {
   display: flex;
@@ -500,7 +500,7 @@ function onHeroMouseLeave() {
     margin-bottom: 28px;
   }
   .hero-center-logo {
-    height: clamp(160px, 45vw, 260px);
+    height: clamp(86px, 16svh, 150px);
   }
   .hero-logo-wrap {
     margin-bottom: 28px;

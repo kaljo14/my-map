@@ -72,7 +72,9 @@ services:
     environment:
       LOCAL_MAP: "1"
       PGPASSWORD: local-only
+      INGEST_ARCHIVE_DIR: ${INGEST_ARCHIVE_DIR:-}
     volumes:
+      - &scan-archive scan-archive:/scan-archive
       - ${GEOPULSE_ROOT:-../../geopulse-home2u}/scraper/scrape_address.py:/app/scraper/scrape_address.py:ro
     depends_on:
       api:
@@ -87,6 +89,7 @@ services:
   bgproperties-collector: &bg-job
     <<: *address-job
     volumes:
+      - *scan-archive
       - ${GEOPULSE_ROOT:-../../geopulse-home2u}/scraper/scrape_address.py:/app/scraper/scrape_address.py:ro
       - ${GEOPULSE_ROOT:-../../geopulse-home2u}/scraper/scrape_bgproperties.py:/app/scraper/scrape_bgproperties.py:ro
     entrypoint: ["/ingest", "collect", "--source", "bgproperties", "--live", "--local-compose"]
@@ -100,6 +103,8 @@ services:
   home2u-collector: &home2u-job
     <<: *address-job
     volumes:
+      - *scan-archive
+      - ${GEOPULSE_ROOT:-../../geopulse-home2u}/scraper/scrape_address.py:/app/scraper/scrape_address.py:ro
       - ${GEOPULSE_ROOT:-../../geopulse-home2u}/scraper/scrape_home2u.py:/app/scraper/scrape_home2u.py:ro
     entrypoint: ["/ingest", "collect", "--source", "home2u", "--live", "--local-compose"]
 
@@ -114,6 +119,7 @@ services:
     profiles: []
     restart: unless-stopped
     volumes:
+      - *scan-archive
       - ${GEOPULSE_ROOT:-../../geopulse-home2u}/scraper/scrape_address.py:/app/scraper/scrape_address.py:ro
       - ${GEOPULSE_ROOT:-../../geopulse-home2u}/scraper/scrape_bgproperties.py:/app/scraper/scrape_bgproperties.py:ro
       - ${GEOPULSE_ROOT:-../../geopulse-home2u}/scraper/scrape_home2u.py:/app/scraper/scrape_home2u.py:ro
@@ -127,6 +133,34 @@ services:
   home2u-sale-scheduler:
     <<: *sale-job
     entrypoint: ["/ingest", "schedule-local", "home2u_sale"]
+
+  imoti-scheduler: &imoti-job
+    <<: *address-job
+    profiles: []
+    restart: unless-stopped
+    volumes:
+      - *scan-archive
+      - ${GEOPULSE_ROOT:-../../geopulse-home2u}/scraper/scrape_address.py:/app/scraper/scrape_address.py:ro
+      - ${GEOPULSE_ROOT:-../../geopulse-home2u}/scraper/scrape_imoti.py:/app/scraper/scrape_imoti.py:ro
+    entrypoint: ["/ingest", "schedule-local", "imoti"]
+
+  imoti-sale-scheduler:
+    <<: *imoti-job
+    entrypoint: ["/ingest", "schedule-local", "imoti_sale"]
+
+  imot-scheduler: &imot-job
+    <<: *address-job
+    profiles: []
+    restart: unless-stopped
+    volumes:
+      - *scan-archive
+      - ${GEOPULSE_ROOT:-../../geopulse-home2u}/scraper/scrape_address.py:/app/scraper/scrape_address.py:ro
+      - ${GEOPULSE_ROOT:-../../geopulse-home2u}/scraper/scrape_imot.py:/app/scraper/scrape_imot.py:ro
+    entrypoint: ["/ingest", "schedule-local", "imot"]
+
+  imot-sale-scheduler:
+    <<: *imot-job
+    entrypoint: ["/ingest", "schedule-local", "imot_sale"]
 
   martin:
     # Martin 2.1 requires a newer PostGIS than this local database.
@@ -144,3 +178,4 @@ services:
       - "127.0.0.1:13000:3000"
 volumes:
   pgdata:
+  scan-archive:

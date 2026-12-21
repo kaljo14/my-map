@@ -39,7 +39,7 @@ for (const market of ['rental', 'sale']) {
     if (i) assert(Date.parse(e.at) <= Date.parse(events[i - 1].at))
     if (e.kind === 'withdrawn') assert(e.before && !e.after)
   }
-  const origins = { home2u: 'https://home2u.bg', address: 'https://address.bg', bgproperties: 'https://www.bulgarianproperties.com' }
+  const origins = { imot: 'https://www.imot.bg', imoti: 'https://imoti.bg', home2u: 'https://home2u.bg', address: 'https://address.bg', bgproperties: 'https://www.bulgarianproperties.com' }
   for (const source of Object.keys(origins)) {
     assert(Object.hasOwn(clocks, source))
     if (clocks[source]) assert(offers.some(o => o.source === source))

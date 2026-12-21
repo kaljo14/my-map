@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OfferPhoto from '@/components/OfferPhoto.vue'
 import { onMounted, ref } from 'vue'
 import {
   addressLink,
@@ -12,7 +13,8 @@ import {
   type AddressOffer,
 } from '@/api/adresLocations'
 import { changes, eventType, labels, type Event } from '@/api/monitor'
-defineProps<{
+const props = defineProps<{
+  inline?: boolean
   offer: AddressOffer
   events: Event[]
   sale: boolean
@@ -23,14 +25,18 @@ defineProps<{
 const note = defineModel<string>()
 defineEmits<{ close: []; star: []; locate: []; select: [o: AddressOffer] }>()
 const box = ref<HTMLDialogElement>()
-onMounted(() => box.value?.showModal())
+onMounted(() => {
+  if (!props.inline) box.value?.showModal()
+})
 </script>
 <template>
-  <dialog ref="box" @cancel.prevent="$emit('close')" @click.self="$emit('close')" aria-label="Offer details">
+  <component :is="inline ? 'div' : 'dialog'" ref="box" :class="{ inline }"
+    @keydown.esc="inline && $emit('close')" @cancel.prevent="$emit('close')" @click.self="$emit('close')" aria-label="Offer details">
     <article>
-      <button style="float: right" @click="$emit('close')">Close ×</button>
+      <button style="float: right" @click="$emit('close')">{{ inline ? '← Offers' : 'Close ×' }}</button>
       <small>{{ portalName(offer.source) }} · #{{ offer.offer_id }}</small>
       <h2>{{ category(offer) }} · {{ offer.neighborhood || 'Sofia' }}</h2>
+      <OfferPhoto :offer="offer" />
       <p>{{ rentLabel(offer, sale) }} · {{ areaLabel(offer) || 'Area unknown' }} · {{ offer.lifecycle }}</p>
       <p v-if="offer.missing_count && offer.lifecycle === 'active'">Missing from latest scan</p>
       <p>
@@ -47,6 +53,16 @@ onMounted(() => box.value?.showModal())
           rel="noopener noreferrer"
           >Original offer ↗</a
         >
+        <template v-for="(link, i) in offer.reposts" :key="link">
+          <a v-if="addressLink(link)" :href="addressLink(link)" target="_blank" rel="noopener noreferrer">
+            Matching ad {{ i + 1 }} ↗
+          </a>
+        </template>
+        <template v-for="other in offer.other_listings" :key="other.url">
+          <a v-if="addressLink(other.url)" :href="addressLink(other.url)" target="_blank" rel="noopener noreferrer">
+            Also on {{ portalName(other.source) }} ↗
+          </a>
+        </template>
       </div>
       <h3>Notes on this device</h3>
       <textarea v-model="note" aria-label="Notes" rows="3"></textarea>
@@ -74,9 +90,10 @@ onMounted(() => box.value?.showModal())
         <div v-for="change in changes(e)" :key="change">{{ change }}</div>
       </div>
     </article>
-  </dialog>
+  </component>
 </template>
 <style scoped>
+.inline article { padding: 4px; }
 dialog {
   position: fixed;
   inset: 0 0 0 auto;
@@ -88,10 +105,10 @@ dialog {
   padding: 0;
   border: 0;
   color: inherit;
-  background: white;
+  background: var(--panel);
 }
 dialog::backdrop {
-  background: #10243f60;
+  background: #08090c99;
 }
 article {
   min-height: 100%;
@@ -112,7 +129,7 @@ textarea {
 }
 .line {
   padding: 9px 0;
-  border-top: 1px solid #e6eaef;
+  border-top: 1px solid var(--line);
 }
 small {
   display: block;

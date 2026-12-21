@@ -154,7 +154,7 @@ function onCardLeave(i: number) {
   align-items: center;
   justify-content: center;
   margin-bottom: 20px;
-  border: 1px solid rgba(226, 123, 53, 0.15);
+  border: 1px solid rgba(217, 119, 87, 0.15);
 }
 .feature-icon {
   font-size: 20px !important;

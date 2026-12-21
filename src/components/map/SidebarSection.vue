@@ -17,7 +17,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
+import { layerGroup } from './layerIndex';
+import { provide, ref } from 'vue';
 
 const props = defineProps<{
   title: string;
@@ -26,7 +27,9 @@ const props = defineProps<{
   icon?: string;
 }>();
 
+provide(layerGroup, () => props.title);
 const open = ref(props.defaultOpen ?? true);
+defineExpose({ expand: () => { open.value = true; } });
 </script>
 
 <style scoped>

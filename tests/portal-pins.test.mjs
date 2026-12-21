@@ -110,3 +110,21 @@ test('monitor, companion map and legacy fallback sanitize both markets before di
   }
   assert.equal((await api.getListings())[0].lat, null)
 })
+
+test('sale revision polling supports unchanged, outdated and unsupported responses', async (t) => {
+  const { default: http } = await import('../src/api/httpClient.ts')
+  const { saleRevisionMatches } = await import('../src/api/monitor.ts')
+  const signal = new AbortController().signal
+  const replies = [
+    new Response('{"revision":"old"}', { headers: { 'X-Market-Revision': '1' } }),
+    new Response('{"revision":"new"}', { headers: { 'X-Market-Revision': '1' } }),
+    new Response('{"offers":[]}'),
+    new Response('invalid', { headers: { 'X-Market-Revision': '1' } }),
+  ]
+  t.mock.method(http, 'get', async (url) => {
+    assert.equal(url, '/api/sale-offers?status=1')
+    return replies.shift()
+  })
+  assert.equal(await saleRevisionMatches('old', signal), true)
+  for (let n = 0; n < 3; n++) assert.equal(await saleRevisionMatches('old', signal), false)
+})

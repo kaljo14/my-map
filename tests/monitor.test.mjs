@@ -2,19 +2,58 @@ import { register } from 'node:module'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 register('./source-loader.mjs', import.meta.url)
-const { eventType, changes, matches, defaults, inPeriod, key } = await import('../src/api/monitor.ts')
+const { eventType, changes, matches, defaults, inPeriod, key, priceMovement, dailyMovement } = await import('../src/api/monitor.ts')
 
 test('compare like-for-like prices and separate multiple transitions', () => {
-  const before = { price_eur: '1000', vat: 'included', floor: 0 }
-  const after = { ...before, price_eur: '900', floor: 1 }
+  const before = { price_eur: '1000', vat: 'included', floor: 0, area_sqm: '40.00' }
+  const after = { ...before, price_eur: '900' }
   const e = { kind: 'price_changed', before, after }
   assert.equal(eventType(e), 'cut')
   assert.equal(eventType({ ...e, before: after, after: before }), 'increase')
-  for (const field of [{ vat: 'excluded' }, { price_from: true }, { price_eur: null }, { currency: 'BGN' }])
+  for (const field of [
+    { vat: 'excluded' }, { price_from: true }, { price_eur: null }, { price_eur: -1 },
+    { price_eur: 'Infinity' }, { currency: 'BGN' }, { area_sqm: '50' }, { area_max_sqm: '60' }, { floor: 1 },
+  ])
     assert.equal(eventType({ ...e, after: { ...after, ...field } }), 'price_changed')
-  assert.deepEqual(changes({ ...e, kind: 'terms_changed' }), ['floor · 0 → 1'])
+  assert.deepEqual(changes({ ...e, kind: 'terms_changed', after: { ...after, floor: 1 } }), ['floor · 0 → 1'])
   assert.equal(eventType({ ...e, kind: 'relisted' }), 'relisted')
   assert.equal(eventType({ ...e, kind: 'withdrawn', after: null }), 'withdrawn')
+})
+
+test('daily movement distinguishes first inventory, a quiet scan and failed coverage', () => {
+  const at = '2026-07-02T21:15:00Z'
+  const next = '2026-07-03T21:15:00Z'
+  const later = '2026-07-04T21:15:00Z'
+  const scans = [
+    { at, source: 'imot', status: 'complete', baseline: true },
+    { at: next, source: 'imot', status: 'complete' },
+    { at: later, source: 'imot', status: 'failed' },
+  ]
+  const before = { price_eur: 100000, currency: 'EUR', area_sqm: '50' }
+  const events = [
+    { at, kind: 'new', baseline: true },
+    { at, kind: 'price_changed', before, after: { ...before, price_eur: 110000 } },
+    { at, kind: 'price_changed', before, after: { ...before, price_eur: 90000 } },
+    { at, kind: 'price_changed', before, after: { ...before, price_eur: 90000, area_sqm: '45' } },
+  ]
+  const rows = dailyMovement(events, scans)
+  assert.deepEqual(rows.map(({ day, completed, baselines, new: added, cut, increase }) =>
+    [day, completed, baselines, added, cut, increase]), [
+    ['2026-07-05', 0, 0, 0, 0, 0],
+    ['2026-07-04', 1, 0, 0, 0, 0],
+    ['2026-07-03', 1, 1, 0, 1, 1],
+  ])
+})
+
+test('Imot price movements retain native USD amounts and reject currency changes', () => {
+  const before = { price_eur: null, price_usd: '200000', currency: 'USD', area_sqm: '60' }
+  const after = { ...before, price_usd: '210000', area_sqm: 60 }
+  const e = { kind: 'price_changed', before, after }
+  assert.deepEqual(priceMovement(e), { currency: 'USD', amount: 10000, percent: 5 })
+  assert.equal(eventType(e), 'increase')
+  assert.deepEqual(changes(e), ['price usd · 200000 → 210000'])
+  assert.equal(priceMovement({ ...e, after: { ...after, currency: 'EUR', price_eur: 210000 } }), null)
+  assert.equal(priceMovement({ ...e, before: { ...before, area_sqm: '' } }), null)
 })
 test('Sofia date boundaries, visit cutoff and rolling periods', () => {
   const now = Date.parse('2026-07-02T02:00:00Z')

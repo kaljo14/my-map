@@ -1,29 +1,18 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { portalName, sofiaDate, type AddressOffer } from '@/api/adresLocations'
-import { eventType, localDay, type Scan, type Event } from '@/api/monitor'
+import { dailyMovement, type Scan, type Event } from '@/api/monitor'
 const props = defineProps<{ events: Event[]; scans: Scan[]; offers: AddressOffer[]; sale: boolean }>()
 defineEmits<{ day: [day: string]; district: [name: string] }>()
-const days = computed(() => {
-  const rows = new Map<
-    string,
-    { day: string; new: number; withdrawn: number; cut: number; increase: number }
-  >()
-  for (const e of props.events) {
-    const day = localDay(Date.parse(e.at))
-    const row = rows.get(day) ?? { day, new: 0, withdrawn: 0, cut: 0, increase: 0 }
-    const type = eventType(e)
-    if (type === 'new' || type === 'withdrawn' || type === 'cut' || type === 'increase') row[type]++
-    rows.set(day, row)
-  }
-  return [...rows.values()]
-})
-const peak = computed(() => Math.max(1, ...days.value.map((d) => d.new + d.withdrawn)))
+const days = computed(() => dailyMovement(props.events, props.scans))
+const peak = computed(() => Math.max(1, ...days.value.map((d) => d.cut + d.increase)))
 const districts = computed(() => {
   const groups = new Map<string, AddressOffer[]>()
   for (const o of props.offers) {
     const name = o.neighborhood
-    if (name) groups.set(name, [...(groups.get(name) ?? []), o])
+    if (!name) continue
+    if (!groups.has(name)) groups.set(name, [])
+    groups.get(name)!.push(o)
   }
   return [...groups]
     .map(([name, group]) => {
@@ -62,35 +51,40 @@ const peakScan = computed(() => Math.max(1, ...props.scans.map((s) => s.total ??
   <div class="columns">
     <section>
       <h2>Daily movement</h2>
-      <p>Days with events only. First scans can include existing stock.</p>
+      <p>Asking-price edits observed by scheduled scans. Initial inventory appears in the scan log.</p>
       <button class="stat" v-for="d in days" :key="d.day" @click="$emit('day', d.day)">
         <b>{{ d.day }}</b>
-        <span class="bar"
-          ><i :style="{ width: (100 * d.new) / peak + '%' }"></i
-          ><i :style="{ width: (100 * d.withdrawn) / peak + '%' }"></i
-        ></span>
-        <span
-          >{{ d.new }} first seen · {{ d.withdrawn }} withdrawn · {{ d.cut }} cuts ·
-          {{ d.increase }} rises</span
-        >
+        <span v-if="d.completed" class="bar" aria-hidden="true">
+          <i :style="{ width: (100 * d.cut) / peak + '%' }"></i>
+          <i :style="{ width: (100 * d.increase) / peak + '%' }"></i>
+        </span>
+        <span v-if="d.completed">
+          {{ d.cut }} cuts · {{ d.increase }} rises · {{ d.new }} first seen · {{ d.withdrawn }} withdrawn
+          · {{ d.completed }} scans across {{ d.sources.size }} portals
+          <template v-if="d.baselines"> · {{ d.baselines }} initial</template>
+        </span>
+        <span v-else>No completed scans</span>
       </button>
       <p v-if="!days.length">No recorded changes in this period.</p>
-      <h3>Portal inventory by scan</h3>
-      <p>
-        Source totals before property filters. Only completed scans measure inventory. Missing dates have no
-        observations.
-      </p>
-      <p v-if="!scans.length">No scans in this period.</p>
-      <div class="scanlog">
-        <div v-for="(s, i) in scans" :key="i" class="scan">
-          <b>{{ portalName(s.source) }}</b> · {{ sofiaDate(s.at) }}
-          <template v-if="s.status === 'complete' && s.total != null">
-            <span class="bar"><i :style="{ width: (100 * s.total) / peakScan + '%' }"></i></span>
-            {{ s.total }} observed · {{ s.unplaced ?? '—' }} without pins
-          </template>
-          <b v-else> · {{ s.status }}</b>
+      <details>
+        <summary>Portal inventory by scan ({{ scans.length }})</summary>
+        <p>
+          Source totals before property filters. Only completed scans measure inventory. Missing dates have no
+          observations.
+        </p>
+        <p v-if="!scans.length">No scans in this period.</p>
+        <div class="scanlog">
+          <div v-for="(s, i) in scans" :key="i" class="scan">
+            <b>{{ portalName(s.source) }}</b> · {{ sofiaDate(s.at) }}
+            <template v-if="s.status === 'complete' && s.total != null">
+              <span class="bar"><i :style="{ width: (100 * s.total) / peakScan + '%' }"></i></span>
+              {{ s.total }} observed · {{ s.unplaced ?? '—' }} without pins
+              <template v-if="s.baseline"> · Initial inventory</template>
+            </template>
+            <b v-else> · {{ s.status }}</b>
+          </div>
         </div>
-      </div>
+      </details>
     </section>
     <section>
       <h2>Current asking prices</h2>
@@ -114,8 +108,8 @@ const peakScan = computed(() => Math.max(1, ...props.scans.map((s) => s.total ??
   </div>
 </template>
 <style scoped>
-h3 {
-  padding: 20px 0 6px;
+details {
+  margin-top: 16px;
 }
 .scanlog {
   max-height: 450px;
@@ -124,7 +118,7 @@ h3 {
 .scan {
   margin: 8px 0;
   padding: 10px;
-  background: #f5f8fa;
+  background: var(--color-bg-elevated);
   border-radius: 8px;
   font-size: 13px;
 }
@@ -137,12 +131,12 @@ h3 {
   display: flex;
   height: 7px;
   margin: 6px 0;
-  background: #edf1f6;
+  background: var(--line);
 }
 i {
-  background: #00867c;
+  background: var(--accent);
 }
 i + i {
-  background: #cc5160;
+  background: #f7988f;
 }
 </style>

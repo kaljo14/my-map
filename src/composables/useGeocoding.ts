@@ -41,6 +41,7 @@ export function useGeocoding(mapInstance: Ref<MapLibreMap | null>) {
 
   let debounceTimer: ReturnType<typeof setTimeout>;
   let abortController: AbortController | null = null;
+  let selectedAddress = '';
   let marker: maplibregl.Marker | null = null;
 
   async function search(q: string) {
@@ -80,11 +81,13 @@ export function useGeocoding(mapInstance: Ref<MapLibreMap | null>) {
 
   watch(query, (q) => {
     clearTimeout(debounceTimer);
-    if (!q.trim()) {
+    abortController?.abort();
+    if (q === selectedAddress || !q.trim()) {
       results.value = [];
       isOpen.value = false;
       return;
     }
+    selectedAddress = '';
     debounceTimer = setTimeout(() => search(q.trim()), DEBOUNCE_MS);
   });
 
@@ -92,7 +95,8 @@ export function useGeocoding(mapInstance: Ref<MapLibreMap | null>) {
     const map = mapInstance.value;
     if (!map) return;
 
-    query.value = result.displayName;
+    selectedAddress = result.displayName;
+    query.value = selectedAddress;
     results.value = [];
     isOpen.value = false;
 
@@ -114,6 +118,7 @@ export function useGeocoding(mapInstance: Ref<MapLibreMap | null>) {
   }
 
   function clearSearch() {
+    selectedAddress = '';
     query.value = '';
     results.value = [];
     isOpen.value = false;
