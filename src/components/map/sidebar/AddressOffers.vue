@@ -123,7 +123,7 @@ function locate(o: AddressOffer) {
           <option value="home2u">Home2U</option>
           <option value="bgproperties">BulgarianProperties</option>
         </select>
-        <select v-model="layer.filters.kind" aria-label="Property type">
+        <select v-model="layer.filters.kind" aria-label="Property type" @focus="layer.loadKinds">
           <option value="">All types</option>
           <option v-for="kind in layer.kinds" :key="kind">{{ kind }}</option>
         </select>

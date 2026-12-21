@@ -121,7 +121,7 @@ export function matches(o: AddressOffer, f: Filters) {
   )
 }
 
-export type MarketView = 'summary' | 'activity' | 'inventory' | 'archive' | 'no-pin' | 'viewport' | 'analytics' | 'detail' | 'version' | 'watchlist'
+export type MarketView = 'summary' | 'activity' | 'inventory' | 'archive' | 'no-pin' | 'viewport' | 'analytics' | 'detail' | 'version' | 'watchlist' | 'facets' | 'areas'
 export type MarketCursor = Record<string, string>
 export interface MarketPage extends Market {
   observed_at?: string | null

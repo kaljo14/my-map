@@ -61,6 +61,10 @@ const sale = ref(false)
 const { prefs, error: storageError, previous, toggle } = useReview(sale)
 const data = shallowRef<MarketPage>()
 const selectedDetails = shallowRef<MarketPage>()
+const overviewAreas = shallowRef<MarketPage['areas']>()
+const areasFailed = ref(false)
+const requestedAreas = ref(false)
+const facets = shallowRef<string[]>([])
 const pageCursor = ref<MarketCursor>()
 const error = ref(false),
   busy = ref(false),
@@ -157,8 +161,10 @@ function marketQuery() {
         if (through && Number.isFinite(+through)) params.set('through', through.toISOString())
       }
     }
+  } else if (period.value === 'visit' && previous.value) {
+    params.set('published_from', new Date(previous.value).toISOString())
   } else if (period.value !== 'all') {
-    const from = period.value === 'visit' ? previous.value || Date.now() - 86400000
+    const from = period.value === 'visit' ? Date.now() - 86400000
       : Date.now() - Number(period.value) * 86400000
     params.set('from', new Date(from).toISOString())
   }
@@ -290,6 +296,32 @@ watch([selected, sale], async ([id, buying], _, cleanup) => {
     // The already loaded card remains available when details time out.
   }
 })
+watch([requestedAreas, filters, sale], async ([open], _, cleanup) => {
+  overviewAreas.value = undefined
+  areasFailed.value = false
+  if (!open) return
+  const controller = new AbortController()
+  cleanup(() => controller.abort())
+  const timer = window.setTimeout(() => controller.abort('timeout'), 8000)
+  try {
+    const result = await fetchMarketPage(sale.value, 'areas', marketFilters(filters.value), controller.signal)
+    if (!controller.signal.aborted) overviewAreas.value = result.areas ?? []
+  } catch {
+    if (!controller.signal.aborted || controller.signal.reason === 'timeout') areasFailed.value = true
+  } finally {
+    window.clearTimeout(timer)
+  }
+}, { deep: true })
+async function loadFacets() {
+  if (facets.value.length) return
+  const buying = sale.value
+  try {
+    const result = await fetchMarketPage(buying, 'facets', new URLSearchParams(), AbortSignal.timeout(8000))
+    if (buying === sale.value) facets.value = result.types ?? []
+  } catch {
+    // The loaded cards still provide type options.
+  }
+}
 const propertyChips = computed(() => {
   const f = filters.value
   const labels = {
@@ -322,6 +354,7 @@ watch(sale, () => {
   versionRequest?.abort()
   retryAlerts?.abort()
   data.value = undefined
+  facets.value = []
   selected.value = ''
   clear()
   queueRefresh()
@@ -380,7 +413,7 @@ const byKey = computed(() => new Map(cards.value.map((o) => [key(o), o])))
 const offer = (e: Event) => byKey.value.get(key(e))!
 const current = computed(() => selectedDetails.value?.offers[0] ?? byKey.value.get(selected.value))
 const similar = computed(() => matchListings(offers.value))
-const types = computed(() => [...new Set([...(data.value?.types ?? []), ...cards.value.map(category)])].sort())
+const types = computed(() => [...new Set([...facets.value, ...cards.value.map(category)])].sort())
 const districts = computed(() =>
   [...new Set(cards.value.flatMap((o) => (o.neighborhood ? [o.neighborhood] : [])))].sort(),
 )
@@ -676,7 +709,7 @@ const price = (e: Event) => {
               <option value="">All portals</option>
               <option v-for="p in portals" :key="p" :value="p">{{ portalName(p) }}</option>
             </select>
-            <select v-model="filters.type" aria-label="Property type">
+            <select v-model="filters.type" aria-label="Property type" @focus="loadFacets">
               <option value="">All types</option>
               <option v-for="t in types" :key="t">{{ t }}</option>
             </select>
@@ -810,10 +843,15 @@ const price = (e: Event) => {
                 <h2>Active listings by neighborhood</h2>
                 <button @click="openPreviewMap">Open map →</button>
               </div>
-              <div v-for="area in data.areas" :key="area.neighborhood" class="source">
-                <button @click="district(area.neighborhood)">{{ area.neighborhood }}</button>
-                <b>{{ area.count }}</b>
-              </div>
+              <details @toggle="requestedAreas = ($event.currentTarget as HTMLDetailsElement).open">
+                <summary>Show neighborhood counts</summary>
+                <p v-if="areasFailed">Neighborhood counts unavailable. Close and reopen to retry.</p>
+                <p v-else-if="!overviewAreas" role="status">Loading neighborhood counts…</p>
+                <div v-for="area in overviewAreas" :key="area.neighborhood" class="source">
+                  <button @click="district(area.neighborhood)">{{ area.neighborhood }}</button>
+                  <b>{{ area.count }}</b>
+                </div>
+              </details>
             </section>
             <section>
               <details>
