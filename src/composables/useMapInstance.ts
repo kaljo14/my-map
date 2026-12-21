@@ -122,7 +122,9 @@ export function useMapInstance() {
 
     const initMap = async (container: HTMLElement): Promise<MapLibreMap> => {
         const activeLayer = baseLayers.value.find(l => l.visible) ?? baseLayers.value[0]!;
-        const response = await fetch(activeLayer.url, { signal: abortController.signal });
+        const response = await fetch(activeLayer.url, {
+            signal: AbortSignal.any([abortController.signal, AbortSignal.timeout(15000)]),
+        });
         if (!response.ok) throw new Error(`Base map style failed: ${response.status}`);
         const baseStyle = prepareBaseStyle(await response.json() as StyleSpecification);
         abortController.signal.throwIfAborted();
@@ -164,9 +166,19 @@ export function useMapInstance() {
         });
 
         return new Promise((resolve, reject) => {
-            const onRemove = () => reject(new DOMException('Map was removed before loading', 'AbortError'));
+            const deadline = setTimeout(() => {
+                map.off('remove', onRemove);
+                map.remove();
+                mapInstance.value = null;
+                reject(new Error('Timed out waiting for the base map'));
+            }, 15000);
+            const onRemove = () => {
+                clearTimeout(deadline);
+                reject(new DOMException('Map was removed before loading', 'AbortError'));
+            };
             map.once('remove', onRemove);
             map.once('load', () => {
+                clearTimeout(deadline);
                 map.off('remove', onRemove);
                 // In dev mode: fetch Martin catalog to verify source-layer names
                 if (import.meta.env.DEV) {

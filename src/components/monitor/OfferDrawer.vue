@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MapLoader from '@/components/ui/MapLoader.vue'
 import OfferPhoto from '@/components/OfferPhoto.vue'
 import { onMounted, ref } from 'vue'
 import {
@@ -15,6 +16,7 @@ import {
 import { changes, eventType, labels, type Event } from '@/api/monitor'
 const props = defineProps<{
   inline?: boolean
+  detailsLoading?: boolean
   offer: AddressOffer
   events: Event[]
   sale: boolean
@@ -79,6 +81,7 @@ onMounted(() => {
         </button>
       </template>
       <h3>Asking history</h3>
+      <MapLoader v-if="detailsLoading" variant="inline" :label="$t('loading.history')" />
       <div class="line" v-for="p in offer.history" :key="p.observed_at">
         <small>{{ sofiaDate(p.observed_at) }} {{ p.baseline ? '· Snapshot' : '' }}</small>
         <b>{{ rentLabel(p, sale) }} · {{ areaLabel(p) }}</b>

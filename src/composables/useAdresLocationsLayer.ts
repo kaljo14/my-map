@@ -84,6 +84,7 @@ export function useAdresLocationsLayer() {
     const snapshot = shallowRef<MarketPage>();
     const offerHistories = shallowRef(new Map<string, RentPoint[]>());
     const historyError = ref('');
+    const historyLoading = ref('');
     type ExtraView = 'archive' | 'activity' | 'no-pin';
     const extraFailed = ref<ExtraView>();
     const extraLoading = ref<ExtraView>();
@@ -274,6 +275,7 @@ export function useAdresLocationsLayer() {
         mapRequest = undefined;
         extraRequest = undefined;
         historyRequest = undefined;
+        historyLoading.value = '';
         extraLoading.value = undefined;
         extraFailed.value = undefined;
         loading.value = false;
@@ -454,10 +456,11 @@ export function useAdresLocationsLayer() {
 
     async function loadHistory(offer: AddressOffer) {
         const id = offerId(offer);
-        if (offerHistories.value.has(id)) return;
+        if (offerHistories.value.has(id) || historyLoading.value === id) return;
         historyRequest?.abort();
         const controller = new AbortController();
         historyRequest = controller;
+        historyLoading.value = id;
         const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
         historyError.value = '';
         try {
@@ -474,7 +477,10 @@ export function useAdresLocationsLayer() {
             }
         } finally {
             clearTimeout(timer);
-            if (historyRequest === controller) historyRequest = undefined;
+            if (historyRequest === controller) {
+                historyRequest = undefined;
+                historyLoading.value = '';
+            }
         }
     }
 
@@ -502,7 +508,7 @@ export function useAdresLocationsLayer() {
         request, currentOffer, inspect, filtered, filters, clocks, scanStatus, kinds, loadKinds, observedAt,
         unplaced, archive, changes, failed, picked, pickOffer, clusters,
         sale, showAdresLocations, listings, matchInventory, loading, hasSnapshot, inventoryCount,
-        unplacedCount, extra, extraLoading, extraFailed, loadExtra, offerHistories, historyError, loadHistory,
+        unplacedCount, extra, extraLoading, extraFailed, loadExtra, offerHistories, historyError, historyLoading, loadHistory,
         morePins, hasMorePins: computed(() => !!snapshot.value?.next_offer),
         toggleAdresLocations, refresh,
     };

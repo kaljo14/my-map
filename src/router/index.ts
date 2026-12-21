@@ -1,5 +1,5 @@
-import { createRouter, createWebHistory } from 'vue-router'
-import { watch } from 'vue'
+import { createRouter, createWebHistory, type RouteLocationNormalized } from 'vue-router'
+import { shallowRef, watch } from 'vue'
 import LandingView from '../views/LandingView.vue'
 import auth from '../services/auth'
 
@@ -49,7 +49,11 @@ const router = createRouter({
   ]
 })
 
+export const pendingRoute = shallowRef<RouteLocationNormalized>()
+export const initialRouteFailed = shallowRef(false)
+
 router.beforeEach(async (to) => {
+  pendingRoute.value = to
   if (!to.meta.requiresAuth) return
 
   await waitForClerk()
@@ -57,6 +61,15 @@ router.beforeEach(async (to) => {
   if (!auth.isAuthenticated.value) {
     return { name: 'sign-in' }
   }
+})
+
+router.afterEach(to => {
+  if (pendingRoute.value === to) pendingRoute.value = undefined
+})
+
+router.onError((_error, to) => {
+  if (pendingRoute.value === to) pendingRoute.value = undefined
+  if (!router.currentRoute.value.matched.length) initialRouteFailed.value = true
 })
 
 export default router

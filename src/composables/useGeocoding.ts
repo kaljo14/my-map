@@ -45,14 +45,8 @@ export function useGeocoding(mapInstance: Ref<MapLibreMap | null>) {
   let marker: maplibregl.Marker | null = null;
 
   async function search(q: string) {
-    if (q.length < 2) {
-      results.value = [];
-      return;
-    }
-
-    abortController?.abort();
-    abortController = new AbortController();
-
+    const controller = new AbortController();
+    abortController = controller;
     isLoading.value = true;
     try {
       const params = new URLSearchParams({
@@ -64,31 +58,36 @@ export function useGeocoding(mapInstance: Ref<MapLibreMap | null>) {
         bbox: '23.18,42.60,23.50,42.80',
       });
       const res = await fetch(`${PHOTON_BASE}?${params}`, {
-        signal: abortController.signal,
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]),
       });
       if (!res.ok) return;
       const data = await res.json();
+      if (abortController !== controller) return;
       results.value = (data.features ?? []).map(formatResult);
-      isOpen.value = results.value.length > 0;
+      isOpen.value = isOpen.value && results.value.length > 0;
     } catch (e: any) {
       if (e.name !== 'AbortError') {
         console.warn('[Geocoding] search failed:', e);
       }
     } finally {
-      isLoading.value = false;
+      if (abortController === controller) {
+        abortController = null;
+        isLoading.value = false;
+      }
     }
   }
 
   watch(query, (q) => {
     clearTimeout(debounceTimer);
     abortController?.abort();
-    if (q === selectedAddress || !q.trim()) {
-      results.value = [];
-      isOpen.value = false;
-      return;
-    }
-    selectedAddress = '';
-    debounceTimer = setTimeout(() => search(q.trim()), DEBOUNCE_MS);
+    abortController = null;
+    isLoading.value = false;
+    results.value = [];
+    const address = q.trim();
+    const isSelection = q === selectedAddress;
+    if (!isSelection) selectedAddress = '';
+    isOpen.value = !isSelection && address.length >= 2;
+    if (isOpen.value) debounceTimer = setTimeout(() => search(address), DEBOUNCE_MS);
   });
 
   function selectResult(result: GeocodingResult) {

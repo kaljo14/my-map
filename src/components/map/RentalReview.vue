@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MapLoader from '@/components/ui/MapLoader.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import {
   addressLink,
@@ -34,11 +35,13 @@ const selected = computed(() =>
 const query = ref('')
 const hits = ref<PropertyHit[]>([])
 const searchStatus = ref('')
+const searching = ref(false)
 let searchTask: AbortController | undefined
 function cancelSearch() {
   searchTask?.abort()
   hits.value = []
   searchStatus.value = ''
+  searching.value = false
 }
 watch(query, cancelSearch)
 onBeforeUnmount(cancelSearch)
@@ -46,7 +49,7 @@ async function search() {
   cancelSearch()
   const task = new AbortController()
   searchTask = task
-  searchStatus.value = 'Searching…'
+  searching.value = true
   try {
     const results = await searchCadastre(
       match.value.version,
@@ -63,6 +66,8 @@ async function search() {
           : 'No results in the current dataset.'
   } catch {
     if (!task.signal.aborted) searchStatus.value = 'Search unavailable. Try again.'
+  } finally {
+    if (searchTask === task) searching.value = false
   }
 }
 const busy = ref(false)
@@ -204,7 +209,8 @@ async function save() {
         />
         <button>Search cadastre</button>
       </form>
-      <small role="status">{{ searchStatus }}</small>
+      <MapLoader v-if="searching" variant="inline" :label="$t('loading.search')" />
+      <small v-else-if="searchStatus" role="status">{{ searchStatus }}</small>
       <button v-for="h in hits" :key="h.building_id" @click="emit('open', h, h.unit_id)">
         {{ h.address }} · {{ h.unit_id || h.building_id }}
       </button>
@@ -239,7 +245,8 @@ async function save() {
         <small>Get the local key with <code>docker compose exec api cat /tmp/rental-review.key</code></small>
         <input v-model="key" type="password" autocomplete="off" placeholder="Local reviewer key" required />
         <button :disabled="busy || (!building && action !== 'clear')">
-          {{ busy ? 'Saving…' : 'Save decision' }}
+          <MapLoader v-if="busy" variant="inline" :label="$t('loading.saving')" />
+          <template v-else>Save decision</template>
         </button>
       </form>
     </details>

@@ -69,7 +69,15 @@
         <div v-if="isDrawingMode" class="drawing-overlay"></div>
 
         <!-- MapLibre container -->
-        <div ref="mapContainer" class="map-div" :class="{ 'map-dark': isDarkMap }"></div>
+        <div ref="mapContainer" class="map-div" :inert="!readyMap" :class="{ 'map-dark': isDarkMap }"></div>
+
+        <MapLoader v-if="!readyMap && !mapFailed" variant="cover" :label="$t('loading.map')" />
+        <div v-else-if="mapFailed" class="map-loader map-loader--cover" role="alert">
+          <p class="map-loader__label">{{ $t('loading.mapFailed') }}</p>
+          <button type="button" @click="loadMap">{{ $t('loading.retry') }}</button>
+        </div>
+        <MapLoader v-else-if="styleLoading" class="map-style-loading" variant="inline"
+          :label="$t('loading.mapStyle')" />
 
         <!-- Area Analysis Panel — floats over map when polygon is active -->
         <AreaAnalysisPanel
@@ -152,15 +160,33 @@ import LocationComparisonPanel from './map/LocationComparisonPanel.vue';
 import AreaAnalysisPanel from './map/AreaAnalysisPanel.vue';
 import PolygonControls from './map/PolygonControls.vue';
 import GeocodingSearch from './map/GeocodingSearch.vue';
+import MapLoader from './ui/MapLoader.vue';
 import { isDarkMap } from '@/stores/mapConfig';
 
 const { logout } = auth;
 
 const mapContainer = ref<HTMLElement | null>(null);
+const mapFailed = ref(false);
 const { mapInstance, initMap, switchBaseLayer } = useMapInstance();
 
+const styleLoading = ref(false);
+let stopStyleLoading: (() => void) | undefined;
+
 function onSwitchBaseLayer(name: string) {
-  if (mapInstance.value) switchBaseLayer(mapInstance.value, name);
+  const map = mapInstance.value;
+  if (!map) return;
+  stopStyleLoading?.();
+  styleLoading.value = true;
+  const finish = () => {
+    clearTimeout(deadline);
+    map.off('style.load', finish);
+    styleLoading.value = false;
+    stopStyleLoading = undefined;
+  };
+  const deadline = setTimeout(finish, 15000);
+  stopStyleLoading = finish;
+  map.once('style.load', finish);
+  switchBaseLayer(map, name);
 }
 
 const { isMobile } = useMobileDetection();
@@ -385,6 +411,7 @@ for (const inst of placeInstances) {
 let disposed = false;
 onBeforeUnmount(() => {
   tour?.destroy();
+  stopStyleLoading?.();
   disposed = true;
   readyMap.value = null;
   // This store owns the current map's layer state, popups and watchers.
@@ -393,15 +420,17 @@ onBeforeUnmount(() => {
   delete pinia.state.value[layerStore.$id];
 });
 
-onMounted(async () => {
-  fetchAll();
-
+async function loadMap() {
   if (!mapContainer.value) return;
+  mapFailed.value = false;
   let map: MapLibreMap;
   try {
     map = await initMap(mapContainer.value);
   } catch (error) {
-    if (!disposed) console.error('[MapLibre] Initialization failed:', error);
+    if (!disposed) {
+      mapFailed.value = true;
+      console.error('[MapLibre] Initialization failed:', error);
+    }
     return;
   }
   if (disposed) return;
@@ -435,6 +464,11 @@ onMounted(async () => {
 
   // Render loop: sync low-count DOM markers (user-added shops, new shop pin)
   map.on('render', () => syncMarkers(map));
+}
+
+onMounted(() => {
+  fetchAll();
+  void loadMap();
 });
 </script>
 
@@ -520,6 +554,21 @@ onMounted(async () => {
 .map-wrapper {
   flex: 1;
   position: relative;
+}
+
+.map-style-loading {
+  position: absolute;
+  z-index: 11;
+  top: 12px;
+  left: 50%;
+  translate: -50%;
+  max-width: calc(100% - 104px);
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-size: 13px;
+  pointer-events: none;
 }
 
 .map-wrapper.drawing-cursor :deep(.maplibregl-canvas) {

@@ -14,7 +14,9 @@
     </div>
 
     <div class="form-panel">
+      <MapLoader v-if="!isLoaded" variant="panel" :label="$t('loading.signIn')" />
       <SignIn
+        v-else
         routing="path"
         path="/sign-in"
         :fallback-redirect-url="'/monitor'"
@@ -41,7 +43,10 @@
 </template>
 
 <script setup lang="ts">
-import { SignIn } from '@clerk/vue'
+import { SignIn, useAuth } from '@clerk/vue'
+import MapLoader from '@/components/ui/MapLoader.vue'
+
+const { isLoaded } = useAuth()
 </script>
 
 <style scoped>

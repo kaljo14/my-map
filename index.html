@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/png" href="/log.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="stylesheet" href="/src/map-loader.css" />
     <title>Lonctus · Commercial rentals in Sofia</title>
     <meta name="description" content="Compare commercial rentals in Sofia from Address.bg and BulgarianProperties. Explore the map, filter by budget and size, and track asking rents." />
     <link
@@ -13,7 +14,19 @@
   </head>
 
   <body>
-    <div id="app"></div>
+    <div id="app">
+      <div class="map-loader map-loader--screen" role="status">
+        <span class="map-loader__brand" aria-hidden="true">Lonctus</span>
+        <div class="map-loader__atlas" aria-hidden="true">
+          <span class="map-loader__streets"></span>
+          <span class="map-loader__route"></span>
+          <span class="map-loader__origin"></span>
+          <span class="map-loader__pin"></span>
+        </div>
+        <p class="map-loader__label" id="startup-status">Opening Lonctus…</p>
+        <noscript><p>Enable JavaScript to open Lonctus.</p></noscript>
+      </div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

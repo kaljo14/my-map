@@ -22,7 +22,7 @@
       </div>
       <div v-if="!selected" class="body">
         <p role="status">{{ message }}</p>
-        <small v-if="loadingFootprints" role="status">{{ t('cadastre.loadingDetails') }}</small>
+        <MapLoader v-if="loadingFootprints" variant="inline" :label="t('cadastre.loadingDetails')" />
         <small v-if="coverageEmpty">{{ t('cadastre.noCoverage') }}</small>
         <small v-if="cadastrePartial">{{ t('cadastre.zoomForMore') }}</small>
         <button v-if="cadastreFailed" type="button" @click="loadCadastre">{{ t('cadastre.retryMap') }}</button>
@@ -135,6 +135,7 @@
 </template>
 
 <script setup lang="ts">
+import MapLoader from '@/components/ui/MapLoader.vue'
 import { computed, watch, onBeforeUnmount, ref, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { LngLat, LngLatBounds, type Map as LibreMap, type MapMouseEvent } from 'maplibre-gl';

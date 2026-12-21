@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MapLoader from '@/components/ui/MapLoader.vue'
 import { computed, ref, shallowRef, watch } from 'vue'
 import { footprint, type Location } from '@/composables/buildingPicker'
 import { useI18n } from 'vue-i18n'
@@ -163,7 +164,7 @@ function label(item: CadastralUnit) {
     <button v-if="failed" type="button" @click="retry++">
       {{ t('cadastre.retryDetails') }}
     </button>
-    <p v-else-if="!detail" role="status">{{ t('cadastre.loadingDetails') }}</p>
+    <MapLoader v-else-if="!detail" variant="inline" :label="t('cadastre.loadingDetails')" />
     <p v-else-if="!units.length">{{ t('cadastre.noUnits') }}</p>
     <p v-if="unit?.address || detail?.address" class="address">
       {{ unit?.address || detail?.address }}

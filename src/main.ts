@@ -8,7 +8,11 @@ import { clerkPlugin } from '@clerk/vue'
 import i18n from './i18n'
 
 const PUBLISHABLE_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY
-if (!PUBLISHABLE_KEY) throw new Error('Add VITE_CLERK_PUBLISHABLE_KEY to .env')
+if (!PUBLISHABLE_KEY) {
+  const status = document.getElementById('startup-status')
+  if (status) status.textContent = 'Lonctus could not start.'
+  throw new Error('Add VITE_CLERK_PUBLISHABLE_KEY to .env')
+}
 
 const app = createApp(App)
 

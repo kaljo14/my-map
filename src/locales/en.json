@@ -1,4 +1,20 @@
 {
+  "loading": {
+    "app": "Opening Lonctus…",
+    "saving": "Saving decision…",
+    "signIn": "Opening sign-in…",
+    "map": "Loading the Sofia map…",
+    "mapStyle": "Updating the map style…",
+    "mapFailed": "The map could not load.",
+    "openFailed": "Lonctus could not open this page.",
+    "retry": "Try again",
+    "listings": "Loading Sofia listings…",
+    "updatingListings": "Updating Sofia listings…",
+    "history": "Loading price history…",
+    "neighborhoods": "Loading neighborhood counts…",
+    "manualListings": "Loading manual listings…",
+    "search": "Searching addresses…"
+  },
   "workspace": {
     "undo": "Undo",
     "navigation": "Map controls",

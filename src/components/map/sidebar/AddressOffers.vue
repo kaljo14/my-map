@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MapLoader from '@/components/ui/MapLoader.vue'
 import OfferPhoto from '@/components/OfferPhoto.vue'
 import { computed, nextTick, ref, shallowRef, watch } from 'vue';
 import { useLayerStore } from '@/stores/layerStore';
@@ -97,9 +98,8 @@ function locate(o: AddressOffer) {
 
 <template>
   <section class="rentals" aria-label="Sofia listings">
-    <p v-if="layer.loading" role="status">
-      {{ layer.hasSnapshot ? 'Checking for updated listings…' : 'Loading listings…' }}
-    </p>
+    <MapLoader v-if="layer.loading" variant="inline"
+      :label="$t(layer.hasSnapshot ? 'loading.updatingListings' : 'loading.listings')" />
     <div v-else-if="layer.failed">
       <p role="status">{{ layer.hasSnapshot ? 'Could not refresh. Showing the last loaded listings.' : 'Listings are temporarily unavailable.' }}</p>
       <button class="locate" @click="retry">Retry</button>
@@ -142,9 +142,11 @@ function locate(o: AddressOffer) {
         <span class="up">↑ {{ up }} higher</span> · <span class="down">↓ {{ down }} lower</span> · Latest price changes
       </p>
       <p v-if="tab === 'archive'">Past listings · Last observed prices</p>
-      <div v-if="extraView && !extraPage" role="status">
-        <p>{{ layer.extraFailed === extraView ? 'Could not load listings.' : 'Loading listings…' }}</p>
-        <button v-if="layer.extraFailed === extraView" class="locate" @click="loadExtra()">Retry</button>
+      <div v-if="extraView && !extraPage">
+        <p v-if="layer.extraFailed === extraView" role="status">
+          Could not load listings. <button class="locate" @click="loadExtra()">Retry</button>
+        </p>
+        <MapLoader v-else variant="inline" :label="$t('loading.listings')" />
       </div>
       <template v-else>
         <input v-model="query" type="search" aria-label="Search listings" placeholder="Neighborhood or property type" />
@@ -206,7 +208,9 @@ function locate(o: AddressOffer) {
               </div>
               <template v-if="!layer.offerHistories.has(offerId(o))">
                 <small v-if="layer.historyError === offerId(o)" role="status">Could not load price history.</small>
-                <button class="locate" @click="layer.loadHistory(o)">{{ layer.historyError === offerId(o) ? 'Retry' : 'Load price history' }}</button>
+                <MapLoader v-if="layer.historyLoading === offerId(o)" variant="inline"
+                  :label="$t('loading.history')" />
+                <button v-else class="locate" @click="layer.loadHistory(o)">{{ layer.historyError === offerId(o) ? 'Retry' : 'Load price history' }}</button>
               </template>
               <small v-else>First observations and changes · Sofia time</small>
             </details>

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import MapLoader from '@/components/ui/MapLoader.vue'
 import api, { type RetailListing } from '@/api/retailListings'
 import { sofiaDate } from '@/api/adresLocations'
 import { inPeriod } from '@/api/monitor'
@@ -30,8 +31,8 @@ function open(event: Event) {
   <section>
     <details @toggle="open">
       <summary>Manual retail<span v-if="rows"> · {{ rows.filter(recent).length }} added or edited</span></summary>
-      <p v-if="error">Manual records unavailable. <button @click="load">Retry</button></p>
-      <p v-else-if="loading" role="status">Loading manual listings…</p>
+      <MapLoader v-if="loading" variant="inline" :label="$t('loading.manualListings')" />
+      <p v-else-if="error">Manual records unavailable. <button @click="load">Retry</button></p>
       <template v-else-if="rows">
         <p>{{ rows.length }} total · Latest edit only</p>
         <div class="source" v-for="o in rows" :key="o.id">

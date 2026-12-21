@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { mapResults, type MapPick, type Bounds } from '@/api/mapResults'
 import OfferPhoto from '@/components/OfferPhoto.vue'
-import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
+import { computed, defineAsyncComponent, defineComponent, h, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   areaLabel,
@@ -34,12 +34,25 @@ import {
 } from '@/api/monitor'
 import { fetchNeighborhoodNames } from '@/api/sofiaplan'
 import { marketAreas } from '@/api/marketAreas'
+import MapLoader from '@/components/ui/MapLoader.vue'
+import i18n from '@/i18n'
 import ManualListings from '@/components/monitor/ManualListings.vue'
 import OfferDrawer from '@/components/monitor/OfferDrawer.vue'
 import MarketStats from '@/components/monitor/MarketStats.vue'
 import { useReview } from '@/components/monitor/useReview'
 
-const MarketMap = defineAsyncComponent(() => import('@/components/monitor/MarketMap.vue'))
+const MarketMap = defineAsyncComponent({
+  loader: () => import('@/components/monitor/MarketMap.vue'),
+  delay: 0,
+  loadingComponent: defineComponent({
+    inheritAttrs: false,
+    setup: (_, { attrs }) => () => h(MapLoader, {
+      class: attrs.class,
+      label: i18n.global.t('loading.map'),
+    }),
+  }),
+  errorComponent: () => h('p', { role: 'alert' }, i18n.global.t('loading.mapFailed')),
+})
 
 const navigation = {
   overview: 'Overview',
@@ -62,6 +75,7 @@ const sale = ref(false)
 const { prefs, error: storageError, previous, toggle } = useReview(sale)
 const data = shallowRef<MarketPage>()
 const selectedDetails = shallowRef<MarketPage>()
+const detailsLoading = ref(false)
 const overviewAreas = shallowRef<MarketPage['areas']>()
 const areasFailed = ref(false)
 const requestedAreas = ref(false)
@@ -282,16 +296,21 @@ watch([filters, period, start, end, page, inventory, kind, percent, unread, watc
 watch([bounds, mode], () => { if (page.value === 'map') queueRefresh() })
 watch([selected, sale], async ([id, buying], _, cleanup) => {
   selectedDetails.value = undefined
+  detailsLoading.value = false
   if (!id) return
   const [source, offerID] = id.split(':')
   if (!source || !offerID) return
   const controller = new AbortController()
   cleanup(() => controller.abort())
+  detailsLoading.value = true
   try {
-    const detail = await fetchMarketPage(buying, 'detail', new URLSearchParams({ offer_source: source, offer: offerID }), controller.signal)
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(8000)])
+    const detail = await fetchMarketPage(buying, 'detail', new URLSearchParams({ offer_source: source, offer: offerID }), signal)
     if (!controller.signal.aborted) selectedDetails.value = detail
   } catch {
     // The already loaded card remains available when details time out.
+  } finally {
+    if (!controller.signal.aborted) detailsLoading.value = false
   }
 })
 watch([requestedAreas, filters, sale], async ([open], _, cleanup) => {
@@ -664,7 +683,7 @@ const price = (e: Event) => {
               :min="start"
               aria-label="Through"
           /></template>
-          <button aria-label="Refresh" @click="refresh" :disabled="busy">{{ busy ? '…' : '↻' }}</button>
+          <button aria-label="Refresh" @click="refresh" :disabled="busy">↻</button>
         </div>
       </div>
       <p v-if="storageError" role="alert">Browser storage unavailable. Changes may not persist.</p>
@@ -672,7 +691,8 @@ const price = (e: Event) => {
         Refresh failed. {{ data ? 'Showing the last loaded data.' : 'Market unavailable.' }}
         <button @click="refresh">Retry</button>
       </p>
-      <p v-else-if="!data" role="status">Loading Sofia listings…</p>
+      <MapLoader v-else-if="!data" :label="$t('loading.listings')" />
+      <MapLoader v-if="busy && data" variant="inline" :label="$t('loading.updatingListings')" />
       <template v-if="data">
         <div v-if="notifications.length" role="status" class="tools strip">
           <button class="primary" @click="openAlerts">
@@ -858,7 +878,8 @@ const price = (e: Event) => {
               <details @toggle="requestedAreas = ($event.currentTarget as HTMLDetailsElement).open">
                 <summary>Show neighborhood counts</summary>
                 <p v-if="areasFailed">Neighborhood counts unavailable. Close and reopen to retry.</p>
-                <p v-else-if="!overviewAreas" role="status">Loading neighborhood counts…</p>
+                <MapLoader v-else-if="requestedAreas && !overviewAreas"
+                  variant="inline" :label="$t('loading.neighborhoods')" />
                 <div v-for="area in overviewAreas" :key="area.neighborhood" class="source">
                   <button @click="district(area.neighborhood)">{{ area.neighborhood }}</button>
                   <b>{{ area.count }}</b>
@@ -1039,6 +1060,7 @@ const price = (e: Event) => {
             :inline="inPanel"
             :key="selected"
             :offer="current"
+            :details-loading="detailsLoading"
             :nearby="
               offers
                 .filter(

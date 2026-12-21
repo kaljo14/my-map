@@ -1,7 +1,18 @@
 <script setup lang="ts">
-import { watch } from 'vue'
+import { computed, watch } from 'vue'
 import { useAuth, useUser } from '@clerk/vue'
 import auth from './services/auth'
+import MapLoader from './components/ui/MapLoader.vue'
+import router, { initialRouteFailed, pendingRoute } from './router'
+
+const routeLoading = computed(() => {
+  const current = router.currentRoute.value
+  return !current.matched.length || (pendingRoute.value && pendingRoute.value.name !== current.name)
+})
+
+function reload() {
+  window.location.reload()
+}
 
 const { isLoaded, isSignedIn } = useAuth()
 const { user } = useUser()
@@ -12,10 +23,20 @@ watch([isLoaded, isSignedIn, user], ([loaded, signedIn, u]) => {
 </script>
 
 <template>
-  <RouterView />
+  <div class="app-route" :inert="!!routeLoading">
+    <RouterView />
+  </div>
+  <div v-if="initialRouteFailed" class="map-loader map-loader--screen" role="alert">
+    <p class="map-loader__label">{{ $t('loading.openFailed') }}</p>
+    <button type="button" @click="reload">{{ $t('loading.retry') }}</button>
+  </div>
+  <MapLoader v-else-if="routeLoading" variant="screen"
+    :label="$t(pendingRoute?.name === 'map' ? 'loading.map' : 'loading.app')" />
 </template>
 
 <style>
+.app-route { display: contents; }
+
 * {
   margin: 0;
   padding: 0;

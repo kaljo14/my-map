@@ -14,7 +14,7 @@
         <span class="material-symbols-outlined">close</span>
       </button>
     </div>
-    <ul v-if="isOpen && results.length" class="results-dropdown">
+    <ul v-if="isOpen && !isLoading && results.length" class="results-dropdown">
       <li
         v-for="(result, i) in results"
         :key="`${result.lat},${result.lng},${i}`"
@@ -29,7 +29,7 @@
       </li>
     </ul>
     <div v-if="isOpen && isLoading" class="results-dropdown loading-indicator">
-      <span class="loading-text">{{ $t('common.loading') }}</span>
+      <MapLoader variant="inline" :label="$t('loading.search')" />
     </div>
   </div>
 </template>
@@ -37,6 +37,7 @@
 <script setup lang="ts">
 import { ref, toRef, onMounted, onUnmounted } from 'vue';
 import type { Map as MapLibreMap } from 'maplibre-gl';
+import MapLoader from '@/components/ui/MapLoader.vue';
 import { useGeocoding } from '@/composables/useGeocoding';
 
 const props = defineProps<{
@@ -163,10 +164,7 @@ input::placeholder {
 
 .loading-indicator {
   padding: 10px 12px;
-}
-
-.loading-text {
-  color: rgba(245, 240, 232, 0.5);
+  color: var(--color-muted-light);
   font-size: 13px;
 }
 

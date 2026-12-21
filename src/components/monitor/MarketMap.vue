@@ -7,6 +7,7 @@ import { isMarketTile } from '@/api/marketAreas'
 import Supercluster from 'supercluster'
 import { mapOffer, rentLabel, category, type AddressOffer } from '@/api/adresLocations'
 import { key, type MarketPage, type Vertex } from '@/api/monitor'
+import MapLoader from '@/components/ui/MapLoader.vue'
 import type { Bounds, MapPick } from '@/api/mapResults'
 
 const neighborhood = defineModel<string>('neighborhood', { default: '' })
@@ -34,6 +35,8 @@ const el = ref<HTMLElement>()
 let map: LibreMap | undefined
 let observer: ResizeObserver
 const error = ref(false)
+const ready = ref(false)
+let loadDeadline: ReturnType<typeof setTimeout>
 const markers: Marker[] = []
 const areaUnavailable = ref(false)
 const areaCount = computed(() => [...props.areas.values()].reduce((sum, rows) => sum + rows.length, 0))
@@ -245,7 +248,10 @@ onMounted(() => {
         areaUnavailable.value = false
       }
     })
+    loadDeadline = setTimeout(() => { error.value = true }, 15000)
     map.on('load', () => {
+      clearTimeout(loadDeadline)
+      ready.value = true
       error.value = false
       loaded = true
       addAreas()
@@ -264,18 +270,20 @@ onMounted(() => {
   }
 })
 onBeforeUnmount(() => {
+  clearTimeout(loadDeadline)
   observer?.disconnect()
   map?.remove()
 })
 </script>
 <template>
   <div class="geo" :class="{ drawing: draft }">
-    <div ref="el" class="canvas"></div>
+    <div ref="el" class="canvas" :inert="!ready"></div>
+    <MapLoader v-if="!ready && !error" variant="cover" :label="$t('loading.map')" />
     <svg v-if="outline" aria-hidden="true">
       <polygon :points="outline" stroke="var(--accent)" stroke-width="3" fill="#d9775722" />
     </svg>
     <button
-      v-if="!editable"
+      v-if="!editable && (ready || error)"
       class="expand-map"
       type="button"
       title="Open full map"
@@ -287,7 +295,7 @@ onBeforeUnmount(() => {
         <path d="M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7" />
       </svg>
     </button>
-    <div v-if="editable" class="drawtools">
+    <div v-if="editable && ready" class="drawtools">
       <template v-if="draft">
         <button @click="apply" :disabled="draft.length < 3">
           {{ draft.length < 3 ? 'Tap 3+ points · ' + draft.length : 'Apply area' }}
@@ -297,7 +305,7 @@ onBeforeUnmount(() => {
       <button v-else-if="polygon?.length" @click="emit('area', [])">Clear area</button>
       <button v-else @click="draft = []">Draw area</button>
     </div>
-    <div v-if="areaCount && !draft" class="area-picker">
+    <div v-if="ready && areaCount && !draft" class="area-picker">
       <select v-model="neighborhood" aria-label="Offers by neighborhood without pins">
         <option value="">{{ areaCount }} · Neighborhood only</option>
         <option v-for="[name, rows] in groups" :key="name" :value="name">
@@ -306,7 +314,7 @@ onBeforeUnmount(() => {
       </select>
       <small v-if="areaUnavailable" role="status">Boundaries unavailable · use the menu</small>
     </div>
-    <span v-if="error">Basemap unavailable · use the list</span>
+    <span v-if="error" class="map-error" role="status">Basemap unavailable · use the list</span>
   </div>
 </template>
 <style scoped>
@@ -316,6 +324,15 @@ onBeforeUnmount(() => {
   background: var(--color-bg-elevated);
   overflow: hidden;
   border-radius: 12px;
+}
+.map-error {
+  position: absolute;
+  inset: auto 10px 10px;
+  width: fit-content;
+  padding: 6px 10px;
+  border-radius: 6px;
+  color: var(--color-text);
+  background: var(--color-bg);
 }
 .geo .expand-map {
   position: absolute;
