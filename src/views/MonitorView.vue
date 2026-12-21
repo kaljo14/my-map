@@ -27,6 +27,7 @@ import {
   localDay,
   matches,
   movement,
+  priceMovement,
   type MarketPage,
   type MarketView,
   type MarketCursor,
@@ -54,10 +55,12 @@ const MarketMap = defineAsyncComponent({
   }),
   errorComponent: () => h('p', { role: 'alert' }, i18n.global.t('loading.mapFailed')),
 })
+const localInspector = import.meta.env.VITE_LOCAL_GUEST === true
 
 const navigation = {
   overview: 'Overview',
   activity: 'Activity',
+  map: 'Map',
   watchlist: 'Watchlist',
   analytics: 'Analytics',
 }
@@ -629,8 +632,7 @@ function district(d: string) {
   filters.value.district = d
   showInventory()
 }
-const price = (e: Event) => {
-  const v = e.after || e.before
+const price = (v: Snapshot | null, fallback = 'On request') => {
   if (v?.price_usd != null) return rentLabel({ price_usd: Number(v.price_usd) }, sale.value)
   return v?.price_eur == null
     ? fallback
@@ -656,6 +658,7 @@ function changeLabel(e: Event) {
           :to="url(id)"
           :class="{ chosen: page === id }"
           :aria-current="page === id ? 'page' : undefined"
+          @click="id === 'map' && page !== 'map' && (inventory = true)"
           >{{ label }}<sup v-if="id === 'watchlist' && updates.length">{{ updates.length }}</sup></RouterLink
         >
         <a v-if="localInspector" href="http://127.0.0.1:8891/" target="_blank" rel="noopener">Inspector ↗</a>

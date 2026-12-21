@@ -2,7 +2,7 @@ import { register } from 'node:module'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 register('./source-loader.mjs', import.meta.url)
-const { eventType, changes, matches, defaults, inPeriod, key, priceMovement, dailyMovement } = await import('../src/api/monitor.ts')
+const { eventType, changes, matches, defaults, inPeriod, key, priceMovement } = await import('../src/api/monitor.ts')
 
 test('compare like-for-like prices and separate multiple transitions', () => {
   const before = { price_eur: '1000', vat: 'included', floor: 0, area_sqm: '40.00' }
@@ -18,6 +18,10 @@ test('compare like-for-like prices and separate multiple transitions', () => {
   assert.deepEqual(changes({ ...e, kind: 'terms_changed', after: { ...after, floor: 1 } }), ['floor · 0 → 1'])
   assert.equal(eventType({ ...e, kind: 'relisted' }), 'relisted')
   assert.equal(eventType({ ...e, kind: 'withdrawn', after: null }), 'withdrawn')
+  const usd = { ...before, currency: 'USD', price_eur: null, price_usd: 1000 }
+  assert.deepEqual(priceMovement({ ...e, before: usd, after: { ...usd, price_usd: 900 } }), {
+    currency: 'USD', amount: -100, percent: -10,
+  })
 })
 test('Sofia date boundaries and rolling periods', () => {
   const now = Date.parse('2026-07-02T02:00:00Z')

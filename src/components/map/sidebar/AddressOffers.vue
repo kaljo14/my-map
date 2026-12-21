@@ -7,8 +7,6 @@ import { locationLabel, areaLabel, portalName, rentLabel, addressLink, rentChang
 
 import { mapResults, offerId, type Bounds } from '@/api/mapResults';
 
-import { mapResults, offerId, type Bounds } from '@/api/mapResults';
-
 const store = useLayerStore();
 const layer = store.adresLocations;
 type Tab = 'map' | 'unplaced' | 'archive' | 'changes';

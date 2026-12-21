@@ -13,7 +13,6 @@ export interface Event {
   kind: 'new' | 'price_changed' | 'terms_changed' | 'withdrawn' | 'relisted'
   before: Snapshot | null
   after: Snapshot | null
-  baseline?: boolean
 }
 export interface Scan {
   source: Portal
@@ -25,7 +24,6 @@ export interface Scan {
 }
 export interface Market {
   scans: Scan[]
-  revision?: string
   events: Event[]
   offers: AddressOffer[]
   archive: AddressOffer[]
@@ -33,34 +31,14 @@ export interface Market {
   scan_status: Partial<Record<Portal, string>>
   scan_progress?: Partial<Record<Portal, { phase: string; done: number; expected: number }>>
 }
-export async function saleRevisionMatches(revision: string, signal: AbortSignal) {
-  try {
-    const response = await http.get('/api/sale-offers?status=1', signal)
-    if (!response.ok || response.headers.get('X-Market-Revision') !== '1') {
-      await response.body?.cancel()
-      return false
-    }
-    const status = await response.json()
-    return status.revision === revision
-  } catch (error) {
-    if (signal.aborted) throw error
-    return false
-  }
-}
-
 export async function fetchMarket(sale: boolean, signal: AbortSignal): Promise<Market> {
   const endpoint = sale ? 'sale' : 'rental'
   const cadastre = !sale && import.meta.env.VITE_CADASTRE_ENABLED === '1' ? '&cadastre=1' : ''
-  const response = await http.get('/api/' + endpoint + '-offers?activity=1&baseline=exclude' + cadastre, signal)
+  const response = await http.get('/api/' + endpoint + '-offers?activity=1' + cadastre, signal)
   if (!response.ok) throw Error('Could not load market')
   const data = checkPortalListings(await response.json())
   if (!Array.isArray(data.events)) throw Error('Missing activity')
-  return {
-    ...data,
-    events: data.events.filter((event: Event) => !(event.kind === 'new' && event.baseline)),
-    scans: data.scans ?? [],
-    scan_status: data.scan_status ?? {},
-  }
+  return { ...data, scans: data.scans ?? [], scan_status: data.scan_status ?? {} }
 }
 
 export const key = (o: Pick<AddressOffer, 'source' | 'offer_id'>) => o.source + ':' + o.offer_id
@@ -91,7 +69,7 @@ export function priceMovement(e: Event) {
   const current = positiveAmount(b[field])
   if (!previous || !current || previous === current) return null
   const amount = Math.round((current - previous) * 100) / 100
-  return { currency, amount, percent: (amount / previous) * 100 }
+  return { currency, amount, percent: ((current - previous) / previous) * 100 }
 }
 function positiveAmount(value: Snapshot[string] | undefined) {
   if (typeof value !== 'number' && typeof value !== 'string') return null
@@ -181,6 +159,7 @@ export interface MarketPage extends Market {
   pricing?: { low: number | null; high: number | null; span: number | null; priced: number; offers: number }
   clusters?: { lng: number; lat: number; count: number }[]
   daily?: { day: string; label: string; count: number }[]
+  scan_days?: { day: string; completed: number; portals: number; baselines: number }[]
 }
 
 export async function fetchMarketPage(
