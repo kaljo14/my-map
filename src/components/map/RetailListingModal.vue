@@ -1,7 +1,7 @@
 <template>
   <BaseModal
     :show="show"
-    title="Add Retail Listing"
+    :title="$t('analysis.settings.addProperty')"
     stripe-gradient="linear-gradient(to right, #0d9488, #0f766e)"
     @cancel="$emit('close')"
   >
@@ -96,7 +96,7 @@
     </div>
 
     <template #confirm>
-      <button class="save-btn" :disabled="!form.title.trim()" @click="onSave">Save Listing</button>
+      <button class="save-btn" :disabled="!form.title.trim()" @click="onSave">{{ $t('analysis.settings.saveProperty') }}</button>
     </template>
   </BaseModal>
 </template>

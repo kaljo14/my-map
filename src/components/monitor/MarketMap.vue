@@ -190,7 +190,7 @@ function draw() {
       node.textContent =
         ({ cut: '↓ ', increase: '↑ ', withdrawn: '× ', new: '+ ', relisted: '↻ ' }[flag] ?? '') +
         rentLabel(o, props.sale)
-      node.title = category(o) + ' · ' + (o.neighborhood || o.offer_id)
+      node.title = category(o) + ' · ' + (o.neighborhood || 'Sofia')
       node.setAttribute('aria-label', node.title + ' · ' + node.textContent)
       node.onclick = () => {
         if (draft.value) return

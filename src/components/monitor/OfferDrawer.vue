@@ -34,7 +34,7 @@ onMounted(() => {
     @keydown.esc="inline && $emit('close')" @cancel.prevent="$emit('close')" @click.self="$emit('close')" aria-label="Offer details">
     <article>
       <button style="float: right" @click="$emit('close')">{{ inline ? '← Offers' : 'Close ×' }}</button>
-      <small>{{ portalName(offer.source) }} · #{{ offer.offer_id }}</small>
+      <small>{{ portalName(offer.source) }}</small>
       <h2>{{ category(offer) }} · {{ offer.neighborhood || 'Sofia' }}</h2>
       <OfferPhoto :offer="offer" />
       <p>{{ rentLabel(offer, sale) }} · {{ areaLabel(offer) || 'Area unknown' }} · {{ offer.lifecycle }}</p>
@@ -69,7 +69,7 @@ onMounted(() => {
       <template v-if="similar.length">
         <h3>Possible matches</h3>
         <button v-for="o in similar" :key="o.source + ':' + o.offer_id" @click="$emit('select', o)">
-          {{ portalName(o.source) }} · #{{ o.offer_id }} · {{ rentLabel(o, sale) }}
+          {{ portalName(o.source) }} · {{ rentLabel(o, sale) }}
         </button>
       </template>
       <template v-if="nearby.length">

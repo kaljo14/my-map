@@ -149,7 +149,7 @@ async function save() {
   <section class="review">
     <div class="line">
       <a :href="addressLink(offer.url)" target="_blank" rel="noopener noreferrer"
-        >{{ portalName(offer.source) }} #{{ offer.offer_id }} ↗</a
+        >{{ portalName(offer.source) }} ↗</a
       >
       <button @click="layer.inspect()">End review</button>
     </div>

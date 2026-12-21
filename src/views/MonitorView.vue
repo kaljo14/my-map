@@ -621,7 +621,7 @@ const price = (e: Event) => {
 <template>
   <div class="monitor">
     <header>
-      <RouterLink class="brand" to="/monitor"><img src="/log.png" alt="" />Lonctus</RouterLink>
+      <RouterLink class="brand" to="/monitor" :aria-label="$t('workspace.overviewLink')"><img src="/log.png" alt="" />Lonctus</RouterLink>
       <nav>
         <RouterLink
           v-for="(label, id) in navigation"
@@ -633,7 +633,10 @@ const price = (e: Event) => {
           >{{ label }}<sup v-if="id === 'watchlist' && updates.length">{{ updates.length }}</sup></RouterLink
         >
       </nav>
-      <RouterLink to="/map">Map layers ↗</RouterLink>
+      <RouterLink class="full-map-link" :to="{ name: 'map' }">
+        <span class="material-symbols-outlined" aria-hidden="true">layers</span>
+        {{ $t('workspace.fullMap') }}
+      </RouterLink>
     </header>
     <main>
       <div class="heading">
@@ -814,7 +817,7 @@ const price = (e: Event) => {
                   ><OfferPhoto :offer="offer(e)" thumbnail />
                   <b>{{ category(offer(e)) }} · {{ offer(e).neighborhood || 'Sofia' }}</b>
                   <small
-                    >{{ portalName(e.source) }} · #{{ e.offer_id }}
+                    >{{ portalName(e.source) }}
                     {{ mapOffer(offer(e)) ? '' : '· No pin' }}</small
                   >
                   <small v-if="e.kind === 'terms_changed'">{{
@@ -984,7 +987,7 @@ const price = (e: Event) => {
                     <OfferPhoto :offer="o" thumbnail />
                     <b>{{ category(o) }} · {{ o.neighborhood || 'Sofia' }}</b>
                     <small
-                      >{{ portalName(o.source) }} · #{{ o.offer_id }} · {{ areaLabel(o) }}
+                      >{{ portalName(o.source) }}<template v-if="areaLabel(o)"> · {{ areaLabel(o) }}</template>
                       {{ mapOffer(o) ? '' : '· No pin' }}</small
                     >
                     {{ rentLabel(o, sale) }}
@@ -1103,6 +1106,8 @@ const price = (e: Event) => {
   color: var(--ink);
   letter-spacing: -0.7px;
   gap: 7px;
+  min-height: 44px;
+  border-radius: 8px;
 }
 .monitor .brand img {
   width: 34px;
@@ -1117,6 +1122,24 @@ const price = (e: Event) => {
   color: var(--color-muted-light);
   white-space: nowrap;
 }
+.monitor header a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.monitor header .full-map-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 13px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--ink);
+  font-size: 13px;
+  text-decoration: none;
+}
+.monitor .full-map-link:hover { background: var(--panel); }
+.monitor .full-map-link .material-symbols-outlined { color: var(--accent); font-size: 18px; }
 .monitor nav a {
   padding: 21px 12px 18px;
   border-bottom: 3px solid transparent;

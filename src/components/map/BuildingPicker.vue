@@ -57,7 +57,7 @@
                 {{ offer.resolution?.candidates.length }} possible buildings</small
               >
               <button @click="rentals.inspect(offer, candidate.building_id)">
-                Review {{ portalName(offer.source) }} #{{ offer.offer_id }} →
+                Review {{ portalName(offer.source) }} listing →
               </button>
             </article>
           </details>
@@ -88,7 +88,7 @@
                 <b>{{ rentLabel(o) }} · Listed {{ areaLabel(o) }}</b>
                 <small>{{ o.property_type }} · VAT {{ o.vat || 'unknown' }}</small>
                 <a :href="addressLink(o.url)" target="_blank" rel="noopener noreferrer"
-                  >{{ portalName(o.source) }} #{{ o.offer_id }} ↗</a
+                  >{{ portalName(o.source) }} ↗</a
                 >
                 <small v-if="o.scraped_at">Seen {{ sofiaDate(o.scraped_at) }}</small>
                 <details>
@@ -104,7 +104,7 @@
               {{ currentPin.lng.toFixed(6) }}
             </p>
             <button v-if="isAuthenticated" class="action" @click="emit('retail', currentPin, cadastreAddress)">
-              <span class="material-symbols-outlined">add</span> Add retail listing here
+              <span class="material-symbols-outlined">add</span> {{ t('analysis.settings.addPropertyHere') }}
             </button>
           </template>
           <template v-else>

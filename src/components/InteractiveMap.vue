@@ -14,6 +14,7 @@
           :enableClustering="enableClustering"
           :groceryTagFilters="groceryTagFilters"
           :isDrawingMode="isDrawingMode"
+          :isAddListingMode="isAddListingMode"
           :hasActivePolygon="!!activePolygon"
           :pins="comparisonPins"
           :pinCount="comparisonPinCount"
@@ -30,7 +31,7 @@
           @compareLocations="compare"
           @closeComparison="closeComparison"
           @switchBaseLayer="onSwitchBaseLayer"
-          @startAddListing="startAddListing"
+          @toggleAddProperty="isAddListingMode ? cancelAddListing() : startAddListing()"
         >
           <button v-if="canPickBuilding && !picking" class="choose-building" @click="picking = true; isSidebarOpen = false">
             <span class="material-symbols-outlined">domain</span> {{ $t('workspace.building') }}
@@ -498,7 +499,7 @@ onMounted(async () => {
 .map-wrapper .area-panel, .map-wrapper .comparison-panel { right: 56px; }
 @media (max-width: 767px), (pointer: coarse) {
   .map-container { height: 100dvh; }
-  .app-header .geocoding-search { position: absolute; inset: 10px 10px auto; width: auto; }
+  .app-header .geocoding-search { flex: 1; width: auto; max-width: none; min-width: 0; pointer-events: auto; }
   .map-wrapper .mode-bar { max-width: calc(100% - 16px); white-space: normal; }
   .map-wrapper .map-stats { top: 64px; bottom: auto; left: 10px; }
   .map-wrapper :deep(.maplibregl-ctrl-top-right) { top: 52px; }

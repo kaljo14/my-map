@@ -147,7 +147,7 @@ function locate(o: AddressOffer) {
         <button v-if="layer.extraFailed === extraView" class="locate" @click="loadExtra()">Retry</button>
       </div>
       <template v-else>
-        <input v-model="query" type="search" aria-label="Search listings" placeholder="Neighborhood, type or offer ID" />
+        <input v-model="query" type="search" aria-label="Search listings" placeholder="Neighborhood or property type" />
         <button v-if="tab === 'map' && layer.picked" class="locate" @click="layer.picked = undefined">
           Nearest to selection first ×
         </button>
@@ -161,7 +161,7 @@ function locate(o: AddressOffer) {
             </div>
             <div>
               <span>{{ o.property_type }} · {{ areaLabel(o) || 'Area unknown' }}</span>
-              <a v-if="addressLink(o.url)" :href="addressLink(o.url)" target="_blank" rel="noopener noreferrer">#{{ o.offer_id }} ↗</a>
+              <a v-if="addressLink(o.url)" :href="addressLink(o.url)" target="_blank" rel="noopener noreferrer">Original offer ↗</a>
             </div>
             <small v-if="o.address_text">{{ o.address_text }}</small>
             <div v-if="o.price_per_sqm != null || o.floor != null">
@@ -186,7 +186,7 @@ function locate(o: AddressOffer) {
               <a v-for="candidate in candidates.get(offerId(o))" :key="candidate.url"
                 class="candidate" :href="addressLink(candidate.url)" target="_blank" rel="noopener noreferrer"
                 title="Similar listings nearby or matching district, type, area and price. Compare the original ads.">
-                Possible match · {{ portalName(candidate.source) }} #{{ candidate.offer_id }} ↗
+                Possible match · {{ portalName(candidate.source) }} ↗
               </a>
             </template>
             <details @toggle="expandHistory($event, o)">

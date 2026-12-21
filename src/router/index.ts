@@ -36,6 +36,7 @@ const router = createRouter({
     },
     {
       path: '/monitor/:section(activity|inventory|map|watchlist|analytics)?',
+      name: 'monitor',
       component: () => import('../views/MonitorView.vue'),
       meta: { requiresAuth: true }
     },

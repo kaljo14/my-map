@@ -1,8 +1,12 @@
 <template>
   <header class="app-header">
-    <div class="header-left">
-      <div class="logo">
-        <img src="/log.png" alt="Lonctus" class="logo-img" />
+    <div class="header-left" :class="{ 'has-overview': hasOverview }">
+      <RouterLink v-if="hasOverview" class="logo" :to="{ name: 'monitor' }" :aria-label="$t('workspace.overviewLink')">
+        <img src="/log.png" alt="" class="logo-img" />
+        <span class="logo-text">Lonctus</span>
+      </RouterLink>
+      <div v-else class="logo">
+        <img src="/log.png" alt="" class="logo-img" />
         <span class="logo-text">Lonctus</span>
       </div>
     </div>
@@ -10,7 +14,6 @@
     <slot />
     <div class="header-right">
       <button type="button" class="auth-btn map-help" @click="$emit('help')">Map help</button>
-      <RouterLink v-if="$router.resolve('/monitor').matched.length" to="/monitor">Overview</RouterLink>
       <div v-if="localGuest">Local guest</div>
       <div v-else class="auth-controls">
         <RouterLink v-if="!isSignedIn" to="/sign-in" class="auth-btn login">
@@ -24,9 +27,11 @@
 
 <script setup lang="ts">
 import { UserButton, useAuth } from '@clerk/vue'
+import { useRouter } from 'vue-router'
 
 defineEmits<{ help: [] }>()
 const { isSignedIn } = useAuth()
+const hasOverview = useRouter().hasRoute('monitor')
 const localGuest = import.meta.env.VITE_LOCAL_GUEST === true
 </script>
 
@@ -54,7 +59,13 @@ const localGuest = import.meta.env.VITE_LOCAL_GUEST === true
 .logo {
   display: flex;
   align-items: center;
+  border-radius: 8px;
+  text-decoration: none;
 }
+
+a.logo { min-height: 44px; }
+a.logo:hover .logo-text { color: #ffbc98; }
+a.logo:focus-visible { outline: 2px solid #ffbc98; outline-offset: 3px; }
 
 .logo-img {
   height: 34px;
@@ -122,7 +133,26 @@ const localGuest = import.meta.env.VITE_LOCAL_GUEST === true
   box-shadow: 0 4px 12px rgba(217, 119, 87, 0.4);
 }
 @media (max-width: 767px), (pointer: coarse) {
-  .app-header { position: absolute; inset: 0 0 auto; height: 0; border: 0; }
-  .header-left, .header-right { display: none; }
+  .app-header {
+    position: absolute;
+    inset: 0 0 auto;
+    height: auto;
+    gap: 8px;
+    padding: 10px;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    pointer-events: none;
+  }
+  .header-right, .header-left:not(.has-overview), .logo-text { display: none; }
+  a.logo {
+    width: 44px;
+    justify-content: center;
+    background: #1c1e23;
+    border: 1px solid #ffffff1a;
+    border-radius: 12px;
+    pointer-events: auto;
+  }
+  .logo-img { width: 28px; height: 28px; object-fit: contain; }
 }
 </style>

@@ -1,8 +1,17 @@
 <template>
   <div class="analysis-panel">
     <div v-show="tab === 'listings'" class="panel-scroll">
-      <RouterLink v-if="isMobile && $router.resolve('/monitor').matched.length" to="/monitor">← Overview</RouterLink>
-      <RetailListingsSection @startAddListing="$emit('startAddListing')" />
+      <RetailListingsSection />
+      <SidebarSection v-if="isAuthenticated" :title="$t('analysis.settings.admin')" icon="admin_panel_settings">
+        <ToggleRow
+          :label="$t('analysis.settings.addProperty')"
+          variant="sidebar"
+          icon="add_location_alt"
+          :model-value="isAddListingMode"
+          :disabled="isDrawingMode"
+          @toggle="$emit('toggleAddProperty')"
+        />
+      </SidebarSection>
     </div>
     <div v-show="tab === 'layers'" class="panel-scroll">
       <LayerBrowser :places="placeTypes" @toggle="$emit('togglePlaceType', $event)">
@@ -50,6 +59,8 @@
 
 <script setup lang="ts">
 import LayerBrowser from './LayerBrowser.vue';
+import SidebarSection from './SidebarSection.vue';
+import ToggleRow from '../ui/ToggleRow.vue';
 import LanguageSwitcher from '../LanguageSwitcher.vue';
 import MapStyleSwitcher from './MapStyleSwitcher.vue';
 import DataLayersSection from './sidebar/DataLayersSection.vue';
@@ -62,6 +73,7 @@ import TransportSection from './sidebar/TransportSection.vue';
 import InfrastructureSection from './sidebar/InfrastructureSection.vue';
 import SpatialToolsSection from './sidebar/SpatialToolsSection.vue';
 import type { ComparisonPin } from '@/composables/useLocationComparison';
+import { isAuthenticated } from '@/services/auth';
 
 defineProps<{
   tab: 'listings' | 'layers' | 'tools';
@@ -70,6 +82,7 @@ defineProps<{
   enableClustering: boolean;
   groceryTagFilters: string[];
   isDrawingMode: boolean;
+  isAddListingMode: boolean;
   hasActivePolygon: boolean;
   pins: ComparisonPin[];
   pinCount: number;
@@ -90,7 +103,7 @@ defineEmits<{
   (e: 'compareLocations'): void;
   (e: 'closeComparison'): void;
   (e: 'switchBaseLayer', name: string): void;
-  (e: 'startAddListing'): void;
+  (e: 'toggleAddProperty'): void;
 }>();
 </script>
 
@@ -135,7 +148,6 @@ defineEmits<{
 
 @media (max-width: 767px), (pointer: coarse) {
   .panel-scroll { overscroll-behavior: contain; scroll-padding-block: 12px; }
-  .panel-scroll > a { display: flex; align-items: center; min-height: 44px; padding: 0 16px; font-size: 14px; color: #ffbc98; }
   .panel-footer :deep(button) { min-height: 44px; min-width: 44px; }
   .panel-scroll :deep(.layer-cards) {
     grid-template-columns: repeat(auto-fit, minmax(136px, 1fr));
