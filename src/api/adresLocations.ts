@@ -89,6 +89,11 @@ export function nearbyOffers(offers: AddressOffer[], key: {version:string; build
         || a.candidate.distance - b.candidate.distance || a.offer.offer_id - b.offer.offer_id);
 }
 
+export function hasMapPin(o: AddressOffer) {
+    const r = o.resolution;
+    return (o.lat != null && o.lng != null) || !!(r?.building_id && r.lat != null && r.lng != null);
+}
+
 export function mapOffer(o: AddressOffer): AdresLocation | undefined {
     const r = o.resolution;
     if (r?.building_id && r.lat != null && r.lng != null) {
@@ -157,23 +162,33 @@ export function possibleMatch(a: AddressOffer, b: AddressOffer) {
 }
 
 // Restrict candidate pairs to adjacent 100 m cells before the exact distance check.
-export function matchListings(offers: AddressOffer[]) {
+export function matchListings(offers: AddressOffer[], selected?: ReadonlySet<string>) {
     const cells = new Map<string, AddressOffer[]>();
+    const selectedCells = new Map<string, AddressOffer[]>();
+    const selectedTerms = new Map<string, AddressOffer[]>();
+    const keyOf = (o: AddressOffer) => o.source + ':' + o.offer_id;
     const links = new Map<string, AddressOffer[]>();
     function link(a: AddressOffer, b: AddressOffer) {
-        const key = a.source + ':' + a.offer_id;
+        const key = keyOf(a);
+        if (selected && !selected.has(key)) return;
         const list = links.get(key) ?? [];
         list.push(b);
         links.set(key, list);
     }
+    function addToBucket(index: Map<string, AddressOffer[]>, id: string, offer: AddressOffer) {
+        const bucket = index.get(id) ?? [];
+        bucket.push(offer);
+        index.set(id, bucket);
+    }
     // Imot.bg and Imoti.bg have no pins. Use exact comparable terms for a review hint only.
     const terms = new Map<string, AddressOffer[]>();
     for (const a of offers) {
+        const requested = !selected || selected.has(keyOf(a));
         if (a.neighborhood && a.area_sqm && a.price_eur && !a.area_max_sqm && !a.price_from && a.property_type) {
             const district = districtKey(a.neighborhood);
             const id = JSON.stringify([district, category(a), a.area_sqm, a.price_eur]);
             const bucket = terms.get(id) ?? [];
-            for (const b of bucket) {
+            for (const b of requested ? bucket : selectedTerms.get(id) ?? []) {
                 if (district && (a.source !== b.source || a.source === 'imot') &&
                     (a.source === 'imot' || b.source === 'imot' || a.source === 'imoti' || b.source === 'imoti') &&
                     (a.floor == null || b.floor == null || a.floor === b.floor)) {
@@ -183,6 +198,7 @@ export function matchListings(offers: AddressOffer[]) {
             }
             bucket.push(a);
             terms.set(id, bucket);
+            if (selected && requested) addToBucket(selectedTerms, id, a);
         }
         if (a.lat == null || a.lng == null || !a.area_sqm || a.area_max_sqm) continue;
         const x = Math.floor(a.lng * 819);
@@ -190,7 +206,7 @@ export function matchListings(offers: AddressOffer[]) {
         const kind = category(a);
         for (let i = x - 1; i <= x + 1; i++) {
             for (let j = y - 1; j <= y + 1; j++) {
-                for (const b of cells.get(kind + ':' + i + ':' + j) ?? []) {
+                for (const b of (requested ? cells : selectedCells).get(kind + ':' + i + ':' + j) ?? []) {
                     if (possibleMatch(a, b)) {
                         link(a, b);
                         link(b, a);
@@ -199,9 +215,8 @@ export function matchListings(offers: AddressOffer[]) {
             }
         }
         const key = kind + ':' + x + ':' + y;
-        const cell = cells.get(key) ?? [];
-        cell.push(a);
-        cells.set(key, cell);
+        addToBucket(cells, key, a);
+        if (selected && requested) addToBucket(selectedCells, key, a);
     }
     return links;
 }
@@ -236,15 +251,40 @@ export function addressLink(url: string) {
     return /^https:\/\/address\.bg\/[\p{L}0-9_-]*offer[0-9]+\/?$/u.test(url) ? url : undefined;
 }
 
+interface ListingsSnapshot {
+    scan_status?: Partial<Record<Portal, string>> | null;
+    clocks: Record<Portal, string | null>;
+    observed_at: string | null;
+    offers: AddressOffer[];
+    archive: AddressOffer[];
+    unplaced?: number;
+}
+
+export class ListingsRequestError extends Error {
+    readonly status: number;
+
+    constructor(status: number) {
+        super('Listings unavailable');
+        this.status = status;
+    }
+}
+
 class AdresLocationsAPI {
-    async current(sale = false): Promise<{ scan_status?: Partial<Record<Portal, string>> | null; clocks: Record<Portal, string | null>; observed_at: string | null; offers: AddressOffer[]; archive: AddressOffer[] }> {
-        const response = await httpClient.get(sale ? '/api/sale-offers' : '/api/rental-offers' + (import.meta.env.VITE_CADASTRE_ENABLED === '1' ? '?cadastre=1' : ''));
-        if (!response.ok) throw new Error('Listings unavailable');
-        return checkPortalListings(await response.json());
+    async current(sale = false, signal?: AbortSignal, view: 'map' | 'unplaced' | 'full' = 'map') {
+        const path = sale
+            ? '/api/sale-offers' + (view === 'full' ? '' : '?view=' + view)
+            : '/api/rental-offers' + (import.meta.env.VITE_CADASTRE_ENABLED === '1' ? '?cadastre=1' : '');
+        const response = await httpClient.get(path, signal);
+        if (!response.ok) throw new ListingsRequestError(response.status);
+        const snapshot: ListingsSnapshot = await response.json();
+        return {
+            ...checkPortalListings(snapshot),
+            complete: !response.headers.get('X-Sale-Offers-View'),
+        };
     }
 
-    async getListings(): Promise<AddressOffer[]> {
-        const response = await httpClient.get(ENDPOINT);
+    async getListings(signal?: AbortSignal): Promise<AddressOffer[]> {
+        const response = await httpClient.get(ENDPOINT, signal);
         if (!response.ok) {
             throw new Error(`HTTP error! status: ${response.status}`);
         }

@@ -1,12 +1,19 @@
 import { pickingBuilding } from './buildingPicker';
 import { computed, reactive, ref, shallowRef, watch } from 'vue';
 import type { GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
-import AdresLocationsAPI, { mapOffer, category, matchListings, type Portal, type AddressOffer, type AdresLocation } from '@/api/adresLocations';
+import AdresLocationsAPI, { mapOffer, hasMapPin, category, ListingsRequestError, type Portal, type AddressOffer, type AdresLocation } from '@/api/adresLocations';
 
 import { offerId, type MapPick } from '@/api/mapResults';
+import { isAuthenticated, userProfile } from '@/services/auth';
 
 const PURPLE = '#7c3aed';
 const PURPLE_TRANSLUCENT = 'rgba(124, 58, 237, 0.3)';
+const EMPTY_CLOCKS = { address: null, bgproperties: null, home2u: null, imoti: null, imot: null };
+const SALES_REFRESH_MS = 180_000;
+const REQUEST_TIMEOUT_MS = 12_000;
+type Snapshot = Awaited<ReturnType<typeof AdresLocationsAPI.current>>;
+const byNeighborhood = (a: AddressOffer, b: AddressOffer) =>
+    (a.neighborhood ?? '').localeCompare(b.neighborhood ?? '') || a.offer_id - b.offer_id;
 
 export function useAdresLocationsLayer() {
     const showAdresLocations = ref(false);
@@ -14,7 +21,7 @@ export function useAdresLocationsLayer() {
     const all = shallowRef<AddressOffer[]>([]);
     const archived = shallowRef<AddressOffer[]>([]);
     const scanStatus = ref<Partial<Record<Portal, string>>>({});
-    const clocks = ref<Record<Portal, string | null>>({ address: null, bgproperties: null, home2u: null, imoti: null, imot: null });
+    const clocks = ref<Record<Portal, string | null>>(EMPTY_CLOCKS);
     const filters = reactive({ source: '', kind: '', maxRent: '' as number | '', minArea: '' as number | '' });
     const kinds = computed(() => [...new Set([...all.value, ...archived.value].map(category))].sort());
     function matches(o: AddressOffer) {
@@ -25,7 +32,19 @@ export function useAdresLocationsLayer() {
     }
     const filtered = computed(() => all.value.filter(matches));
     const listings = computed(() => filtered.value.map(mapOffer).filter((o): o is AdresLocation => !!o));
-    const unplaced = computed(() => filtered.value.filter(o => !mapOffer(o)));
+    const unplacedOffers = shallowRef<AddressOffer[]>();
+    const unplacedFailed = ref(false);
+    const unplacedPublishedCount = ref<number>();
+    const hasFullMapSnapshot = ref(false);
+    const hiddenPins = computed(() => all.value.filter(o => !hasMapPin(o)));
+    const unplaced = computed(() => [...hiddenPins.value, ...unplacedOffers.value ?? []].filter(matches));
+    const unplacedReady = computed(() => !sale.value || hasFullMapSnapshot.value || !!unplacedOffers.value);
+    const unplacedCount = computed(() => unplacedReady.value
+        ? unplaced.value.length
+        : unplacedPublishedCount.value == null ? undefined : hiddenPins.value.length + unplacedPublishedCount.value);
+    const inventoryCount = computed(() => all.value.length +
+        (unplacedOffers.value?.length ?? unplacedPublishedCount.value ?? 0));
+    const matchInventory = computed(() => unplacedOffers.value ? [...all.value, ...unplacedOffers.value] : all.value);
     const request = ref<{source?:Portal; id:number; candidate?:string}>();
     const currentOffer = computed(() => showAdresLocations.value && request.value
         ? filtered.value.find(o=>o.offer_id===request.value!.id && o.source===request.value!.source) : undefined);
@@ -33,15 +52,23 @@ export function useAdresLocationsLayer() {
         request.value = offer ? {source:offer.source, id:offer.offer_id, candidate} : undefined;
     }
     const archive = computed(() => archived.value.filter(matches));
-    const possibleMatches = computed(() => matchListings(all.value));
     const observedAt = ref<string | null>(null);
     const failed = ref(false);
+    const loading = ref(false);
+    const hasSnapshot = ref(false);
+    const details = shallowRef<Snapshot>();
+    const detailsFailed = ref(false);
+    const detailOffers = computed(() => (details.value?.offers ?? all.value).filter(matches));
+    const detailsReady = computed(() => !sale.value || !!details.value);
+    const offerHistories = computed(() => new Map(
+        details.value?.offers.map(o => [offerId(o), o.history]),
+    ));
 
 
     const picked = shallowRef<MapPick>();
     watch([sale, showAdresLocations, filters], () => { picked.value = undefined; });
     const groupId = (o: AdresLocation) => o.resolution?.building_id || o.lng + ',' + o.lat;
-    let cachedGeoJSON: GeoJSON.FeatureCollection | null = null;
+
 
     function buildGeoJSON(data: AdresLocation[]): GeoJSON.FeatureCollection {
         const groups = new Map<string, number>();
@@ -66,16 +93,7 @@ export function useAdresLocationsLayer() {
                     count: groups.get(groupId(l)),
                     portal: l.source ?? "address",
                     offer_id: l.offer_id,
-                    url: l.url,
                     property_type: l.property_type ?? '',
-                    neighborhood: l.neighborhood ?? '',
-                    area_sqm: l.area_sqm ?? null,
-                    price_eur: l.price_eur ?? null,
-                    price_per_sqm: l.price_per_sqm ?? null,
-                    floor: l.floor ?? null,
-                    address_text: l.address_text ?? '',
-                    geo_source: l.geo_source ?? '',
-                    scraped_at: l.scraped_at ?? '',
                 },
             })),
         };
@@ -89,46 +107,32 @@ export function useAdresLocationsLayer() {
         };
     }
 
-    let latestLoad = 0;
-    async function load() {
-        const generation = ++latestLoad;
-        const snapshot = await AdresLocationsAPI.current(sale.value);
-        if (generation !== latestLoad) return;
+    const snapshots = new Map<boolean, { snapshot: Snapshot; loadedAt: number }>();
+    let mapRequest: AbortController | undefined;
+    let detailsRequest: AbortController | undefined;
+    let unplacedRequest: AbortController | undefined;
+    let currentMap: MapLibreMap | null = null;
+
+    function applySnapshot(snapshot?: Snapshot, keepDetails = false) {
+        all.value = snapshot?.offers ?? [];
+        if (snapshot?.complete || !keepDetails) details.value = snapshot?.complete ? snapshot : undefined;
+        archived.value = details.value?.archive ?? [];
         scanStatus.value = snapshot?.scan_status ?? {};
-        if (snapshot?.observed_at || sale.value) {
-            if (JSON.stringify(snapshot.clocks) === JSON.stringify(clocks.value) &&
-                JSON.stringify(snapshot.offers) === JSON.stringify(all.value)) return;
-            clocks.value = snapshot.clocks;
-            archived.value = snapshot.archive;
-            all.value = snapshot.offers;
-            observedAt.value = snapshot.observed_at;
-        } else {
-            const fallback = await AdresLocationsAPI.getListings();
-            if (generation !== latestLoad) return;
-            all.value = fallback;
-            archived.value = [];
-            observedAt.value = null;
-        }
-        cachedGeoJSON = buildGeoJSON(listings.value);
+        clocks.value = snapshot?.clocks ?? EMPTY_CLOCKS;
+        observedAt.value = snapshot?.observed_at ?? null;
+        hasSnapshot.value = !!snapshot;
+        hasFullMapSnapshot.value = !!snapshot?.complete;
+        unplacedPublishedCount.value = snapshot?.unplaced;
     }
 
-    let currentMap: MapLibreMap | null = null;
-    watch(filters, () => {
-        if (!cachedGeoJSON) return;
-        cachedGeoJSON = buildGeoJSON(listings.value);
-        const source = currentMap?.getSource('adres-locations') as GeoJSONSource | undefined;
-        source?.setData(cachedGeoJSON);
-    });
-
-    async function ensureLayers(map: MapLibreMap) {
-        currentMap = map;
-        await load();
-        if (!cachedGeoJSON) return;
+    function syncLayers(map: MapLibreMap) {
+        if (!map.getSource('adres-locations') && (!showAdresLocations.value || !hasSnapshot.value)) return;
+        const geoJSON = buildGeoJSON(listings.value);
 
         if (!map.getSource('adres-locations')) {
             map.addSource('adres-locations', {
                 type: 'geojson',
-                data: cachedGeoJSON,
+                data: geoJSON,
             });
 
             // Main circles
@@ -207,66 +211,181 @@ export function useAdresLocationsLayer() {
             });
         } else {
             const source = map.getSource('adres-locations') as GeoJSONSource | undefined;
-            if (source) source.setData(cachedGeoJSON);
+            if (source) source.setData(geoJSON);
         }
     }
 
-    const toggleAdresLocations = async (map: MapLibreMap | null, buying = false) => {
+    const updateVisibility = (map: MapLibreMap) => {
+        for (const id of ['adres-locations-circle', 'adres-locations-halo', 'adres-locations-count']) {
+            if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', showAdresLocations.value ? 'visible' : 'none');
+        }
+    };
+
+    watch(filters, () => {
+        if (currentMap && showAdresLocations.value && hasSnapshot.value) syncLayers(currentMap);
+    });
+
+    function cancelRequests() {
+        mapRequest?.abort();
+        detailsRequest?.abort();
+        unplacedRequest?.abort();
+        unplacedRequest = undefined;
+        unplacedFailed.value = false;
+        mapRequest = undefined;
+        detailsRequest = undefined;
+        loading.value = false;
+        detailsFailed.value = false;
+        failed.value = false;
+    }
+
+    function clearListings() {
+        cancelRequests();
+        snapshots.clear();
+        unplacedOffers.value = undefined;
+        picked.value = undefined;
+        inspect();
+        applySnapshot();
+        if (currentMap) syncLayers(currentMap);
+    }
+
+    function handleAccessError(error: unknown) {
+        if (error instanceof ListingsRequestError && (error.status === 401 || error.status === 403)) {
+            clearListings();
+            failed.value = true;
+        }
+    }
+
+    watch([isAuthenticated, () => userProfile.value?.email], () => {
+        clearListings();
+        if (currentMap && isAuthenticated.value && showAdresLocations.value) void refresh(currentMap);
+    });
+
+    async function refresh(map: MapLibreMap | null, force = false) {
+        if (!map || !showAdresLocations.value) return;
+        if (currentMap !== map) {
+            cancelRequests();
+            currentMap = map;
+        }
+        if (hasSnapshot.value && map.isStyleLoaded() && !map.getSource('adres-locations')) {
+            syncLayers(map);
+            updateVisibility(map);
+        }
+        if (mapRequest) return;
+        const buying = sale.value;
+        const cached = snapshots.get(buying);
+        if (buying && !force && !failed.value && cached && Date.now() - cached.loadedAt < SALES_REFRESH_MS) return;
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+        mapRequest = controller;
+        loading.value = true;
+        try {
+            let snapshot = await AdresLocationsAPI.current(buying, controller.signal);
+            if (!buying && !snapshot.observed_at) {
+                snapshot = { ...snapshot, offers: await AdresLocationsAPI.getListings(controller.signal), archive: [] };
+            }
+            if (mapRequest !== controller) return;
+            if (buying && !snapshot.complete) snapshot.offers.sort(byNeighborhood);
+            const samePublication = cached && Object.keys(snapshot.clocks).every(key =>
+                snapshot.clocks[key as Portal] === cached.snapshot.clocks[key as Portal]);
+            if (buying && !samePublication) {
+                detailsRequest?.abort();
+                detailsRequest = undefined;
+                unplacedRequest?.abort();
+                unplacedRequest = undefined;
+                unplacedOffers.value = undefined;
+            }
+            snapshots.set(buying, { snapshot, loadedAt: Date.now() });
+            applySnapshot(snapshot, !!samePublication);
+            syncLayers(map);
+            updateVisibility(map);
+            failed.value = false;
+        } catch (error) {
+            if (mapRequest !== controller) return;
+            handleAccessError(error);
+            failed.value = true;
+        } finally {
+            clearTimeout(timer);
+            if (mapRequest === controller) {
+                mapRequest = undefined;
+                loading.value = false;
+            }
+        }
+    }
+
+    async function loadDetails() {
+        if (!sale.value || !showAdresLocations.value || details.value || detailsRequest) return;
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+        detailsRequest = controller;
+        detailsFailed.value = false;
+        try {
+            const snapshot = await AdresLocationsAPI.current(true, controller.signal, 'full');
+            if (detailsRequest !== controller) return;
+            details.value = snapshot;
+            archived.value = snapshot.archive;
+        } catch (error) {
+            if (detailsRequest === controller) {
+                handleAccessError(error);
+                detailsFailed.value = true;
+            }
+        } finally {
+            clearTimeout(timer);
+            if (detailsRequest === controller) {
+                detailsRequest = undefined;
+            }
+        }
+    }
+
+    async function loadUnplaced() {
+        if (!sale.value || !showAdresLocations.value || unplacedReady.value || unplacedRequest) return;
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+        unplacedRequest = controller;
+        unplacedFailed.value = false;
+        try {
+            const snapshot = await AdresLocationsAPI.current(true, controller.signal, 'unplaced');
+            if (unplacedRequest !== controller || hasFullMapSnapshot.value) return;
+            const onMap = new Set(all.value.map(offerId));
+            unplacedOffers.value = snapshot.offers.filter(o => !hasMapPin(o) && !onMap.has(offerId(o)))
+                .sort(byNeighborhood);
+        } catch (error) {
+            if (unplacedRequest === controller) {
+                handleAccessError(error);
+                unplacedFailed.value = true;
+            }
+        } finally {
+            clearTimeout(timer);
+            if (unplacedRequest === controller) {
+                unplacedRequest = undefined;
+            }
+        }
+    }
+
+    async function toggleAdresLocations(map: MapLibreMap | null, buying = false) {
         if (!map) return;
-        if (sale.value !== buying) {
-            ++latestLoad;
+        currentMap = map;
+        const switching = sale.value !== buying;
+        if (switching || showAdresLocations.value) {
+            cancelRequests();
             inspect();
+        }
+        showAdresLocations.value = switching || !showAdresLocations.value;
+        if (switching) {
             sale.value = buying;
-            all.value = [];
-            archived.value = [];
-            scanStatus.value = {};
-            clocks.value = { address: null, bgproperties: null, home2u: null, imoti: null, imot: null };
-            observedAt.value = null;
+            unplacedOffers.value = undefined;
             Object.assign(filters, { source: '', kind: '', maxRent: '', minArea: '' });
-            cachedGeoJSON = buildGeoJSON([]);
-            (map.getSource('adres-locations') as GeoJSONSource | undefined)?.setData(cachedGeoJSON);
-            showAdresLocations.value = true;
-        } else {
-            showAdresLocations.value = !showAdresLocations.value;
+            applySnapshot(snapshots.get(buying)?.snapshot);
         }
-        try {
-            if (showAdresLocations.value) await ensureLayers(map);
-            else inspect();
-            failed.value = false;
-        } catch (e) {
-            failed.value = true;
-
-            console.error('[AdresLocations] Failed to load listings:', e);
-            return;
-        }
-        const vis = showAdresLocations.value ? 'visible' : 'none';
-        for (const layerId of ['adres-locations-circle', 'adres-locations-halo', 'adres-locations-count']) {
-            if (map.getLayer(layerId)) {
-                map.setLayoutProperty(layerId, 'visibility', vis);
-            }
-        }
-    };
-
-    const refresh = async (map: MapLibreMap | null) => {
-        if (!map) return;
-        try {
-            await ensureLayers(map);
-            failed.value = false;
-            if (showAdresLocations.value) {
-                for (const id of ['adres-locations-circle', 'adres-locations-halo', 'adres-locations-count']) {
-                    if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', 'visible');
-                }
-            }
-        } catch {
-            failed.value = true;
-        }
-    };
+        if (showAdresLocations.value) syncLayers(map);
+        updateVisibility(map);
+        if (showAdresLocations.value) await refresh(map);
+    }
 
     return {
-        request, currentOffer, inspect, filtered, filters, clocks, scanStatus, kinds, possibleMatches, observedAt, unplaced, archive, failed, picked, pickOffer,
-        sale, showAdresLocations,
-        listings,
-        toggleAdresLocations,
-        refresh,
+        request, currentOffer, inspect, filtered, filters, clocks, scanStatus, kinds, observedAt, unplaced, archive, failed, picked, pickOffer,
+        sale, showAdresLocations, listings, matchInventory, loading, hasSnapshot, inventoryCount,
+        unplacedCount, unplacedReady, unplacedFailed, loadUnplaced,
+        detailsFailed, detailsReady, detailOffers, offerHistories, loadDetails,
+        toggleAdresLocations, refresh,
     };
 }

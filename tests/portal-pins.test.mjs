@@ -99,6 +99,7 @@ test('monitor, companion map and legacy fallback sanitize both markets before di
   const { default: http } = await import('../src/api/httpClient.ts')
   t.mock.method(http, 'get', async (url) => ({
     ok: true,
+    headers: new Headers(),
     json: async () =>
       url.endsWith('adres-locations') ? [wrong] : { offers: [wrong], archive: [wrong], events: [] },
   }))
