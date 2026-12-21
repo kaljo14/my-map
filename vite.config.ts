@@ -18,6 +18,15 @@ export default defineConfig(({ mode }) => {
     optimizeDeps: {
       include: ['maplibre-gl', '@deck.gl/core', '@deck.gl/layers', '@deck.gl/mapbox', 'supercluster'],
     },
+    build: {
+      rollupOptions: {
+        output: {
+          chunkFileNames: chunk => chunk.name === 'MapView'
+            ? 'assets/[name]-[hash:12].js'
+            : 'assets/[name]-[hash].js',
+        },
+      },
+    },
     server: {
       port: 8888,
       proxy: {
