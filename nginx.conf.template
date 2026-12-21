@@ -118,6 +118,12 @@ server {
     location ~* \.(js|css|png|jpg|jpeg|gif|ico|svg)$ {
         expires 1y;
         add_header Cache-Control "public, no-transform";
+        error_page 404 = @asset_not_found;
+    }
+
+    location @asset_not_found {
+        add_header Cache-Control "no-store" always;
+        return 404;
     }
 
     error_page 500 502 503 504 /50x.html;
