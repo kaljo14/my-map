@@ -92,6 +92,7 @@ watch(
         ? places.length + ' places'
         : 'No SQL backup · streets and places unavailable',
     ].join('   /   ')
+    status.append(details)
   },
 )
 router.isReady().then(() => app.mount('#app'))
