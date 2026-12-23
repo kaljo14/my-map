@@ -51,7 +51,8 @@ mock.module('maplibre-gl', { defaultExport: {
   LngLat: class { constructor(lng, lat) { this.lng = lng; this.lat = lat; } },
 } });
 mock.module('@deck.gl/mapbox', { namedExports: { MapboxOverlay: FakeOverlay } });
-mock.module(new URL('../src/services/auth.ts', import.meta.url), { defaultExport: { getTokenSync: () => 'test-token' } });
+const getToken = mock.fn(async () => null);
+mock.module(new URL('../src/services/auth.ts', import.meta.url), { defaultExport: { getToken } });
 mock.module(new URL('../src/stores/layerStore.ts', import.meta.url), {
   namedExports: { useLayerStore: () => ({ osmPois: { setAreaPolygon: areaFilter } }) },
 });
@@ -81,6 +82,38 @@ function mount(setup) {
   app.mount({});
   return app;
 }
+
+test('MapLibre gets current tokens only for same-origin application tiles', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalObserver = globalThis.ResizeObserver;
+  globalThis.fetch = async () => ({ ok: true, json: async () => structuredClone(lightStyle) });
+  globalThis.ResizeObserver = FakeObserver;
+  const originalWindow = globalThis.window;
+  const origin = 'https://map.example.test';
+  globalThis.window = { location: { origin } };
+  const scope = effectScope();
+  try {
+    const api = scope.run(useMapInstance);
+    const map = await api.initMap({});
+    const request = map.options.transformRequest;
+    const path = '/api/martin/sofiaplan_zoning_tiles/14/9253/6039';
+    for (const url of ['https://other.example.test' + path, origin + '/style?next=' + path, '/api/places']) {
+      assert.deepEqual(await request(url, 'Tile'), { url });
+    }
+    assert.deepEqual(await request(path, 'Source'), { url: path });
+    assert.equal(getToken.mock.callCount(), 0);
+    for (const value of ['first', 'refreshed']) {
+      getToken.mock.mockImplementationOnce(async () => value);
+      assert.equal((await request(origin + path, 'Tile')).headers.Authorization, 'Bearer ' + value);
+    }
+    assert.deepEqual(await request(path, 'Tile'), { url: path });
+  } finally {
+    scope.stop();
+    globalThis.window = originalWindow;
+    globalThis.fetch = originalFetch;
+    globalThis.ResizeObserver = originalObserver;
+  }
+});
 
 test('MapLibre preserves overlays across themes, follows fractional URL views, and releases resources', async () => {
   const originalFetch = globalThis.fetch;

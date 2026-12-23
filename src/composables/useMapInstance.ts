@@ -136,13 +136,13 @@ export function useMapInstance() {
             center: [center[1], center[0]], // MapLibre uses [lng, lat]
             zoom: mapZoom.value,
             attributionControl: false,
-            transformRequest: (url, resourceType) => {
-                if (resourceType === 'Tile' && url.includes('/api/')) {
-                    const token = auth.getTokenSync();
-                    if (token) {
-                        return { url, headers: { Authorization: `Bearer ${token}` } };
-                    }
-                }
+            transformRequest: async (url, resourceType) => {
+                if (resourceType !== 'Tile') return { url };
+                const target = new URL(url, window.location.origin);
+                if (target.origin !== window.location.origin ||
+                    !/^\/api\/(martin|tiles)\//.test(target.pathname)) return { url };
+                const token = await auth.getToken();
+                if (token) return { url, headers: { Authorization: `Bearer ${token}` } };
                 return { url };
             },
         });

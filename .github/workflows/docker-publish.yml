@@ -72,6 +72,7 @@ jobs:
           cache-to: type=gha,mode=max
           build-args: |
             VITE_CLERK_PUBLISHABLE_KEY=${{ secrets.VITE_CLERK_PUBLISHABLE_KEY }}
+            VITE_CADASTRE_ENABLED=1
       - name: Notify map-infra about the new image
         if: startsWith(github.ref, 'refs/tags/v') && env.MAP_INFRA_DISPATCH_TOKEN != ''
         env:

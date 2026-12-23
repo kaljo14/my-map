@@ -221,9 +221,9 @@ onMounted(() => {
       style: 'https://tiles.openfreemap.org/styles/positron',
       center: view.value?.center ?? [23.322, 42.693],
       zoom: view.value?.zoom ?? 10.7,
-      transformRequest(url, type) {
+      async transformRequest(url, type) {
         if (type === 'Tile' && isMarketTile(url, window.location.origin)) {
-          const token = auth.getTokenSync()
+          const token = await auth.getToken()
           if (token) return { url, headers: { Authorization: 'Bearer ' + token } }
         }
         return { url }

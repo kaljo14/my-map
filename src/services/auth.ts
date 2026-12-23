@@ -37,8 +37,4 @@ export async function getToken(): Promise<string | null> {
   return (await window.Clerk?.session?.getToken()) ?? null
 }
 
-export function getTokenSync(): string | undefined {
-  return (window.Clerk?.session as any)?.lastActiveToken?.getRawString()
-}
-
-export default { isLoaded, isAuthenticated, userProfile, syncAuthState, login, logout, getToken, getTokenSync }
+export default { isLoaded, isAuthenticated, userProfile, syncAuthState, login, logout, getToken }
