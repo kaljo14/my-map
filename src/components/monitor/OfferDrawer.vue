@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import MapLoader from '@/components/ui/MapLoader.vue'
 import OfferPhoto from '@/components/OfferPhoto.vue'
-import { onMounted, ref } from 'vue'
+import ListingHistory from '@/components/ListingHistory.vue'
+import PriceEvent from '@/components/PriceEvent.vue'
+import { useOfferHistories } from '@/composables/useOfferHistories'
+import { onMounted, onUnmounted, ref, toRef, watch } from 'vue'
 import {
   addressLink,
   areaLabel,
@@ -13,17 +16,21 @@ import {
   sofiaDate,
   type AddressOffer,
 } from '@/api/adresLocations'
-import { changes, eventType, labels, type Event } from '@/api/monitor'
+import { key, changes, eventType, labels, type Event } from '@/api/monitor'
 const props = defineProps<{
   inline?: boolean
   detailsLoading?: boolean
   offer: AddressOffer
   events: Event[]
+  selectedEvent?: Event
   sale: boolean
   starred: boolean
   similar: AddressOffer[]
   nearby: AddressOffer[]
 }>()
+const { offerHistories, historyLoading, historyError, loadHistory, clearHistory } = useOfferHistories(toRef(props, 'sale'))
+watch([() => props.sale, () => props.offer.scraped_at], clearHistory)
+onUnmounted(clearHistory)
 const note = defineModel<string>()
 defineEmits<{ close: []; star: []; locate: []; select: [o: AddressOffer] }>()
 const box = ref<HTMLDialogElement>()
@@ -38,6 +45,7 @@ onMounted(() => {
       <button style="float: right" @click="$emit('close')">{{ inline ? '← Offers' : 'Close ×' }}</button>
       <small>{{ portalName(offer.source) }}</small>
       <h2>{{ category(offer) }} · {{ offer.neighborhood || 'Sofia' }}</h2>
+      <PriceEvent v-if="selectedEvent" :event="selectedEvent" :sale="sale" />
       <OfferPhoto :offer="offer" />
       <p>{{ rentLabel(offer, sale) }} · {{ areaLabel(offer) || 'Area unknown' }} · {{ offer.lifecycle }}</p>
       <p v-if="offer.missing_count && offer.lifecycle === 'active'">Missing from latest scan</p>
@@ -86,7 +94,12 @@ onMounted(() => {
         <small>{{ sofiaDate(p.observed_at) }} {{ p.baseline ? '· Snapshot' : '' }}</small>
         <b>{{ rentLabel(p, sale) }} · {{ areaLabel(p) }}</b>
       </div>
-      <h3>Activity · all scans</h3>
+      <ListingHistory v-for="other in offer.other_listings" :key="key(other)"
+        :label="portalName(other.source) + ' #' + other.offer_id + ' · Price history'"
+        :sale="sale" :history="offerHistories.get(key(other))"
+        :loading="historyLoading.has(key(other))" :error="historyError.has(key(other))"
+        @load="loadHistory(other)" />
+      <h3>Recent activity</h3>
       <div class="line" v-for="e in events" :key="e.id">
         <small>{{ sofiaDate(e.at) }}</small
         ><b>{{ labels[eventType(e)] }}</b>

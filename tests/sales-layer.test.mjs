@@ -147,3 +147,87 @@ test('loads extra sales data on demand and drops it on new publication or access
     assert.deepEqual(layer.listings.value, []);
     assert.deepEqual(layer.unplaced.value, []);
 });
+
+test('Changes preserves repeated price events, exact snapshots and neutral updates across overlapping pages', async t => {
+    const { eventType, snapshotPrice, changeLabel } = await import('../src/api/monitor.ts');
+    const before = { area_sqm: '40', price_eur: '1000', vat: 'included', period: 'month' };
+    const after = { ...before, price_eur: '900' };
+    const cut = { ...offer, id: '1', at: '2026-04-04T15:00:00Z', kind: 'price_changed', before, after };
+    const rise = { ...cut, id: '2', at: '2026-04-05T15:00:00Z', before: after, after: before };
+    const neutral = { ...cut, id: '3', after: { ...after, period: 'total' } };
+    t.mock.method(http, 'get', async path => {
+        const query = params(path);
+        const view = query.get('view');
+        if (view === 'detail') return response(view, snapshot([{ ...offer, history: [{ price_eur: 1200 }] }]));
+        if (view === 'activity') {
+            assert.equal(query.get('kind'), 'price_changes');
+            if (query.has('after_id')) return response(view, snapshot([offer], { events: [rise, cut] }));
+            return response(view, snapshot([offer], { events: [neutral, rise], next_event: { after_id: '2' } }));
+        }
+        return response(view, snapshot([offer]));
+    });
+    const layer = useAdresLocationsLayer();
+    await layer.toggleAdresLocations(stubMap());
+    await layer.loadExtra('activity');
+    await layer.loadExtra('activity', true);
+    await layer.loadHistory(offer);
+    const events = layer.changes.value.map(row => row.event);
+    assert.deepEqual(events, [neutral, rise, cut]);
+    assert.deepEqual(events.map(eventType), ['price_changed', 'increase', 'cut']);
+    assert.equal(changeLabel(events[0]), '');
+    assert.equal(changeLabel(events[2]), '−€100 · −10.0%');
+    assert.equal(snapshotPrice(events[2].after, false), '€900/mo');
+    assert.equal(snapshotPrice({ price_usd: 900 }, true), '$900');
+});
+
+test('filter switches cancel old activity and pass district and price cut filters before pagination', async t => {
+    const { nextTick } = await import('vue');
+    let pending;
+    const queries = [];
+    t.mock.method(http, 'get', (path, signal) => {
+        const query = params(path);
+        const view = query.get('view');
+        if (view === 'activity' && !query.has('percent')) {
+            return new Promise(resolve => { pending = { resolve, signal }; });
+        }
+        queries.push(query);
+        return Promise.resolve(response(view, snapshot([])));
+    });
+    const layer = useAdresLocationsLayer();
+    await layer.toggleAdresLocations(stubMap());
+    const blocked = layer.loadExtra('activity');
+    layer.minimumCut.value = '5';
+    await nextTick();
+    assert.equal(pending.signal.aborted, true);
+    await layer.loadExtra('activity');
+    assert.equal(queries.at(-1).get('kind'), 'cut');
+    assert.equal(queries.at(-1).get('percent'), '5');
+    pending.resolve(response('activity', snapshot([offer])));
+    await blocked;
+    assert.deepEqual(layer.extra.value.activity.offers, []);
+    layer.districtSearch.value = 'Лозенец';
+    await nextTick();
+    await layer.loadExtra('no-pin');
+    assert.equal(queries.at(-1).get('query'), 'Лозенец');
+    assert.equal(queries.at(-1).has('percent'), false);
+});
+
+test('grouped ads with the same external ID load independently and reject missing details', async t => {
+    const pending = new Map();
+    t.mock.method(http, 'get', (path, signal) => {
+        const source = params(path).get('offer_source');
+        return new Promise(resolve => pending.set(source, { resolve, signal }));
+    });
+    const layer = useAdresLocationsLayer();
+    const ads = [offer, { ...offer, source: 'imoti' }, { ...offer, source: 'imot' }];
+    const requests = ads.map(layer.loadHistory);
+    for (const [i, ad] of ads.entries()) {
+        const { resolve, signal } = pending.get(ad.source);
+        assert.equal(signal.aborted, false);
+        resolve(response('detail', snapshot(i === 2 ? [] : [{ ...ad, history: [{ price_eur: 500 + i }] }])));
+    }
+    await Promise.all(requests);
+    assert.equal(layer.offerHistories.value.get('imoti:1')[0].price_eur, 501);
+    assert.equal(layer.offerHistories.value.get('address:1')[0].price_eur, 500);
+    assert.equal(layer.historyError.has('imot:1'), true);
+});

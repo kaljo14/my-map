@@ -1,9 +1,10 @@
 import { pickingBuilding } from './buildingPicker';
 import { computed, reactive, ref, shallowRef, watch } from 'vue';
 import type { ExpressionSpecification, GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
-import { mapOffer, category, ListingsRequestError, type Portal, type AddressOffer, type AdresLocation, type RentPoint } from '@/api/adresLocations';
+import { mapOffer, category, ListingsRequestError, type Portal, type AddressOffer, type AdresLocation } from '@/api/adresLocations';
 
-import { fetchMarketPage, key, marketFilters, defaults, type MarketPage } from '@/api/monitor';
+import { useOfferHistories } from './useOfferHistories';
+import { fetchMarketPage, priceRows, key, marketFilters, defaults, type MarketPage } from '@/api/monitor';
 import { offerId, type MapPick } from '@/api/mapResults';
 import { isAuthenticated, userProfile } from '@/services/auth';
 
@@ -35,22 +36,9 @@ export function useAdresLocationsLayer() {
     const extra = shallowRef<Partial<Record<ExtraView, MarketPage>>>({});
     const unplaced = computed(() => extra.value['no-pin']?.offers ?? []);
     const archive = computed(() => extra.value.archive?.offers ?? []);
-    const changes = computed(() => {
-        const activity = extra.value.activity;
-        const offers = new Map(activity?.offers.map(o => [key(o), o]));
-        const seen = new Set<string>();
-        return activity?.events.flatMap(event => {
-            const id = key(event);
-            const offer = offers.get(id);
-            if (!offer || seen.has(id) || !event.before || !event.after) return [];
-            seen.add(id);
-            const point = (fields: typeof event.before) => ({
-                ...fields, observed_at: event.at, price_eur: Number(fields?.price_eur) || null,
-                area_sqm: Number(fields?.area_sqm) || null, price_per_sqm: null, baseline: false,
-            }) as RentPoint;
-            return [{ ...offer, history: [point(event.after), point(event.before)] }];
-        }) ?? [];
-    });
+    const changes = computed(() => priceRows(extra.value.activity));
+    const minimumCut = ref('');
+    const districtSearch = ref('');
     const marketKinds = shallowRef<Partial<Record<'sale' | 'rent', string[]>>>({});
     const kinds = computed(() => [...new Set([...(marketKinds.value[sale.value ? 'sale' : 'rent'] ?? []), ...all.value.map(category)])].sort());
     let loadingKinds = false;
@@ -82,9 +70,8 @@ export function useAdresLocationsLayer() {
     const loading = ref(false);
     const hasSnapshot = ref(false);
     const snapshot = shallowRef<MarketPage>();
-    const offerHistories = shallowRef(new Map<string, RentPoint[]>());
-    const historyError = ref('');
-    const historyLoading = ref('');
+    const { offerHistories, historyLoading, historyError, loadHistory, cancelHistory, clearHistory } =
+        useOfferHistories(sale, handleAccessError);
     type ExtraView = 'archive' | 'activity' | 'no-pin';
     const extraFailed = ref<ExtraView>();
     const extraLoading = ref<ExtraView>();
@@ -139,7 +126,6 @@ export function useAdresLocationsLayer() {
     const snapshots = new Map<string, { snapshot: MarketPage; loadedAt: number }>();
     let mapRequest: AbortController | undefined;
     let extraRequest: AbortController | undefined;
-    let historyRequest: AbortController | undefined;
     let currentMap: MapLibreMap | null = null;
     let viewportTimer: ReturnType<typeof setTimeout>;
     let viewportQuery: URLSearchParams | undefined;
@@ -259,6 +245,17 @@ export function useAdresLocationsLayer() {
         clearTimeout(viewportTimer);
         viewportTimer = setTimeout(() => { void refresh(currentMap); }, 180);
     }
+    function invalidateExtra(view: ExtraView) {
+        if (extraLoading.value === view) {
+            extraRequest?.abort();
+            extraRequest = undefined;
+            extraLoading.value = undefined;
+        }
+        if (extraFailed.value === view) extraFailed.value = undefined;
+        extra.value = { ...extra.value, [view]: undefined };
+    }
+    watch(minimumCut, () => invalidateExtra('activity'));
+    watch(districtSearch, () => invalidateExtra('no-pin'));
     watch(filters, () => {
         extraRequest?.abort();
         extraRequest = undefined;
@@ -271,11 +268,9 @@ export function useAdresLocationsLayer() {
         clearTimeout(viewportTimer);
         mapRequest?.abort();
         extraRequest?.abort();
-        historyRequest?.abort();
+        cancelHistory();
         mapRequest = undefined;
         extraRequest = undefined;
-        historyRequest = undefined;
-        historyLoading.value = '';
         extraLoading.value = undefined;
         extraFailed.value = undefined;
         loading.value = false;
@@ -286,8 +281,7 @@ export function useAdresLocationsLayer() {
         cancelRequests();
         snapshots.clear();
         extra.value = {};
-        offerHistories.value = new Map();
-        historyError.value = '';
+        clearHistory();
         picked.value = undefined;
         inspect();
         applySnapshot();
@@ -358,7 +352,7 @@ export function useAdresLocationsLayer() {
             if (mapRequest !== controller || controller.signal.aborted) return;
             if (snapshot.value?.version !== next.version) {
                 extra.value = {};
-                offerHistories.value = new Map();
+                clearHistory();
             }
             if (snapshots.size >= 24) snapshots.delete(snapshots.keys().next().value!);
             snapshots.set(cacheKey, { snapshot: next, loadedAt: Date.now() });
@@ -424,7 +418,11 @@ export function useAdresLocationsLayer() {
         extraFailed.value = undefined;
         const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
         const params = queryFilters();
-        if (view === 'activity') params.set('kind', 'price_changes');
+        if (view === 'activity') {
+            params.set('kind', minimumCut.value ? 'cut' : 'price_changes');
+            if (Number(minimumCut.value) > 0) params.set('percent', minimumCut.value);
+        }
+        if (view === 'no-pin' && districtSearch.value) params.set('query', districtSearch.value);
         const cursor = previous?.next_event ?? previous?.next_offer;
         if (more && cursor) for (const [k,v] of Object.entries(cursor)) params.set(k,v);
         try {
@@ -438,7 +436,7 @@ export function useAdresLocationsLayer() {
             }
             if (previous && more) {
                 next.offers = [...new Map([...previous.offers, ...next.offers].map(o => [key(o),o])).values()];
-                next.events = [...previous.events, ...next.events];
+                next.events = [...new Map([...previous.events, ...next.events].map(e => [e.id, e])).values()];
             }
             extra.value = { ...extra.value, [view]: next };
         } catch (error) {
@@ -454,36 +452,6 @@ export function useAdresLocationsLayer() {
         }
     }
 
-    async function loadHistory(offer: AddressOffer) {
-        const id = offerId(offer);
-        if (offerHistories.value.has(id) || historyLoading.value === id) return;
-        historyRequest?.abort();
-        const controller = new AbortController();
-        historyRequest = controller;
-        historyLoading.value = id;
-        const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-        historyError.value = '';
-        try {
-            const next = await fetchMarketPage(sale.value, 'detail', new URLSearchParams({
-                offer_source: offer.source ?? 'address', offer: String(offer.offer_id),
-            }), controller.signal);
-            if (historyRequest === controller && !controller.signal.aborted) {
-                offerHistories.value = new Map(offerHistories.value).set(id, next.offers[0]?.history ?? []);
-            }
-        } catch (error) {
-            if (historyRequest === controller) {
-                handleAccessError(error);
-                historyError.value = id;
-            }
-        } finally {
-            clearTimeout(timer);
-            if (historyRequest === controller) {
-                historyRequest = undefined;
-                historyLoading.value = '';
-            }
-        }
-    }
-
     async function toggleAdresLocations(map: MapLibreMap | null, buying = false) {
         if (!map) return;
         const switching = sale.value !== buying;
@@ -494,8 +462,10 @@ export function useAdresLocationsLayer() {
         showAdresLocations.value = switching || !showAdresLocations.value;
         if (switching) {
             sale.value = buying;
+            minimumCut.value = '';
+            districtSearch.value = '';
             extra.value = {};
-            offerHistories.value = new Map();
+            clearHistory();
             Object.assign(filters, { source: '', kind: '', maxRent: '', minArea: '' });
             applySnapshot();
             picked.value = undefined;
@@ -506,7 +476,7 @@ export function useAdresLocationsLayer() {
 
     return {
         request, currentOffer, inspect, filtered, filters, clocks, scanStatus, kinds, loadKinds, observedAt,
-        unplaced, archive, changes, failed, picked, pickOffer, clusters,
+        unplaced, archive, changes, minimumCut, districtSearch, failed, picked, pickOffer, clusters,
         sale, showAdresLocations, listings, matchInventory, loading, hasSnapshot, inventoryCount,
         unplacedCount, extra, extraLoading, extraFailed, loadExtra, offerHistories, historyError, historyLoading, loadHistory,
         morePins, hasMorePins: computed(() => !!snapshot.value?.next_offer),

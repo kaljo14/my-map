@@ -2,7 +2,7 @@ import { inside, type Vertex } from './districts'
 export { inside, type Vertex } from './districts'
 import { checkPortalListings } from './portalPins'
 import http from './httpClient'
-import { category, mapOffer, ListingsRequestError, type AddressOffer, type Portal } from './adresLocations'
+import { category, mapOffer, rentLabel, ListingsRequestError, type AddressOffer, type Portal } from './adresLocations'
 
 export type Snapshot = Record<string, string | number | boolean | null>
 export interface Event {
@@ -76,6 +76,21 @@ function positiveAmount(value: Snapshot[string] | undefined) {
   const amount = Number(value)
   return Number.isFinite(amount) && amount > 0 ? amount : null
 }
+export function snapshotPrice(v: Snapshot | null, sale: boolean, fallback = 'On request') {
+  if (v?.price_usd != null) return rentLabel({ price_usd: Number(v.price_usd) }, sale)
+  return v?.price_eur == null
+    ? fallback
+    : rentLabel({ price_eur: Number(v.price_eur), price_from: !!v.price_from }, sale)
+}
+export function changeLabel(e: Event) {
+  const change = priceMovement(e)
+  if (!change) return ''
+  const sign = change.amount > 0 ? '+' : '−'
+  const symbol = change.currency === 'USD' ? '$' : '€'
+  return sign + symbol + Math.abs(change.amount).toLocaleString() +
+    ' · ' + sign + Math.abs(change.percent).toFixed(1) + '%'
+}
+
 export const movement = (e: Event) => priceMovement(e)?.percent ?? null
 export function eventType(e: Event) {
   const percent = movement(e)
@@ -143,7 +158,18 @@ export function matches(o: AddressOffer, f: Filters) {
 
 export type MarketView = 'summary' | 'activity' | 'inventory' | 'archive' | 'no-pin' | 'viewport' | 'analytics' | 'detail' | 'version' | 'watchlist' | 'facets' | 'areas'
 export type MarketCursor = Record<string, string>
+export interface MarketTrend {
+  source: Portal
+  first_day: string | null
+  last_day: string | null
+  first_at: string | null
+  last_at: string | null
+  gap: 'missing' | 'single' | 'sparse' | 'scope' | null
+  missing_days: number | null
+  districts: { district: string; sample: number; median_net: number; cuts: number; rises: number }[]
+}
 export interface MarketPage extends Market {
+  trends?: MarketTrend[]
   observed_at?: string | null
   version?: string
   next_event?: MarketCursor
@@ -160,6 +186,14 @@ export interface MarketPage extends Market {
   clusters?: { lng: number; lat: number; count: number }[]
   daily?: { day: string; label: string; count: number }[]
   scan_days?: { day: string; completed: number; portals: number; baselines: number }[]
+}
+
+export function priceRows(page?: MarketPage) {
+  const offers = new Map(page?.offers.map(o => [key(o), o]))
+  return page?.events.flatMap(event => {
+    const offer = offers.get(key(event))
+    return offer && event.kind === 'price_changed' ? [{ ...offer, event }] : []
+  }) ?? []
 }
 
 export async function fetchMarketPage(

@@ -3,8 +3,11 @@ import MapLoader from '@/components/ui/MapLoader.vue'
 import OfferPhoto from '@/components/OfferPhoto.vue'
 import { computed, nextTick, ref, shallowRef, watch } from 'vue';
 import { useLayerStore } from '@/stores/layerStore';
-import { locationLabel, areaLabel, portalName, rentLabel, addressLink, rentChange, sofiaDate, matchListings, type AddressOffer } from '@/api/adresLocations';
+import { locationLabel, areaLabel, portalName, rentLabel, addressLink, sofiaDate, matchListings, type AddressOffer } from '@/api/adresLocations';
 
+import { eventType, key, type Event as MarketEvent } from '@/api/monitor';
+import ListingHistory from '@/components/ListingHistory.vue';
+import PriceEvent from '@/components/PriceEvent.vue';
 import { mapResults, offerId, type Bounds } from '@/api/mapResults';
 
 const store = useLayerStore();
@@ -17,9 +20,9 @@ const extraPage = computed(() => extraView.value ? layer.extra[extraView.value] 
 function loadExtra(more = false) {
   if (extraView.value) void layer.loadExtra(extraView.value, more);
 }
-watch([extraView, extraPage, () => layer.hasSnapshot], () => {
+watch([extraView, extraPage, layer.filters, () => layer.hasSnapshot, () => layer.minimumCut, () => layer.districtSearch], () => {
   if (layer.hasSnapshot && !extraPage.value) loadExtra();
-});
+}, { flush: 'post' });
 function selectTab(id: Tab) {
   tab.value = id;
 }
@@ -50,43 +53,40 @@ watch(() => layer.picked, async pick => {
   rows.value?.scrollTo(0, 0);
   rows.value?.scrollIntoView({ block: 'start' });
 });
-const changes = computed(() => layer.changes.filter(o => rentChange(o)?.delta));
-const up = computed(() => changes.value.filter(o => rentChange(o)!.delta > 0).length);
-const down = computed(() => changes.value.length - up.value);
+const up = computed(() => layer.changes.filter(o => eventType(o.event) === 'increase').length);
+const down = computed(() => layer.changes.filter(o => eventType(o.event) === 'cut').length);
+const neutral = computed(() => layer.changes.length - up.value - down.value);
 const tabs = computed(() => [
-  { id: 'changes', label: 'Changes', rows: changes.value },
+  { id: 'changes', label: 'Changes', rows: layer.changes },
   { id: 'map', label: 'In view', rows: onMap.value },
   { id: 'unplaced', label: 'No pin', rows: layer.unplaced },
   { id: 'archive', label: 'Archive', rows: layer.archive },
 ] as const);
 const query = ref('');
+const districtInput = ref(layer.districtSearch);
+watch(districtInput, (value, _, cleanup) => {
+  const timer = setTimeout(() => { layer.districtSearch = value.trim(); }, 250);
+  cleanup(() => clearTimeout(timer));
+});
+watch(() => layer.sale, () => { districtInput.value = ''; });
 const limit = ref(50);
-watch([query, tab, layer.filters], () => { limit.value = 50; });
+watch([query, tab, layer.filters, () => layer.minimumCut, () => layer.districtSearch], () => { limit.value = 50; });
 const stamp = (value?: string | null) => value ? new Date(value).toLocaleString('en-GB', {
   timeZone: 'Europe/Sofia', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
 }) : 'No scan';
 const results = computed(() => {
   const match = query.value.toLowerCase().trim();
-  const selected = tabs.value.find(t => t.id === tab.value)!.rows;
-  if (!match) return selected;
+  const selected: (AddressOffer & { event?: MarketEvent })[] = tabs.value.find(t => t.id === tab.value)!.rows;
+  if (!match || tab.value === 'unplaced') return selected;
   return selected.filter(o =>
     [o.property_type, o.neighborhood, o.offer_id].join(' ').toLowerCase().includes(match));
 });
-const visible = computed(() => {
-  return results.value.slice(0, limit.value).map(row => {
-    const history = layer.offerHistories.get(offerId(row));
-    const o = history ? { ...row, history } : row;
-    return { o, change: rentChange(o) };
-  });
-});
+const visible = computed(() => results.value.slice(0, limit.value));
 const candidates = computed(() => tab.value === 'archive'
   ? new Map<string, AddressOffer[]>()
-  : matchListings(layer.matchInventory, new Set(visible.value.map(({ o }) => offerId(o)))));
+  : matchListings(layer.matchInventory, new Set(visible.value.map(offerId))));
 function retry() {
   void layer.refresh(store.mapInstance, true);
-}
-function expandHistory(event: Event, offer: AddressOffer) {
-  if ((event.currentTarget as HTMLDetailsElement).open) void layer.loadHistory(offer);
 }
 function locate(o: AddressOffer) {
   const map = store.mapInstance;
@@ -138,8 +138,16 @@ function locate(o: AddressOffer) {
           <b v-else-if="group.id === 'map' || (group.id === 'archive' && extraPage) || (group.id === 'changes' && tab === 'changes' && extraPage)"><br>{{ group.rows.length }}</b>
         </button>
       </div>
+      <select v-if="tab === 'changes'" v-model="layer.minimumCut" aria-label="Minimum price cut">
+        <option value="">All price updates</option>
+        <option value="0">All price cuts</option>
+        <option v-for="pct in [1, 3, 5, 10, 15, 20]" :key="pct" :value="String(pct)">Cuts of {{ pct }}% or more</option>
+      </select>
+      <input v-if="tab === 'unplaced'" v-model="districtInput" maxlength="64" type="search"
+        placeholder="District, type, address or ID" aria-label="Search all unplaced offers by district, type, address or ID" />
       <p v-if="tab === 'changes' && extraPage">
-        <span class="up">↑ {{ up }} higher</span> · <span class="down">↓ {{ down }} lower</span> · Latest price changes
+        <span class="up">↑ {{ up }} higher</span> · <span class="down">↓ {{ down }} lower</span>
+        <span v-if="neutral"> · {{ neutral }} other updates</span> · Loaded events
       </p>
       <p v-if="tab === 'archive'">Past listings · Last observed prices</p>
       <div v-if="extraView && !extraPage">
@@ -149,18 +157,19 @@ function locate(o: AddressOffer) {
         <MapLoader v-else variant="inline" :label="$t('loading.listings')" />
       </div>
       <template v-else>
-        <input v-model="query" type="search" aria-label="Search listings" placeholder="Neighborhood or property type" />
+        <input v-if="tab !== 'unplaced'" v-model="query" type="search" aria-label="Search listings" placeholder="Neighborhood or property type" />
         <button v-if="tab === 'map' && layer.picked" class="locate" @click="layer.picked = undefined">
           Nearest to selection first ×
         </button>
         <div ref="rows" :key="tab + query" class="rows">
-          <article v-for="{ o, change } in visible" :class="{ picked: tab === 'map' && layer.picked?.ids.has(offerId(o)) }" :key="o.source + ':' + o.offer_id">
+          <article v-for="o in visible" :class="{ picked: tab === 'map' && layer.picked?.ids.has(offerId(o)) }" :key="o.event?.id ?? offerId(o)">
             <OfferPhoto :offer="o" thumbnail />
             <small class="portal">{{ portalName(o.source) }}{{ o.vat && o.vat !== 'unknown' ? ' · VAT ' + o.vat : '' }}</small>
             <div>
               <b>{{ o.neighborhood || 'Sofia' }}</b>
-              <b>{{ rentLabel(o, layer.sale) }}</b>
+              <b>{{ o.event ? 'Latest · ' : '' }}{{ rentLabel(o, layer.sale) }}</b>
             </div>
+            <PriceEvent v-if="o.event" :event="o.event" :sale="layer.sale" />
             <div>
               <span>{{ o.property_type }} · {{ areaLabel(o) || 'Area unknown' }}</span>
               <a v-if="addressLink(o.url)" :href="addressLink(o.url)" target="_blank" rel="noopener noreferrer">Original offer ↗</a>
@@ -191,29 +200,11 @@ function locate(o: AddressOffer) {
                 Possible match · {{ portalName(candidate.source) }} ↗
               </a>
             </template>
-            <details @toggle="expandHistory($event, o)">
-              <summary>
-                <span v-if="change" :class="{ up: change.delta > 0, down: change.delta < 0 }">
-                  {{ change.label }} from €{{ change.previous.price_eur?.toLocaleString() }}
-                </span>
-                <span v-else>Price history</span>
-                <span v-if="change?.areaChanged"> · Area changed</span>
-              </summary>
-              <div v-for="point in o.history" :key="point.observed_at" class="point">
-                <time :datetime="point.observed_at">{{ sofiaDate(point.observed_at) }} {{ point.baseline ? '· Snapshot' : '' }}</time>
-                <span>{{ rentLabel(point, layer.sale) }}
-                  <template v-if="point.area_sqm"> · {{ areaLabel(point) }}</template>
-                  <template v-if="point.price_per_sqm != null"> · €{{ point.price_per_sqm }}/m²</template>
-                </span>
-              </div>
-              <template v-if="!layer.offerHistories.has(offerId(o))">
-                <small v-if="layer.historyError === offerId(o)" role="status">Could not load price history.</small>
-                <MapLoader v-if="layer.historyLoading === offerId(o)" variant="inline"
-                  :label="$t('loading.history')" />
-                <button v-else class="locate" @click="layer.loadHistory(o)">{{ layer.historyError === offerId(o) ? 'Retry' : 'Load price history' }}</button>
-              </template>
-              <small v-else>First observations and changes · Sofia time</small>
-            </details>
+            <ListingHistory v-for="ad in [o, ...(o.other_listings ?? [])]" :key="key(ad)"
+              :label="o.other_listings?.length ? portalName(ad.source) + ' #' + ad.offer_id + ' · Price history' : 'Price history'"
+              :sale="layer.sale" :history="layer.offerHistories.get(key(ad))"
+              :loading="layer.historyLoading.has(key(ad))" :error="layer.historyError.has(key(ad))"
+              @load="layer.loadHistory(ad)" />
             <template v-if="tab !== 'archive' && o.resolution && !(o.hiddenPin && o.resolution.status === 'land')">
               <small>{{ locationLabel(o.resolution) }}{{ o.resolution.shared ? ' · Shared pin' : '' }}</small>
               <button class="locate" @click="layer.inspect(o)">
@@ -259,8 +250,6 @@ a:hover, .locate:hover { text-decoration:underline; }
 p { padding:0 0 7px; }
 .up { color:#ffb194; }
 .down { color:#7ddfb3; }
-summary { cursor:pointer; padding:4px 0; color:#e7e1da; font-weight:600; }
-article .point { display:grid; gap:0; border-left:2px solid #705446; padding-left:8px; margin:4px 0; color:#faf6f1; }
 time, small { color:#bdb7b1; font-size:11px; }
 .switches { gap:4px; }
 .switches button { padding:5px 1px; font-size:11px; }
@@ -271,7 +260,6 @@ time, small { color:#bdb7b1; font-size:11px; }
   .switches button { font-size: 12px; }
   input, select { font-size: 16px; }
   input, select, button, summary { min-height: 44px; }
-  summary { padding: 12px 0; }
   .locate { white-space: normal; }
 }
 </style>

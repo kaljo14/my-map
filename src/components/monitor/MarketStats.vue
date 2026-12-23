@@ -20,9 +20,41 @@ const peak = computed(() => Math.max(1, ...days.value.map((d) => d.cut + d.incre
 const scans = computed(() => props.market.scans)
 const peakScan = computed(() => Math.max(1, ...scans.value.map((s) => s.total ?? 0)))
 const districts = computed(() => props.market.districts ?? [])
+const gapLabels = {
+  missing: 'Missing a completed scan on one or both dates.',
+  single: 'Choose two different dates to compare prices.',
+  sparse: 'Incomplete listing snapshots. This portal is excluded.',
+  scope: 'Collection coverage changed between these dates.',
+}
 const pricing = computed(() => props.market.pricing)
 </script>
 <template>
+  <section v-if="market.trends?.length" class="trends">
+    <h2>Same-listing trends · {{ sale ? 'sale prices' : 'monthly rents' }}</h2>
+    <p>
+      Median net change in fixed EUR asks, including unchanged ads. Cuts and rises count separate edits.
+      Each portal compares its last complete scans on the first and last Sofia dates.
+      Only market, date, portal and district filters apply here.
+    </p>
+    <details v-for="trend in market.trends" :key="trend.source" :open="!trend.gap && !!trend.districts.length">
+      <summary>
+        <b>{{ portalName(trend.source) }}</b>
+        <template v-if="trend.first_day && trend.last_day"> · {{ trend.first_day }} → {{ trend.last_day }}</template>
+        <span v-if="trend.gap"> · {{ gapLabels[trend.gap] }}</span>
+        <span v-else-if="!trend.districts.length"> · No comparable listings</span>
+        <span v-else> · {{ trend.districts.length }} districts</span>
+        <span v-if="trend.missing_days" class="warning"> · Days without completed scans · {{ trend.missing_days }}</span>
+      </summary>
+      <p v-if="trend.first_at && trend.last_at">{{ sofiaDate(trend.first_at) }} → {{ sofiaDate(trend.last_at) }} Sofia</p>
+      <div v-if="trend.districts.length" class="scanlog">
+        <div v-for="d in trend.districts" :key="d.district" class="trend">
+          <b>{{ d.district }}</b>
+          <strong>{{ d.median_net > 0 ? '+' : '' }}{{ d.median_net }}% net</strong>
+          <span>{{ d.sample }} matched · {{ d.cuts }} cuts · {{ d.rises }} rises</span>
+        </div>
+      </div>
+    </details>
+  </section>
   <div class="columns">
     <section>
       <h2>Daily movement</h2>
@@ -83,6 +115,18 @@ const pricing = computed(() => props.market.pricing)
   </div>
 </template>
 <style scoped>
+.trends { margin-bottom: 20px; }
+.trends summary { cursor: pointer; padding: 8px 0; }
+.trend {
+  display: flex;
+  gap: 6px 16px;
+  flex-wrap: wrap;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.trend b { flex: 1 1 160px; }
+.trend span { flex-basis: 246px; }
+
 details {
   margin-top: 16px;
 }

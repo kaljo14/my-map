@@ -27,12 +27,12 @@ import {
   localDay,
   matches,
   movement,
-  priceMovement,
+  snapshotPrice,
+  changeLabel,
   type MarketPage,
   type MarketView,
   type MarketCursor,
   type Event,
-  type Snapshot,
 } from '@/api/monitor'
 import { fetchNeighborhoodNames } from '@/api/sofiaplan'
 import { marketAreas } from '@/api/marketAreas'
@@ -77,6 +77,11 @@ const portals = computed<Portal[]>(() => {
 const sale = ref(false)
 const { prefs, error: storageError, previous, toggle } = useReview(sale)
 const data = shallowRef<MarketPage>()
+const selectedEvent = shallowRef<Event>()
+function openEvent(event: Event) {
+  selected.value = key(event)
+  selectedEvent.value = event.kind === 'price_changed' ? event : undefined
+}
 const selectedDetails = shallowRef<MarketPage>()
 const detailsLoading = ref(false)
 const overviewAreas = shallowRef<MarketPage['areas']>()
@@ -298,6 +303,7 @@ onUnmounted(() => {
 watch([filters, period, start, end, page, inventory, kind, percent, unread, watched], queueRefresh, { deep: true })
 watch([bounds, mode], () => { if (page.value === 'map') queueRefresh() })
 watch([selected, sale], async ([id, buying], _, cleanup) => {
+  if (selectedEvent.value && key(selectedEvent.value) !== id) selectedEvent.value = undefined
   selectedDetails.value = undefined
   detailsLoading.value = false
   if (!id) return
@@ -435,7 +441,12 @@ const current = computed(() => selectedDetails.value?.offers[0] ?? byKey.value.g
 const similar = computed(() => matchListings(offers.value))
 const types = computed(() => [...new Set([...facets.value, ...cards.value.map(category)])].sort())
 const districts = computed(() =>
-  [...new Set(cards.value.flatMap((o) => (o.neighborhood ? [o.neighborhood] : [])))].sort(),
+  [...new Set([
+    ...cards.value.flatMap((o) => (o.neighborhood ? [o.neighborhood] : [])),
+    ...(data.value?.districts ?? []).map(d => d.name),
+    ...(data.value?.trends ?? []).flatMap(t => t.districts.map(d => d.district)),
+    ...(filters.value.district ? [filters.value.district] : []),
+  ])].sort(),
 )
 const active = computed(() => offers.value.filter((o) => matches(o, filters.value)))
 const reviewed = computed(() => new Set(prefs.value.reviewed))
@@ -632,20 +643,6 @@ function district(d: string) {
   filters.value.district = d
   showInventory()
 }
-const price = (v: Snapshot | null, fallback = 'On request') => {
-  if (v?.price_usd != null) return rentLabel({ price_usd: Number(v.price_usd) }, sale.value)
-  return v?.price_eur == null
-    ? fallback
-    : rentLabel({ price_eur: Number(v.price_eur), price_from: !!v.price_from }, sale.value)
-}
-function changeLabel(e: Event) {
-  const change = priceMovement(e)
-  if (!change) return ''
-  const sign = change.amount > 0 ? '+' : '−'
-  const symbol = change.currency === 'USD' ? '$' : '€'
-  return sign + symbol + Math.abs(change.amount).toLocaleString() +
-    ' · ' + sign + Math.abs(change.percent).toFixed(1) + '%'
-}
 </script>
 <template>
   <div class="monitor">
@@ -839,7 +836,7 @@ function changeLabel(e: Event) {
               <label><input v-model="watched" type="checkbox" /> Watched only</label>
             </div>
             <div v-for="e in visible" :key="e.id" class="row" :class="{ seen: reviewed.has(e.id) }">
-              <button class="event" @click="selected = key(e)">
+              <button class="event" @click="openEvent(e)">
                 <span
                   ><b class="tag" :data-kind="eventType(e)">{{ labels[eventType(e)] }}</b
                   ><small>{{ sofiaDate(e.at) }}</small></span
@@ -856,8 +853,8 @@ function changeLabel(e: Event) {
                   }}</small>
                 </span>
                 <span class="money">
-                  <small v-if="e.kind === 'price_changed'">{{ price(e.before, '—') }} →</small>
-                  {{ price(e.after || e.before) }}
+                  <small v-if="e.kind === 'price_changed'">{{ snapshotPrice(e.before, sale, '—') }} →</small>
+                  {{ snapshotPrice(e.after || e.before, sale) }}
                   <small v-if="changeLabel(e)">{{ changeLabel(e) }}</small>
                 </span>
               </button>
@@ -1072,6 +1069,7 @@ function changeLabel(e: Event) {
             :key="selected"
             :offer="current"
             :details-loading="detailsLoading"
+            :selected-event="selectedEvent"
             :nearby="
               offers
                 .filter(
