@@ -33,6 +33,11 @@ const photos = computed(() => {
     : catalogue.value.filter((url) => !failed.value.has(url))
 })
 const src = computed(() => photos.value[index.value])
+// Active cards may contain just the cover and a fallback preview.
+const archived = computed(() =>
+  ['withdrawn', 'historical'].includes(props.offer.lifecycle ?? ''),
+)
+const showCount = computed(() => archived.value || detail.value.length > 0)
 const count = computed(() => photos.value.length)
 const identity = computed(() =>
   [
@@ -59,7 +64,7 @@ watch(
       !shouldLoad.value ||
       detail.value.length ||
       !props.offer.source ||
-      ['withdrawn', 'historical'].includes(props.offer.lifecycle ?? '')
+      archived.value
     )
       return
     const controller = new AbortController()
@@ -140,9 +145,11 @@ function swipe(event: TouchEvent) {
         referrerpolicy="no-referrer"
         @error="broken"
       />
-      <span v-if="count > 1 || !thumbnail" class="badge">{{
-        loading ? 'Loading…' : index + 1 + ' / ' + count
-      }}</span>
+      <span
+        v-if="loading || (showCount && (count > 1 || !thumbnail))"
+        class="badge"
+        >{{ loading ? 'Loading…' : index + 1 + ' / ' + count }}</span
+      >
     </component>
     <template v-if="!thumbnail && count > 1">
       <button class="prev" aria-label="Previous photo" @click="move(-1)">
@@ -218,13 +225,19 @@ function swipe(event: TouchEvent) {
             :aria-current="index === i"
             @click="index = i"
           >
+            <!-- Portals often provide only full-size files. Keep distant
+                 positions selectable without downloading the whole strip. -->
             <img
+              v-if="Math.abs(i - index) <= 1"
               :src="url"
+              decoding="async"
+              fetchpriority="low"
               alt=""
               loading="lazy"
               referrerpolicy="no-referrer"
               @error="broken"
             />
+            <span v-else>{{ i + 1 }}</span>
           </button>
         </nav>
       </template>
@@ -363,6 +376,7 @@ nav {
 }
 .photo-viewer nav button {
   flex: 0 0 74px;
+  font-size: 15px;
   height: 54px;
   border-radius: 6px;
   overflow: hidden;
