@@ -1,8 +1,8 @@
-import { inside, type Vertex } from './districts'
+import { districtKey, inside, type Vertex } from './districts'
 export { inside, type Vertex } from './districts'
 import { checkPortalListings } from './portalPins'
 import http from './httpClient'
-import { category, mapOffer, rentLabel, ListingsRequestError, type AddressOffer, type Portal } from './adresLocations'
+import { category, listingMatches, mapOffer, rentLabel, ListingsRequestError, type AddressOffer, type Portal } from './adresLocations'
 
 export type Snapshot = Record<string, string | number | boolean | null>
 export interface Event {
@@ -143,20 +143,17 @@ export function matches(o: AddressOffer, f: Filters) {
   }
   return (
     (!f.source || o.source === f.source) &&
-    (!f.type || category(o) === f.type) &&
-    (!f.district || o.neighborhood === f.district) &&
+    (!f.type || category(o) === category({ property_type: f.type })) &&
+    (!f.district || districtKey(o.neighborhood ?? '') === districtKey(f.district)) &&
     (!f.max || (o.price_eur != null && o.price_eur <= Number(f.max))) &&
     (!f.rate || (o.price_per_sqm != null && o.price_per_sqm <= Number(f.rate))) &&
     (!f.min || (o.area_max_sqm ?? o.area_sqm ?? 0) >= Number(f.min)) &&
     (!f.location || !!mapOffer(o) === (f.location === 'mapped')) &&
-    [category(o), o.property_type, o.neighborhood, o.offer_id, o.address_text]
-      .join(' ')
-      .toLowerCase()
-      .includes(f.query.trim().toLowerCase())
+    listingMatches(o, f.query)
   )
 }
 
-export type MarketView = 'summary' | 'activity' | 'inventory' | 'archive' | 'no-pin' | 'viewport' | 'analytics' | 'detail' | 'version' | 'watchlist' | 'facets' | 'areas' | 'comparables'
+export type MarketView = 'summary' | 'activity' | 'inventory' | 'archive' | 'no-pin' | 'viewport' | 'analytics' | 'detail' | 'version' | 'watchlist' | 'facets' | 'neighborhood' | 'areas' | 'comparables'
 export type MarketCursor = Record<string, string>
 export interface MarketTrend {
   source: Portal
@@ -181,6 +178,8 @@ export interface MarketPage extends Market {
   counts?: Record<string, number>
   active?: number
   unplaced?: number
+  benchmarks?: {category: string; terms:string; n:number; portals:number; latest:string; city_n:number;
+    median:number|null; low:number|null; high:number|null; city_median:number|null}[]
   areas?: { neighborhood: string; count: number }[]
   total?: number
   types?: string[]

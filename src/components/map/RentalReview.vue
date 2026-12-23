@@ -160,7 +160,7 @@ async function save() {
       >
       <button v-if="!inline" @click="emit('end')">End review</button>
     </div>
-    <strong>{{ offer.property_type }} · {{ areaLabel(offer) }} · {{ rentLabel(offer, sale) }}</strong>
+    <strong>{{ category(offer) }} · {{ areaLabel(offer) }} · {{ rentLabel(offer, sale) }}</strong>
     <span
       >{{ offer.neighborhood || 'Sofia' }}{{ offer.floor != null ? ' · Floor ' + offer.floor : '' }} ·
       {{ locationLabel(match) }}</span

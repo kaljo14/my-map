@@ -36,6 +36,8 @@ import {
   type Event,
 } from '@/api/monitor'
 import { fetchNeighborhoodNames } from '@/api/sofiaplan'
+import DistrictSelect from '@/components/ui/DistrictSelect.vue'
+import NeighborhoodPrices from '@/components/NeighborhoodPrices.vue'
 import { marketAreas } from '@/api/marketAreas'
 import MapLoader from '@/components/ui/MapLoader.vue'
 import i18n from '@/i18n'
@@ -88,6 +90,7 @@ const detailsLoading = ref(false)
 const overviewAreas = shallowRef<MarketPage['areas']>()
 const areasFailed = ref(false)
 const requestedAreas = ref(false)
+const cityDistricts = shallowRef<string[]>([])
 const facets = shallowRef<string[]>([])
 const pageCursor = ref<MarketCursor>()
 const error = ref(false),
@@ -344,7 +347,10 @@ async function loadFacets() {
   const buying = sale.value
   try {
     const result = await fetchMarketPage(buying, 'facets', new URLSearchParams(), AbortSignal.timeout(8000))
-    if (buying === sale.value) facets.value = result.types ?? []
+    if (buying === sale.value) {
+      facets.value = (result.types ?? []).map(property_type => category({property_type}))
+      cityDistricts.value = (result.areas ?? []).map(a => a.neighborhood)
+    }
   } catch {
     // The loaded cards still provide type options.
   }
@@ -381,6 +387,7 @@ watch([sale, accountId, isAuthenticated], () => {
   versionRequest?.abort()
   retryAlerts?.abort()
   data.value = undefined
+  cityDistricts.value = []
   facets.value = []
   selected.value = ''
   clear()
@@ -443,6 +450,7 @@ const similar = computed(() => matchListings(offers.value))
 const types = computed(() => [...new Set([...facets.value, ...cards.value.map(category)])].sort())
 const districts = computed(() =>
   [...new Set([
+    ...cityDistricts.value,
     ...cards.value.flatMap((o) => (o.neighborhood ? [o.neighborhood] : [])),
     ...(data.value?.districts ?? []).map(d => d.name),
     ...(data.value?.trends ?? []).flatMap(t => t.districts.map(d => d.district)),
@@ -755,10 +763,7 @@ function district(d: string) {
               <option value="">All types</option>
               <option v-for="t in types" :key="t">{{ t }}</option>
             </select>
-            <select v-model="filters.district" aria-label="Neighborhood">
-              <option value="">All neighborhoods</option>
-              <option v-for="d in districts" :key="d">{{ d }}</option>
-            </select>
+            <DistrictSelect v-model="filters.district" :names="districts" @open="loadFacets" />
             <select v-model="filters.location" aria-label="Location">
               <option value="">All locations</option>
               <option value="mapped">Mapped</option>
@@ -789,6 +794,7 @@ function district(d: string) {
             <button @click="save" :disabled="!searchName.trim()">Save property filters</button>
           </div>
         </div>
+        <NeighborhoodPrices v-if="sale && filters.district" :district="filters.district" :kind="filters.type" :version="data.version" />
         <p v-if="areaError && page === 'map'" role="status" class="warning">
           Neighborhood boundaries unavailable. Pins and lists still work.
           <button @click="loadAreas">Retry</button>
@@ -983,7 +989,7 @@ function district(d: string) {
               <button
                 @click="
                   () => {
-                    filters = { ...s.filters }
+                    filters = { ...s.filters, type: s.filters.type ? category({property_type:s.filters.type}) : '' }
                     showInventory()
                   }
                 "

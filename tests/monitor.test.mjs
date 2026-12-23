@@ -141,3 +141,18 @@ test('only same-origin SofiaPlan neighborhood tiles can receive credentials', ()
   assert(!isMarketTile(origin + '/api/martin/other/10/1/1', origin))
   assert(!isMarketTile(origin + '/style.json?url=' + path, origin))
 })
+
+test('one neighborhood per bilingual name, with distinct subdivisions and villa zones', async () => {
+  const { districtOptions, districtMatches } = await import('../src/api/districts.ts')
+  const rows = districtOptions(['Lozenets','Лозенец','Младост 1','Mladost 1A','Младост 1А',
+    'Малинова долина','в.з. Малинова долина','Center','Център'])
+  assert.equal(rows.length, 6)
+  assert.deepEqual(rows.filter(n => districtMatches(n, 'Lozen')), ['Лозенец'])
+  assert.deepEqual(rows.filter(n => districtMatches(n, 'ж.к. Младост')), ['Младост 1','Младост 1А'])
+  assert.deepEqual(rows.filter(n => districtMatches(n, 'Cent')), ['Център'])
+  assert.equal(matches({property_type:'House'}, {...defaults(), query:'къща'}), true)
+  const saved = {...defaults(), district:'Lozenets', type:'къща'}
+  assert.equal(matches({neighborhood:'Лозенец',property_type:'House'}, saved), true)
+  assert.equal(matches({neighborhood:'Лозенец',property_type:'Office'}, saved), false)
+  assert.equal(matches({neighborhood:'Младост 1А'}, {...defaults(),district:'Mladost 1'}),false)
+})

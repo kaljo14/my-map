@@ -55,7 +55,7 @@
               {{ prospects.length }} nearby rental {{ prospects.length === 1 ? 'pin' : 'pins' }} · unverified
             </summary>
             <article v-for="{ offer, candidate } in prospects" :key="offer.source + ':' + offer.offer_id">
-              <strong>{{ offer.property_type }} · {{ areaLabel(offer) }} · {{ rentLabel(offer) }}</strong>
+              <strong>{{ category(offer) }} · {{ areaLabel(offer) }} · {{ rentLabel(offer) }}</strong>
               <small
                 >{{ candidate.covers ? 'Pin inside outline' : candidate.distance + ' m away' }} ·
                 {{ offer.resolution?.candidates.length }} possible buildings</small
@@ -90,7 +90,7 @@
                 </button>
                 <small v-if="!o.resolution?.unit_id">Building only</small>
                 <b>{{ rentLabel(o) }} · Listed {{ areaLabel(o) }}</b>
-                <small>{{ o.property_type }} · VAT {{ o.vat || 'unknown' }}</small>
+                <small>{{ category(o) }} · VAT {{ o.vat || 'unknown' }}</small>
                 <a :href="addressLink(o.url)" target="_blank" rel="noopener noreferrer"
                   >{{ portalName(o.source) }} ↗</a
                 >
@@ -150,6 +150,7 @@ import {
   nearbyOffers,
   addressLink,
   areaLabel,
+  category,
   portalName,
   rentLabel,
   sofiaDate,

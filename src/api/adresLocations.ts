@@ -1,4 +1,4 @@
-import { districtKey } from './districts';
+import { districtKey, districtMatches } from './districts';
 import { checkPortalListings, checkPortalPin } from './portalPins';
 import httpClient from './httpClient';
 
@@ -27,10 +27,9 @@ export function areaLabel(o: Terms) {
     return o.area_sqm + (o.area_max_sqm ? '–' + o.area_max_sqm : '') + ' m²';
 }
 
-export function category(o: AddressOffer) {
+export function category(o: Pick<AddressOffer, 'property_type'>) {
+    if (/^(къща|къщи|къща\/вила|вила|етаж от къща|houses?|villas?)$/iu.test(o.property_type?.trim() ?? '')) return 'Houses';
     const types: Record<string, string> = {
-        'Къща': 'Houses', 'Къща/Вила': 'Houses', 'Вила': 'Houses', 'Етаж от къща': 'Houses',
-        House: 'Houses', Villa: 'Houses',
         'Едностаен апартамент': 'Studio', 'Двустаен апартамент': '1-bedroom apartment',
         'Тристаен апартамент': '2-bedroom apartment', '1-bedroom apartments': '1-bedroom apartment',
         'Четиристаен апартамент': '3-bedroom apartment', '3-bedroom apartments': '3-bedroom apartment',
@@ -39,6 +38,14 @@ export function category(o: AddressOffer) {
         'Магазин': 'Shop', 'Офис': 'Office', Offices: 'Office',
         'Цех/Склад': 'Workshop / warehouse', 'Парцел/Терен': 'Land', 'Офис Сграда/Търговски център': 'Commercial building' };
     return types[o.property_type ?? ''] ?? o.property_type ?? 'Other';
+}
+
+export function listingMatches(o: AddressOffer, search: string) {
+    const query = search.trim().toLowerCase();
+    if (!query || districtMatches(o.neighborhood ?? '', query)) return true;
+    const type = category(o);
+    if (type === 'Houses' && category({ property_type: query }) === type) return true;
+    return [type, o.property_type, o.neighborhood, o.offer_id, o.address_text].join(' ').toLowerCase().includes(query);
 }
 
 export interface RentPoint extends Terms {

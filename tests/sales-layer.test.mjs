@@ -437,3 +437,30 @@ test('city and regional house labels share one filter', async () => {
         assert.equal(category({ property_type }), 'Houses');
     assert.equal(category({ property_type: 'Парцел/Терен' }), 'Land');
 });
+
+test('city district filters the viewport and all extra pages, then resets on market switch', async t => {
+    const { nextTick } = await import('vue');
+    const map = stubMap();
+    const seen = [];
+    t.mock.method(http, 'get', async path => {
+        const q = params(path);
+        const view = q.get('view');
+        seen.push(q);
+        if (view === 'facets') return response(view, { types: ['House','къща',' КЪЩА '],
+            areas: [{ neighborhood:'Лозенец', count:12 }] });
+        return response(view, snapshot([]));
+    });
+    const layer = useAdresLocationsLayer();
+    await layer.toggleAdresLocations(map, true);
+    await layer.loadKinds();
+    assert.deepEqual(layer.kinds.value, ['Houses']);
+    assert.deepEqual(layer.districts.value, ['Лозенец']);
+    layer.filters.district = 'Лозенец';
+    await nextTick();
+    await layer.refresh(map);
+    for (const view of ['activity','archive','no-pin']) await layer.loadExtra(view);
+    assert.ok(seen.slice(-4).every(q => q.get('district') === 'Лозенец'));
+    await layer.toggleAdresLocations(map, false);
+    assert.equal(layer.filters.district, '');
+    assert.equal(seen.at(-1).has('district'), false);
+});

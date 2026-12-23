@@ -1,7 +1,7 @@
 import { pickingBuilding } from './buildingPicker';
 import { computed, reactive, ref, shallowRef, watch } from 'vue';
 import type { ExpressionSpecification, GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
-import { mapOffer, category, ListingsRequestError, type Portal, type AddressOffer, type AdresLocation } from '@/api/adresLocations';
+import { mapOffer, category, listingMatches, ListingsRequestError, type Portal, type AddressOffer, type AdresLocation } from '@/api/adresLocations';
 
 import { useOfferHistories } from './useOfferHistories';
 import { fetchMarketPage, priceRows, key, marketFilters, defaults, type MarketPage } from '@/api/monitor';
@@ -26,6 +26,7 @@ function listingRadius(radius: number): ExpressionSpecification {
 
 export function useAdresLocationsLayer() {
     const showAdresLocations = ref(false);
+    const pickingDistrict = ref(false);
     const sale = ref(false);
     const oblast = ref(false);
     const settlements = shallowRef<NonNullable<MarketPage['areas']>>([]);
@@ -34,7 +35,7 @@ export function useAdresLocationsLayer() {
     const all = shallowRef<AddressOffer[]>([]);
     const scanStatus = ref<Partial<Record<Portal, string>>>({});
     const clocks = ref<Partial<Record<Portal, string | null>>>(EMPTY_CLOCKS);
-    const filters = reactive({ source: '', kind: '', settlement: '', maxRent: '' as number | '', minArea: '' as number | '' });
+    const filters = reactive({ source: '', kind: '', district: '', settlement: '', maxRent: '' as number | '', minArea: '' as number | '' });
     const filtered = computed(() => all.value);
     const listings = computed(() => all.value.map(mapOffer).filter((o): o is AdresLocation => !!o));
     const extra = shallowRef<Partial<Record<ExtraView, MarketPage>>>({});
@@ -43,9 +44,7 @@ export function useAdresLocationsLayer() {
     const hiddenPins = computed(() => all.value.filter(o => o.hiddenPin && !mapOffer(o)));
     const unplaced = computed(() => {
         const query = districtSearch.value.trim().toLowerCase();
-        const hidden = hiddenPins.value.filter(o => !query ||
-            [category(o), o.property_type, o.neighborhood, o.offer_id, o.address_text]
-                .join(' ').toLowerCase().includes(query));
+        const hidden = hiddenPins.value.filter(o => listingMatches(o, query));
         const rows = [...hidden, ...(extra.value['no-pin']?.offers ?? [])];
         return [...new Map(rows.map(o => [key(o), o])).values()];
     });
@@ -55,7 +54,9 @@ export function useAdresLocationsLayer() {
     const districtSearch = ref('');
     const marketKinds = shallowRef<Partial<Record<'sale' | 'rent', string[]>>>({});
     const kinds = computed(() => oblast.value ? ['Houses', 'Land'] : [...new Set([...(marketKinds.value[sale.value ? 'sale' : 'rent'] ?? []), ...all.value.map(category)])].sort());
-    let loadingKinds = false;
+    const marketAreas = shallowRef<Partial<Record<'sale' | 'rent', string[]>>>({});
+    const districts = computed(() => marketAreas.value[sale.value ? 'sale' : 'rent'] ?? []);
+    const loadingKinds = new Set<string>();
     async function loadSettlements() {
         facets?.abort();
         const controller = new AbortController();
@@ -74,15 +75,16 @@ export function useAdresLocationsLayer() {
         if (oblast.value) return;
         const buying = sale.value;
         const market = buying ? 'sale' : 'rent';
-        if (marketKinds.value[market] || loadingKinds) return;
-        loadingKinds = true;
+        if (marketKinds.value[market] || loadingKinds.has(market)) return;
+        loadingKinds.add(market);
         try {
             const result = await fetchMarketPage(buying, 'facets', new URLSearchParams(), AbortSignal.timeout(8000));
-            marketKinds.value = { ...marketKinds.value, [market]: result.types ?? [] };
+            marketKinds.value = { ...marketKinds.value, [market]: (result.types ?? []).map(property_type => category({property_type})) };
+            marketAreas.value = { ...marketAreas.value, [market]: (result.areas ?? []).map(a => a.neighborhood) };
         } catch (error) {
             handleAccessError(error);
         } finally {
-            loadingKinds = false;
+            loadingKinds.delete(market);
         }
     }
     const unplacedCount = computed(() => snapshot.value?.unplaced);
@@ -243,7 +245,7 @@ export function useAdresLocationsLayer() {
             // Click handler
             map.on('click', 'adres-locations-circle', (e) => {
                 const feature = e.features?.[0];
-                if (!feature || pickingBuilding(map)) return;
+                if (!feature || pickingDistrict.value || pickingBuilding(map)) return;
                 if (feature.properties.aggregate) {
                     const point = feature.geometry;
                     if (point.type === 'Point') map.easeTo({ center: [point.coordinates[0]!, point.coordinates[1]!], zoom: map.getZoom() + 2 });
@@ -338,7 +340,7 @@ export function useAdresLocationsLayer() {
 
     function queryFilters() {
         const params = marketFilters({
-            ...defaults(), source: filters.source, type: filters.kind,
+            ...defaults(), source: filters.source, type: filters.kind, district: oblast.value ? '' : filters.district,
             max: String(filters.maxRent), min: String(filters.minArea),
         });
         if (oblast.value) {
@@ -527,7 +529,7 @@ export function useAdresLocationsLayer() {
             districtSearch.value = '';
             extra.value = {};
             clearHistory();
-            Object.assign(filters, { source: '', kind: '', maxRent: '', minArea: '', settlement: '' });
+            Object.assign(filters, { source: '', kind: '', district: '', maxRent: '', minArea: '', settlement: '' });
             applySnapshot();
             syncLayers(map);
             picked.value = undefined;
@@ -541,7 +543,7 @@ export function useAdresLocationsLayer() {
     }
 
     return {
-        request, currentOffer, inspect, filtered, filters, clocks, scanStatus, kinds, loadKinds, observedAt,
+        request, currentOffer, inspect, filtered, filters, clocks, scanStatus, kinds, pickingDistrict, districts, loadKinds, observedAt,
         unplaced, hiddenPins, publication, archive, changes, minimumCut, districtSearch, failed, picked, pickOffer, clusters,
         sale, showAdresLocations, listings, matchInventory, loading, hasSnapshot, inventoryCount,
         unplacedCount, extra, extraLoading, extraFailed, loadExtra, offerHistories, historyError, historyLoading, loadHistory,

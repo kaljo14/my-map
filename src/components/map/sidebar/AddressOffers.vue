@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import ListingDistrict from '../ListingDistrict.vue'
+import NeighborhoodPrices from '@/components/NeighborhoodPrices.vue'
 import MapLoader from '@/components/ui/MapLoader.vue'
 import OfferPhoto from '@/components/OfferPhoto.vue'
 import { computed, nextTick, ref, shallowRef, watch } from 'vue';
 import { useLayerStore } from '@/stores/layerStore';
-import { locationLabel, areaLabel, portalName, rentLabel, addressLink, sofiaDate, matchListings, type AddressOffer } from '@/api/adresLocations';
+import { category, listingMatches, locationLabel, areaLabel, portalName, rentLabel, addressLink, sofiaDate, matchListings, type AddressOffer } from '@/api/adresLocations';
 
 import { eventType, key, type Event as MarketEvent } from '@/api/monitor';
 import SaleInspection from '@/components/map/SaleInspection.vue'
@@ -66,7 +68,7 @@ const up = computed(() => layer.changes.filter(o => eventType(o.event) === 'incr
 const down = computed(() => layer.changes.filter(o => eventType(o.event) === 'cut').length);
 const neutral = computed(() => layer.changes.length - up.value - down.value);
 const tabs = computed(() => [
-  ...(layer.oblast ? [{ id: 'inventory' as const, label: 'All', rows: layer.extra.inventory?.offers ?? [] }] : []),
+  ...(layer.oblast || layer.filters.district ? [{ id: 'inventory' as const, label: 'All', rows: layer.extra.inventory?.offers ?? [] }] : []),
   { id: 'changes', label: 'Changes', rows: layer.changes },
   { id: 'map', label: 'In view', rows: onMap.value },
   { id: 'unplaced', label: 'No pin', rows: layer.unplaced },
@@ -83,6 +85,11 @@ watch([() => layer.sale, () => layer.oblast], () => {
   query.value = '';
   tab.value = layer.oblast ? 'inventory' : 'map';
 });
+watch(() => layer.filters.district, name => {
+  if (layer.oblast) return;
+  if (name && tab.value === 'map') tab.value = 'inventory';
+  if (!name && tab.value === 'inventory') tab.value = 'map';
+});
 const globalSearch = computed(() => tab.value === 'unplaced' || tab.value === 'inventory');
 const limit = ref(50);
 watch([query, tab, layer.filters, () => layer.minimumCut, () => layer.districtSearch], () => { limit.value = 50; });
@@ -93,8 +100,7 @@ const results = computed(() => {
   const match = query.value.toLowerCase().trim();
   const selected: (AddressOffer & { event?: MarketEvent })[] = tabs.value.find(t => t.id === tab.value)?.rows ?? [];
   if (!match || globalSearch.value) return selected;
-  return selected.filter(o =>
-    [o.property_type, o.neighborhood, o.offer_id].join(' ').toLowerCase().includes(match));
+  return selected.filter(o => listingMatches(o, match));
 });
 const visible = computed(() => results.value.slice(0, limit.value));
 const candidates = computed(() => tab.value === 'archive'
@@ -143,6 +149,7 @@ function locate(o: AddressOffer) {
         </select>
         <button v-else class="locate" @click="layer.loadSettlements()">Load settlements</button>
       </template>
+      <ListingDistrict v-else />
       <div class="filters">
         <select v-model="layer.filters.source" aria-label="Listing portal">
           <option value="">All portals</option>
@@ -160,7 +167,9 @@ function locate(o: AddressOffer) {
         <input v-model.number="layer.filters.minArea" type="number" min="0" placeholder="Min area m²" aria-label="Minimum area in square metres" />
       </div>
       <button v-if="Object.values(layer.filters).some(v => v !== '')" class="locate"
-        @click="Object.assign(layer.filters, {source:'',kind:'',settlement:'',maxRent:'',minArea:''})">Clear filters</button>
+        @click="Object.assign(layer.filters, {source:'',kind:'',district:'',settlement:'',maxRent:'',minArea:''})">Clear filters</button>
+      <NeighborhoodPrices v-if="layer.sale && !layer.oblast && layer.filters.district"
+        :district="layer.filters.district" :kind="layer.filters.kind" :version="layer.publication" />
       <div class="switches">
         <button v-for="group in tabs" :key="group.id" :aria-pressed="tab === group.id"
           @click="selectTab(group.id)">{{ group.label }}<b v-if="group.id === 'unplaced' && layer.unplacedCount != null"><br>{{ layer.unplacedCount + layer.hiddenPins.length }}</b>
@@ -204,7 +213,7 @@ function locate(o: AddressOffer) {
             </div>
             <PriceEvent v-if="o.event" :event="o.event" :sale="layer.sale" />
             <div>
-              <span>{{ o.property_type }} · {{ areaLabel(o) || 'Area unknown' }}</span>
+              <span>{{ category(o) }} · {{ areaLabel(o) || 'Area unknown' }}</span>
               <a v-if="addressLink(o.url, layer.oblast)" :href="addressLink(o.url, layer.oblast)" target="_blank" rel="noopener noreferrer">Original offer ↗</a>
             </div>
             <small v-if="o.address_text">{{ o.address_text }}</small>
