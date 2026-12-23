@@ -29,6 +29,8 @@ export function areaLabel(o: Terms) {
 
 export function category(o: AddressOffer) {
     const types: Record<string, string> = {
+        'Къща': 'Houses', 'Къща/Вила': 'Houses', 'Вила': 'Houses', 'Етаж от къща': 'Houses',
+        House: 'Houses', Villa: 'Houses',
         'Едностаен апартамент': 'Studio', 'Двустаен апартамент': '1-bedroom apartment',
         'Тристаен апартамент': '2-bedroom apartment', '1-bedroom apartments': '1-bedroom apartment',
         'Четиристаен апартамент': '3-bedroom apartment', '3-bedroom apartments': '3-bedroom apartment',

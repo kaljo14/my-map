@@ -430,3 +430,10 @@ test('Sofia Oblast scopes every page and preserves only real regional pins', asy
         assert.equal(addressLink(url.replace('.bg/', '.bg.invalid/').replace('.com/', '.com.invalid/'), true), undefined);
     }
 });
+
+test('city and regional house labels share one filter', async () => {
+    const { category } = await import('../src/api/adresLocations.ts');
+    for (const property_type of ['Къща', 'Къща/Вила', 'Вила', 'Етаж от къща', 'House', 'Houses', 'Villa'])
+        assert.equal(category({ property_type }), 'Houses');
+    assert.equal(category({ property_type: 'Парцел/Терен' }), 'Land');
+});
