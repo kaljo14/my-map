@@ -71,7 +71,7 @@
         <!-- MapLibre container -->
         <div ref="mapContainer" class="map-div" :inert="!readyMap" :class="{ 'map-dark': isDarkMap }"></div>
 
-        <MapLoader v-if="!readyMap && !mapFailed" variant="cover" :label="$t('loading.map')" />
+        <MapLoader v-if="!hasScreenLoader && !readyMap && !mapFailed" variant="cover" :label="$t('loading.map')" />
         <div v-else-if="mapFailed" class="map-loader map-loader--cover" role="alert">
           <p class="map-loader__label">{{ $t('loading.mapFailed') }}</p>
           <button type="button" @click="loadMap">{{ $t('loading.retry') }}</button>
@@ -128,7 +128,7 @@
 <script setup lang="ts">
 import { driver } from 'driver.js';
 import 'driver.js/dist/driver.css';
-import { watch, ref, shallowRef, computed, onMounted, onBeforeUnmount } from 'vue';
+import { inject, watch, ref, shallowRef, computed, onMounted, onBeforeUnmount } from 'vue';
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import { getActivePinia } from 'pinia';
 
@@ -160,6 +160,7 @@ import LocationComparisonPanel from './map/LocationComparisonPanel.vue';
 import AreaAnalysisPanel from './map/AreaAnalysisPanel.vue';
 import PolygonControls from './map/PolygonControls.vue';
 import GeocodingSearch from './map/GeocodingSearch.vue';
+import { mapSettledKey } from '@/screenLoader';
 import MapLoader from './ui/MapLoader.vue';
 import { isDarkMap } from '@/stores/mapConfig';
 
@@ -402,6 +403,13 @@ watch([isDrawingMode, isPinMode, isAddListingMode, isComparisonOpen], (current, 
 // Register composables during setup so Vue owns their watchers and cleanup.
 // Publish the map only after its style and the deck.gl control are ready.
 const readyMap = shallowRef<MapLibreMap | null>(null);
+const mapSettled = inject(mapSettledKey, null);
+const hasScreenLoader = !!mapSettled;
+if (mapSettled) {
+  watch([readyMap, mapFailed], ([map, failed]) => {
+    mapSettled.value = !!map || failed;
+  });
+}
 const canPickBuilding = computed(() => cadastreEnabled && readyMap.value && !isDrawingMode.value &&
   !isPinMode.value && !isAddListingMode.value && !activePolygon.value && !isComparisonOpen.value);
 for (const inst of placeInstances) {
@@ -413,6 +421,7 @@ onBeforeUnmount(() => {
   tour?.destroy();
   stopStyleLoading?.();
   disposed = true;
+  if (mapSettled) mapSettled.value = false;
   readyMap.value = null;
   // This store owns the current map's layer state, popups and watchers.
   layerStore.setMap(null);

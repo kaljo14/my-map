@@ -14,18 +14,17 @@
   </head>
 
   <body>
-    <div id="app">
-      <div class="map-loader map-loader--screen" role="status">
-        <span class="map-loader__brand" aria-hidden="true">Lonctus</span>
-        <div class="map-loader__atlas" aria-hidden="true">
-          <span class="map-loader__streets"></span>
-          <span class="map-loader__route"></span>
-          <span class="map-loader__origin"></span>
-          <span class="map-loader__pin"></span>
-        </div>
-        <p class="map-loader__label" id="startup-status">Opening Lonctus…</p>
-        <noscript><p>Enable JavaScript to open Lonctus.</p></noscript>
+    <div id="app"></div>
+    <div id="screen-loader" class="map-loader map-loader--screen" role="status">
+      <span class="map-loader__brand" aria-hidden="true">Lonctus</span>
+      <div class="map-loader__atlas" aria-hidden="true">
+        <span class="map-loader__streets"></span>
+        <span class="map-loader__route"></span>
+        <span class="map-loader__origin"></span>
+        <span class="map-loader__pin"></span>
       </div>
+      <p class="map-loader__label" id="startup-status">Opening Lonctus…</p>
+      <noscript><p>Enable JavaScript to open Lonctus.</p></noscript>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

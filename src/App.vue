@@ -1,14 +1,33 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue'
+import { computed, provide, ref, watch } from 'vue'
 import { useAuth, useUser } from '@clerk/vue'
 import auth from './services/auth'
-import MapLoader from './components/ui/MapLoader.vue'
+import { useI18n } from 'vue-i18n'
+import { mapSettledKey } from './screenLoader'
 import router, { initialRouteFailed, pendingRoute } from './router'
+
+const mapSettled = ref(false)
+provide(mapSettledKey, mapSettled)
 
 const routeLoading = computed(() => {
   const current = router.currentRoute.value
-  return !current.matched.length || (pendingRoute.value && pendingRoute.value.name !== current.name)
+  return !current.matched.length || (current.name === 'map' && !mapSettled.value)
+    || (!!pendingRoute.value && pendingRoute.value.name !== current.name)
 })
+
+// Keep the original DOM node and its animation timeline across Vue mount and map setup.
+const screen = document.getElementById('screen-loader')
+const status = document.getElementById('startup-status')
+const { t } = useI18n()
+watch([routeLoading, initialRouteFailed], ([loading, failed]) => {
+  const visible = loading && !failed
+  if (visible && status) {
+    const target = pendingRoute.value ?? router.currentRoute.value
+    status.textContent = t(target.name === 'map' ? 'loading.map' : 'loading.app')
+  }
+  screen?.classList.toggle('is-hidden', !visible)
+  screen?.setAttribute('aria-hidden', String(!visible))
+}, { immediate: true })
 
 function reload() {
   window.location.reload()
@@ -23,15 +42,13 @@ watch([isLoaded, isSignedIn, user], ([loaded, signedIn, u]) => {
 </script>
 
 <template>
-  <div class="app-route" :inert="!!routeLoading">
+  <div class="app-route" :inert="routeLoading">
     <RouterView />
   </div>
   <div v-if="initialRouteFailed" class="map-loader map-loader--screen" role="alert">
     <p class="map-loader__label">{{ $t('loading.openFailed') }}</p>
     <button type="button" @click="reload">{{ $t('loading.retry') }}</button>
   </div>
-  <MapLoader v-else-if="routeLoading" variant="screen"
-    :label="$t(pendingRoute?.name === 'map' ? 'loading.map' : 'loading.app')" />
 </template>
 
 <style>
