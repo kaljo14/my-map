@@ -5,6 +5,7 @@ import auth from '@/services/auth'
 import tiles from '@/api/tiles'
 import { listingDistricts, districtBounds } from '@/api/listingDistricts'
 import { isMarketTile } from '@/api/marketAreas'
+import { fitCount } from './neighborhoodLabels'
 import Supercluster from 'supercluster'
 import { mapOffer, rentLabel, category, type AddressOffer } from '@/api/adresLocations'
 import { key, type MarketPage, type Vertex } from '@/api/monitor'
@@ -15,7 +16,7 @@ const neighborhood = defineModel<string>('neighborhood', { default: '' })
 const view = defineModel<{ center: Vertex; zoom: number }>('view')
 const props = defineProps<{
   offers: AddressOffer[]
-  clusters?: MarketPage['clusters']
+  areas?: MarketPage['areas']
   districts: string[]
   sale: boolean
   highlight: string
@@ -140,22 +141,47 @@ function highlightMarkers() {
     )
   }
 }
+type Label = NonNullable<ReturnType<typeof fitCount>> & { name: string }
+const labels = ref<Label[]>([])
+
+function clearCounts() { labels.value = [] }
+function drawCounts() {
+  const current = map
+  if (!props.areas || !current?.getLayer(layer) || current.isMoving()) return clearCounts()
+  const counts = new Map(props.areas.map(a => [a.neighborhood, a.count]))
+  const best = new Map<string, Label>()
+  const { clientWidth, clientHeight } = current.getCanvas()
+  // Tiles can split a neighborhood, and some names cover several polygons.
+  // Keep only the roomiest visible placement for each inventory total.
+  for (const feature of current.queryRenderedFeatures({ layers: [layer] })) {
+    const name = boundaries.value.get(feature.properties.label)
+    if (!name || !counts.has(name)) continue
+    const geometry = feature.geometry
+    const polygons = geometry.type === 'MultiPolygon' ? geometry.coordinates
+      : geometry.type === 'Polygon' ? [geometry.coordinates] : []
+    for (const polygon of polygons) {
+      const label = fitCount(polygon.map(ring => ring.map(point => {
+        const { x, y } = current.project([point[0]!, point[1]!])
+        return [x, y]
+      })), counts.get(name)!)
+      if (!label || label.radius <= (best.get(name)?.radius ?? 0)) continue
+      const halfWidth = label.size * String(label.count).length * 0.32 + 2
+      const halfHeight = label.size * 0.575 + 2
+      if (Math.min(label.x, clientWidth - label.x) < halfWidth ||
+          Math.min(label.y, clientHeight - label.y) < halfHeight) continue
+      best.set(name, { ...label, name })
+    }
+  }
+  labels.value = [...best.values()]
+}
 function draw() {
   if (!map || !el.value?.clientWidth) return
   markers.splice(0).forEach((m) => m.remove())
   const b = map.getBounds()
   const bounds: Bounds = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]
   emit('viewport', bounds)
-  for (const cluster of props.clusters ?? []) {
-    const node = document.createElement('button')
-    node.className = 'pin group'
-    node.textContent = String(cluster.count)
-    node.setAttribute('aria-label', cluster.count + ' offers · zoom in')
-    node.onclick = () => {
-      if (map && !draft.value) map.easeTo({ center: [cluster.lng, cluster.lat], zoom: map.getZoom() + 2 })
-    }
-    markers.push(new Marker({ element: node }).setLngLat([cluster.lng, cluster.lat]).addTo(map))
-  }
+  drawCounts()
+  if (props.areas) return
   for (const point of index.value.getClusters(bounds, Math.floor(map.getZoom()))) {
     const center = point.geometry.coordinates as [number, number]
     const p = point.properties
@@ -207,7 +233,7 @@ function focusOffer() {
   const p = props.focus && mapOffer(props.focus)
   if (p) map?.jumpTo({ center: [p.lng, p.lat], zoom: 16 })
 }
-watch([index, () => props.flags, () => props.clusters], draw)
+watch([index, () => props.flags, () => props.areas], draw)
 watch(() => props.highlight, highlightMarkers)
 watch(() => props.focus, focusOffer)
 watch(view, camera => {
@@ -238,6 +264,8 @@ onMounted(() => {
       view.value = { center: map.getCenter().toArray(), zoom: map.getZoom() }
       draw()
     })
+    map.on('movestart', clearCounts)
+    map.on('idle', drawCounts)
     map.on('move', project)
     map.on('click', (e) => draft.value?.push([e.lngLat.lng, e.lngLat.lat]))
     project()
@@ -280,6 +308,11 @@ onBeforeUnmount(() => {
 <template>
   <div class="geo" :class="{ drawing: draft }">
     <div ref="el" class="canvas" :inert="!ready"></div>
+    <button v-for="label in labels" :key="label.name" class="area-count" type="button"
+      :disabled="!!draft" :title="label.name" @click="neighborhood = label.name"
+      :aria-label="label.name + ', ' + label.count + ' offers'"
+      :style="{ left: label.x + 'px', top: label.y + 'px', fontSize: label.size + 'px',
+        clipPath: 'circle(' + label.radius + 'px)' }">{{ label.count }}</button>
     <MapLoader v-if="!ready && !error" variant="cover" :label="$t('loading.map')" />
     <svg v-if="outline" aria-hidden="true">
       <polygon :points="outline" stroke="var(--accent)" stroke-width="3" fill="#d9775722" />
@@ -321,6 +354,20 @@ onBeforeUnmount(() => {
   </div>
 </template>
 <style scoped>
+.geo button.area-count {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  background: transparent;
+  cursor: pointer;
+  border: none;
+  padding: 2px;
+  color: #682b17;
+  font: 800 1rem/1.15 Arial, sans-serif;
+  -webkit-text-stroke: 3px white;
+  paint-order: stroke fill;
+}
+.geo button.area-count:disabled { pointer-events: none; }
+.geo button.area-count:hover { color: #b8431e; }
 .geo {
   position: relative;
   min-height: 278px;

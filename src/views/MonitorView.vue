@@ -175,6 +175,8 @@ function chooseNeighborhood(name: string) {
   if (name && page.value === 'map') revealResults()
 }
 const mapView = ref<{ center: [number, number]; zoom: number }>()
+const neighborhoodOverview = computed(() => page.value === 'map' && mode.value !== 'list' &&
+  inventory.value && !neighborhood.value && (mapView.value?.zoom ?? 10.7) < 15)
 function browseUnpinnedArea(name: string) {
   clearEvent()
   inventory.value = true
@@ -291,9 +293,8 @@ async function loadMarket(cursor?: MarketCursor) {
   if (view === 'viewport' && bounds.value) {
     const [west, south, east, north] = bounds.value
     params.set('bounds', [Math.max(-180, west), Math.max(-90, south), Math.min(180, east), Math.min(90, north)].join(','))
-    const zoom = mapView.value?.zoom ?? 10.7
-    if (zoom < 13) params.set('cluster', '1')
-    if (zoom >= 17) params.set('pins', '1')
+    if (neighborhoodOverview.value) params.set('cluster', 'neighborhood')
+    else params.set('pins', '1')
   }
   if (cursor) {
     for (const [name, value] of Object.entries(cursor)) params.set(name, value)
@@ -389,7 +390,12 @@ onUnmounted(() => {
   window.clearInterval(refreshAgain)
 })
 watch([filters, period, start, end, page, inventory, kind, percent, unread, watched], queueRefresh, { deep: true })
-watch(bounds, () => { if (pageView() === 'viewport') queueRefresh() })
+watch(bounds, () => {
+  if (pageView() !== 'viewport') return
+  // Whole-neighborhood totals are independent of panning.
+  if (neighborhoodOverview.value && loadedQuery?.get('cluster') === 'neighborhood' && !error.value) return
+  queueRefresh()
+})
 watch(mode, () => { if (page.value === 'map' && !neighborhood.value) queueRefresh() })
 watch([selected, sale, () => data.value?.version], async ([id, buying], _, cleanup) => {
   if (id !== route.query.offer && !selectedEvent.value) eventId.value = ''
@@ -542,6 +548,7 @@ const types = computed(() => [...new Set([...facets.value, ...cards.value.map(ca
 const districts = computed(() =>
   [...new Set([
     ...cityDistricts.value,
+    ...(data.value?.areas ?? []).map(a => a.neighborhood),
     ...cards.value.flatMap((o) => (o.neighborhood ? [o.neighborhood] : [])),
     ...(data.value?.districts ?? []).map(d => d.name),
     ...(data.value?.trends ?? []).flatMap(t => t.districts.map(d => d.district)),
@@ -1182,7 +1189,8 @@ watch(sharedQuery, query => {
                 {{ v }}
               </button>
             </template>
-            <small>{{ inventory ? activeCoverage : changedCoverage }}</small>
+            <small v-if="neighborhoodOverview">{{ data.active ?? '…' }} active offers · Select a neighborhood to view listings</small>
+            <small v-else>{{ inventory ? activeCoverage : changedCoverage }}</small>
           </div>
           <section v-else>
             <div class="heading">
@@ -1222,15 +1230,16 @@ watch(sharedQuery, query => {
             <section v-if="page !== 'map' || mode !== 'map'" ref="resultsPane" class="results">
               <div v-show="!inPanel || !current">
                 <div class="result-heading">
-                  <h2 aria-live="polite">{{ results.length }} loaded offers</h2>
-                  <small v-if="split && !neighborhood">In map view</small>
+                  <h2 v-if="neighborhoodOverview">Neighborhood totals</h2>
+                  <h2 v-else aria-live="polite">{{ results.length }} loaded offers</h2>
+                  <small v-if="split && !neighborhood && !neighborhoodOverview">In map view</small>
                 </div>
                 <button v-if="split && (neighborhood || picked)" class="map-choice" @click="neighborhood ? chooseNeighborhood('') : resetMapSelection()">
                   {{ neighborhood ? neighborhood + ' · All matching listings' : 'Nearest to selection first' }} ×
                 </button>
                 <p v-if="split && neighborhood && !results.length && !busy" class="foot">No matches in this area with the current filters.</p>
                 <p v-else-if="split && !neighborhood && !results.length" class="foot">
-                  {{ data.clusters?.length ? 'Zoom in or select a cluster.' : 'Move the map or zoom out.' }} <button @click="mode = 'list'">All filtered offers</button>
+                  {{ neighborhoodOverview ? 'Select a neighborhood for all its offers, including those without pins.' : 'Move the map or zoom out.' }} <button @click="mode = 'list'">All filtered offers</button>
                 </p>
                 <div
                   v-for="o in results"
@@ -1277,7 +1286,7 @@ watch(sharedQuery, query => {
               :polygon="filters.polygon"
               @area="filters.polygon = $event"
               :offers="list"
-              :clusters="data.clusters"
+              :areas="neighborhoodOverview ? data.areas ?? [] : undefined"
               :districts="districts"
               :neighborhood="neighborhood"
               @update:neighborhood="chooseNeighborhood"
