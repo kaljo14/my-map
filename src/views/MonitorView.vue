@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppSelect from '@/components/ui/AppSelect.vue'
 import { readMonitor, monitorQuery } from '@/api/monitorLink'
 import { accountId, isAuthenticated } from '@/services/auth'
 import { districtResults, mapResults, type MapPick, type Bounds } from '@/api/mapResults'
@@ -43,6 +44,7 @@ import { previousRange, shiftDay, sofiaMidnight, validRange, type AnalyticsRange
 import { marketAreas } from '@/api/marketAreas'
 import MapLoader from '@/components/ui/MapLoader.vue'
 import i18n from '@/i18n'
+import RegionalSales from '@/components/monitor/RegionalSales.vue'
 import ManualListings from '@/components/monitor/ManualListings.vue'
 import OfferDrawer from '@/components/monitor/OfferDrawer.vue'
 import MarketStats from '@/components/monitor/MarketStats.vue'
@@ -105,6 +107,12 @@ const detailsLoading = ref(false)
 const overviewAreas = shallowRef<MarketPage['areas']>()
 const areasFailed = ref(false)
 const requestedAreas = ref(false)
+const regionalSales = ref(false)
+watch([page, sale], () => {
+  regionalSales.value = false
+  requestedAreas.value = false
+})
+watch(regionalSales, () => { requestedAreas.value = false })
 const cityDistricts = shallowRef<string[]>([])
 const facets = shallowRef<string[]>([])
 const pageCursor = ref<MarketCursor>()
@@ -451,6 +459,7 @@ const advancedFilters = computed(() => !!data.value?.coverage || !!(
 const propertyChips = computed(() => {
   const f = filters.value
   const labels = {
+    query: 'Search “' + f.query + '”',
     source: f.source ? portalName(f.source as Portal) : '',
     type: f.type,
     district: f.district,
@@ -644,7 +653,7 @@ const list = computed(() =>
 )
 const mapped = (rows: AddressOffer[]) => rows.filter(mapOffer).length
 watch([page, sale, accountId, isAuthenticated], ([section]) => {
-  if (section === 'map') void loadFacets()
+  if (section === 'map' || section === 'analytics') void loadFacets()
 }, { immediate: true })
 const activeAreas = computed(() => marketAreas(active.value, boundaryNames))
 const changedAreas = computed(() => marketAreas(changed.value, boundaryNames))
@@ -829,6 +838,10 @@ watch(sharedQuery, query => {
   if (query.offer && query.offer !== route.query.offer) void router.push(target)
   else void router.replace(target)
 }, { flush: 'post' })
+
+const portalOptions = computed(() => [{ value: '', label: 'All portals' }, ...portals.value.map(value => ({ value, label: portalName(value) }))])
+const typeOptions = computed(() => [{ value: '', label: 'All property types' }, ...types.value.map(value => ({ value, label: value }))])
+const changeOptions = computed(() => [{ value: '', label: 'All changes' }, ...counts.value.map(c => ({ value: c.id, label: c.name }))])
 </script>
 <template>
   <div class="monitor">
@@ -857,22 +870,23 @@ watch(sharedQuery, query => {
           <h1>{{ pages[page] }}</h1>
         </div>
         <div class="tools">
-          <RouterLink v-if="sale" class="regional-sales" to="/map?region=oblast">Sofia Oblast · Houses &amp; land ↗</RouterLink>
-          <select v-model="sale" aria-label="Market">
-            <option :value="false">Rentals</option>
-            <option :value="true">Properties for sale</option>
-          </select>
-          <select v-model="period" aria-label="Activity period">
-            <option value="1">Last 24 hours</option>
-            <option value="today">Today</option>
-            <option value="7">Last 7 days</option>
-            <option value="30">Last 30 days</option>
-            <option value="90">Last 90 days</option>
-            <option value="180">Last 180 days</option>
-            <option value="365">Last 365 days</option>
-            <option value="all">All scans</option>
-            <option value="custom">Custom dates</option>
-          </select>
+          <AppSelect v-model="sale" aria-label="Market"
+            :options="[
+              { value: false, label: 'Rentals' },
+              { value: true, label: 'Properties for sale' },
+            ]" />
+          <AppSelect v-model="period" aria-label="Activity period"
+            :options="[
+              { value: '1', label: 'Last 24 hours' },
+              { value: 'today', label: 'Today' },
+              { value: '7', label: 'Last 7 days' },
+              { value: '30', label: 'Last 30 days' },
+              { value: '90', label: 'Last 90 days' },
+              { value: '180', label: 'Last 180 days' },
+              { value: '365', label: 'Last 365 days' },
+              { value: 'all', label: 'All scans' },
+              { value: 'custom', label: 'Custom dates' },
+            ]" />
           <template v-if="period === 'custom'"
             ><input type="date" v-model="start" :max="end" aria-label="From" /><input
               type="date"
@@ -929,12 +943,6 @@ watch(sharedQuery, query => {
           >
         </p>
         <div class="tools filters">
-          <input
-            type="search"
-            v-model="filters.query"
-            placeholder="District, type or ID"
-            aria-label="Search"
-          />
           <button :aria-expanded="filtersOpen" aria-controls="property-filters" @click="filtersOpen = !filtersOpen">
             Filters {{ filtersOpen ? '−' : '+' }}
           </button>
@@ -946,20 +954,17 @@ watch(sharedQuery, query => {
           <button v-if="filters.polygon?.length" class="filter-chip" aria-label="Clear area"
             @click="filters.polygon = []">Drawn area ×</button>
           <div v-show="filtersOpen" id="property-filters" class="tools">
-            <select v-model="filters.source" aria-label="Source">
-              <option value="">All portals</option>
-              <option v-for="p in portals" :key="p" :value="p">{{ portalName(p) }}</option>
-            </select>
-            <select v-model="filters.type" aria-label="Property type" @focus="loadFacets">
-              <option value="">All types</option>
-              <option v-for="t in types" :key="t">{{ t }}</option>
-            </select>
+            <AppSelect v-model="filters.source" aria-label="Source"
+              :options="portalOptions" />
+            <AppSelect v-model="filters.type" aria-label="Property type" @open="loadFacets"
+              :options="typeOptions" />
             <DistrictSelect v-model="filters.district" :names="districts" @open="loadFacets" />
-            <select v-model="filters.location" aria-label="Location">
-              <option value="">All locations</option>
-              <option value="mapped">Mapped</option>
-              <option value="none">No pin</option>
-            </select>
+            <AppSelect v-model="filters.location" aria-label="Location"
+              :options="[
+                { value: '', label: 'All locations' },
+                { value: 'mapped', label: 'Mapped' },
+                { value: 'none', label: 'No pin' },
+              ]" />
             <input v-if="advancedFilters" v-model="filters.min_price" type="number" min="0" placeholder="Min €" aria-label="Minimum price" />
             <input
               v-model="filters.max"
@@ -984,12 +989,13 @@ watch(sharedQuery, query => {
               placeholder="Max €/m²"
               aria-label="Maximum price per square metre"
             />
-            <select v-if="advancedFilters" v-model="filters.vat" aria-label="VAT terms">
-              <option value="">All VAT terms</option>
-              <option value="included">VAT included</option>
-              <option value="excluded">VAT excluded</option>
-              <option value="unknown">VAT unknown</option>
-            </select>
+            <AppSelect v-if="advancedFilters" v-model="filters.vat" aria-label="VAT terms"
+              :options="[
+                { value: '', label: 'All VAT terms' },
+                { value: 'included', label: 'VAT included' },
+                { value: 'excluded', label: 'VAT excluded' },
+                { value: 'unknown', label: 'VAT unknown' },
+              ]" />
             <input v-model="searchName" placeholder="Search name" aria-label="Search name" />
             <button @click="save" :disabled="!searchName.trim()">Save property filters</button>
           </div>
@@ -1039,10 +1045,8 @@ watch(sharedQuery, query => {
               </div>
             </div>
             <div v-if="page === 'activity'" class="tools">
-              <select v-model="kind" aria-label="Change type">
-                <option value="">All changes</option>
-                <option v-for="c in counts" :key="c.id" :value="c.id">{{ c.name }}</option>
-              </select>
+              <AppSelect v-model="kind" aria-label="Change type"
+                :options="changeOptions" />
               <input
                 v-model="percent"
                 type="number"
@@ -1098,10 +1102,18 @@ watch(sharedQuery, query => {
           <aside v-if="page === 'overview'">
             <section>
               <div class="heading">
-                <h2>Active listings by neighborhood</h2>
-                <button @click="openPreviewMap">Open map →</button>
+                <h2>{{ sale ? 'Active listings' : 'Active listings by neighborhood' }}</h2>
+                <button v-if="!regionalSales" @click="openPreviewMap">Open map →</button>
               </div>
-              <details @toggle="requestedAreas = ($event.currentTarget as HTMLDetailsElement).open">
+              <label v-if="sale" class="overview-region">Region
+                <AppSelect v-model="regionalSales" aria-label="Sales region"
+                  :options="[
+                    { value: false, label: 'Sofia city' },
+                    { value: true, label: 'Sofia Oblast' },
+                  ]" />
+              </label>
+              <RegionalSales v-if="regionalSales && sale" :key="accountId" />
+              <details v-else :key="String(sale)" @toggle="requestedAreas = ($event.currentTarget as HTMLDetailsElement).open">
                 <summary>Show neighborhood counts</summary>
                 <p v-if="areasFailed">Neighborhood counts unavailable. Close and reopen to retry.</p>
                 <MapLoader v-else-if="requestedAreas && !overviewAreas"
@@ -1135,7 +1147,9 @@ watch(sharedQuery, query => {
           </aside>
         </div>
         <MarketStats
-          v-if="page === 'analytics' && loadedView === 'analytics'"
+          v-if="page === 'analytics' && (loadedView === 'analytics' || (data.coverage && !error && !invalidDates))"
+          :inert="loadedView !== 'analytics'"
+          :aria-busy="loadedView !== 'analytics'"
           :market="data"
           :sale="sale"
           :range="analyticsRange"
@@ -1156,7 +1170,23 @@ watch(sharedQuery, query => {
           @area="browseUnpinnedArea"
           @day="day"
           @district="district"
-        />
+        >
+          <template #chart-filters>
+            <div class="chart-filters" role="group" aria-label="Filters for all analytics">
+              <label>Price &amp; inventory portal
+                <AppSelect v-model="filters.source" aria-label="Price &amp; inventory portal"
+                  :options="portalOptions" />
+              </label>
+              <label>Property type
+                <AppSelect v-model="filters.type" @open="loadFacets" aria-label="Property type"
+                  :options="typeOptions" />
+              </label>
+              <div>Neighborhood
+                <DistrictSelect v-model="filters.district" :names="districts" @open="loadFacets" />
+              </div>
+            </div>
+          </template>
+        </MarketStats>
         <template v-if="page === 'watchlist' || page === 'map' || page === 'inventory'">
           <div v-if="page !== 'watchlist'" class="tools strip">
             <button
@@ -1175,10 +1205,8 @@ watch(sharedQuery, query => {
               >{{ unread ? 'Unread · ' : '' }}{{ watched ? 'Watched · ' : ''
               }}{{ percent ? 'Minimum ' + percent + '%' : '' }}</small
             >
-            <select v-if="!inventory" v-model="kind" aria-label="Map change">
-              <option value="">All changes</option>
-              <option v-for="c in counts" :key="c.id" :value="c.id">{{ c.name }}</option>
-            </select>
+            <AppSelect v-if="!inventory" v-model="kind" aria-label="Map change"
+              :options="changeOptions" />
             <template v-if="page === 'map'">
               <button
                 v-for="v in ['list', 'split', 'map']"
@@ -1200,11 +1228,12 @@ watch(sharedQuery, query => {
             <div class="tools">
               <label
                 >In-app alerts
-                <select v-model="prefs.alerts" @change="resetAlerts">
-                  <option value="off">Off</option>
-                  <option value="live">On each refresh</option>
-                  <option value="daily">Daily summary</option>
-                </select>
+                <AppSelect v-model="prefs.alerts" @change="resetAlerts" aria-label="In-app alerts"
+                  :options="[
+                    { value: 'off', label: 'Off' },
+                    { value: 'live', label: 'On each refresh' },
+                    { value: 'daily', label: 'Daily summary' },
+                  ]" />
               </label>
               <small
                 >Checked when this market is open. Daily summaries appear on the first refresh of a new Sofia
@@ -1468,8 +1497,7 @@ watch(sharedQuery, query => {
   gap: 8px;
   flex-wrap: wrap;
 }
-.monitor button:where(:not(.maplibregl-ctrl button, .pin)),
-.monitor select,
+.monitor button:where(:not(.maplibregl-ctrl button, .pin, .select-trigger)),
 .monitor input:not([type='checkbox']),
 .monitor textarea {
   color: var(--ink);
@@ -1480,7 +1508,7 @@ watch(sharedQuery, query => {
   padding: 9px 12px;
   max-width: 100%;
 }
-.monitor select {
+.monitor .app-select {
   max-width: 204px;
 }
 .monitor input[type='number'] {
@@ -1492,10 +1520,14 @@ watch(sharedQuery, query => {
 .monitor button:disabled {
   opacity: 0.55;
 }
-.monitor button:hover:not(:disabled),
-.monitor select:hover {
+.monitor button:hover:not(:disabled) {
   border-color: var(--accent);
 }
+.analytics[aria-busy="true"] { opacity: 0.5; }
+.chart-filters { display: flex; flex-wrap: wrap; gap: 12px; max-width: 100%; }
+.chart-filters > * { display: grid; gap: 5px; font-size: 13px; min-width: 0; flex: 1 1 180px; }
+.chart-filters .choices { position: absolute; inset: 100% 0 auto; z-index: 4; }
+.monitor .chart-filters .app-select { width: 100%; max-width: none; }
 .monitor .filters,
 .monitor .strip {
   margin-bottom: 18px;
@@ -1577,6 +1609,15 @@ watch(sharedQuery, query => {
   --tone: #efb875;
   --wash: #402e1e;
 }
+.monitor .overview-region {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 12px 0 6px;
+  font-size: 14px;
+}
+.monitor .overview-region .app-select { flex: 1; }
 .monitor .columns,
 .monitor .split {
   display: grid;
@@ -1687,7 +1728,7 @@ watch(sharedQuery, query => {
   max-height: 68dvh;
   overflow: auto;
 }
-.monitor .strip button {
+.monitor .strip > button {
   text-transform: capitalize;
 }
 @media (max-width: 1000px) {
@@ -1762,7 +1803,7 @@ watch(sharedQuery, query => {
   .monitor .tools :focus-visible { outline: 2px solid #ffbc98; outline-offset: 2px; }
   .monitor .tools button, .monitor button.icon { min-height: 44px; }
   .monitor button.icon { width: 44px; }
-  .monitor input:not([type='checkbox']), .monitor select, .monitor textarea {
+  .monitor input:not([type='checkbox']), .monitor textarea {
     min-height: 44px;
     font-size: 16px;
     padding: 8px;
@@ -1781,7 +1822,7 @@ watch(sharedQuery, query => {
     font-size: 20px;
     padding: 0;
   }
-  .monitor main > .heading :is(select, input) { width: 100%; max-width: none; }
+  .monitor main > .heading :is(.app-select, input) { width: 100%; max-width: none; }
   .monitor .filters input[type=search] { flex: 1 1 126px; }
   .monitor .filters > button { padding-inline: 8px; }
   .monitor #property-filters {
@@ -1795,7 +1836,7 @@ watch(sharedQuery, query => {
     grid-column: 1 / -1;
   }
   @media (max-width: 410px) {
-    .monitor main > .heading select { grid-column: 1 / -1; }
+    .monitor main > .heading .app-select { grid-column: 1 / -1; }
     .monitor .filters input[type=search] { flex-basis: 100%; }
     .monitor .filters > button:not(.filter-chip) { flex: 1 0 42%; }
   }
@@ -1803,5 +1844,4 @@ watch(sharedQuery, query => {
     font-size: 26px;
   }
 }
-.monitor .regional-sales { color: #ffb194; text-decoration: underline; text-underline-offset: 3px; }
 </style>

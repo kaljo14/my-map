@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppSelect from '@/components/ui/AppSelect.vue'
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { Map as LibreMap, Marker, NavigationControl } from 'maplibre-gl'
 import auth from '@/services/auth'
@@ -304,6 +305,11 @@ onBeforeUnmount(() => {
   observer?.disconnect()
   map?.remove()
 })
+
+const districtOptions = computed(() => [
+  { value: '', label: 'All neighborhoods and towns' },
+  ...props.districts.map(value => ({ value, label: value })),
+])
 </script>
 <template>
   <div class="geo" :class="{ drawing: draft }">
@@ -341,12 +347,8 @@ onBeforeUnmount(() => {
       <button v-else @click="draft = []">Draw area</button>
     </div>
     <div v-if="ready && districts.length && !draft" class="area-picker">
-      <select v-model="neighborhood" aria-label="Listings by neighborhood or town">
-        <option value="">All neighborhoods and towns</option>
-        <option v-for="name in districts" :key="name" :value="name">
-          {{ name }}
-        </option>
-      </select>
+      <AppSelect v-model="neighborhood" aria-label="Listings by neighborhood or town"
+        :options="districtOptions" />
       <small v-if="neighborhood && !selectedBounds">Filtered by name · no unique outline</small>
       <small v-if="areaUnavailable" role="status">Boundaries unavailable · use the menu</small>
     </div>
@@ -423,19 +425,7 @@ onBeforeUnmount(() => {
   font: 600 13px system-ui;
   box-shadow: 0 2px 6px #08090c40;
 }
-.area-picker select {
-  max-width: 100%;
-  flex-shrink: 0;
-}
-.area-picker select {
-  display: block;
-  text-align: left;
-  width: 100%;
-  padding: 9px;
-  background: var(--panel);
-  color: inherit;
-  cursor: pointer;
-}
+.area-picker .app-select { width: 100%; flex-shrink: 0; }
 .drawtools {
   position: absolute;
   top: 10px;

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppSelect from '@/components/ui/AppSelect.vue'
 import SaleChoice from './SaleChoice.vue'
 import MapLoader from '@/components/ui/MapLoader.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
@@ -181,23 +182,13 @@ async function save() {
         match.candidates.length ? (inline ? 'Unverified candidates' : 'Amber outlines · unverified') : 'No candidate within 25 m'
       }}</small>
     </div>
-    <select
-      v-if="match.candidates.length"
-      aria-label="Candidate buildings"
-      :value="selected?.building_id || ''"
-      @change="
-        emit(
-          'open',
-          match.candidates.find((c) => c.building_id === ($event.target as HTMLSelectElement).value)!,
-        )
-      "
-    >
-      <option disabled value="">Inspect a nearby building</option>
-      <option v-for="c in match.candidates" :key="c.building_id" :value="c.building_id">
-        {{ c.covers ? 'Contains pin' : c.distance + ' m' }} · {{ c.address || 'No address' }} ·
-        {{ c.building_id }}
-      </option>
-    </select>
+    <AppSelect v-if="match.candidates.length" aria-label="Candidate buildings"
+      :model-value="selected?.building_id || ''" placeholder="Inspect a nearby building"
+      @update:model-value="emit('open', match.candidates.find(c => c.building_id === $event)!)"
+      :options="match.candidates.map(c => ({
+        value: c.building_id,
+        label: (c.covers ? 'Contains pin' : c.distance + ' m') + ' · ' + (c.address || 'No address') + ' · ' + c.building_id,
+      }))" />
     <details v-if="match.status !== 'land'" :open="offer.lat == null && !building">
       <summary>Find by address or cadastral ID</summary>
       <form @submit.prevent="search">
@@ -237,11 +228,12 @@ async function save() {
     >
       <summary>Review decision{{ match.rejected ? ' · ' + match.rejected + ' rejected' : '' }}</summary>
       <form @submit.prevent="save">
-        <select v-model="action" aria-label="Decision" required>
-          <option v-if="building" value="confirm">Confirm {{ unit?.id || building.building_id }}</option>
-          <option v-if="selected && !match.building_id" value="reject">Reject this building</option>
-          <option v-if="match.revision" value="clear">Reset all decisions for this offer</option>
-        </select>
+        <AppSelect v-model="action" aria-label="Decision" required
+          :options="[
+            ...(building ? [{ value: 'confirm', label: 'Confirm ' + (unit?.id || building.building_id) }] : []),
+            ...(selected && !match.building_id ? [{ value: 'reject', label: 'Reject this building' }] : []),
+            ...(match.revision ? [{ value: 'clear', label: 'Reset all decisions for this offer' }] : []),
+          ]" />
         <small
           >Require independent evidence. A nearby pin or similar area alone cannot confirm a property.</small
         >
@@ -288,7 +280,7 @@ a {
 summary {
   cursor: pointer;
 }
-select,
+.app-select { width: 100%; }
 input,
 textarea {
   background: var(--color-bg-elevated);

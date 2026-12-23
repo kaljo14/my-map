@@ -1,11 +1,12 @@
 <script setup lang="ts">
+import AppSelect from '@/components/ui/AppSelect.vue'
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { fetchHistory, type HistoricalRate } from '@/api/monitor'
 import { portalName, type Portal } from '@/api/adresLocations'
 import { linePath } from './marketTimeline'
 
 const props = defineProps<{
-  names: string[]; source: Portal; query: URLSearchParams; sale: boolean
+  names: string[]; source?: Portal; query: URLSearchParams; sale: boolean
 }>()
 const colors = ['#94bdff', '#64dfbe', '#ff938c', '#ffc071', '#bba5ff']
 const series = shallowRef<{ name: string; rows: HistoricalRate[] }[]>([])
@@ -30,7 +31,6 @@ async function load() {
     // Queue districts so a comparison doesn't consume every listings slot.
     for (const name of props.names) {
       const params = new URLSearchParams(props.query)
-      params.set('source', props.source)
       params.set('district', name)
       const rows = await fetchHistory(props.sale, params, signal)
       signal.throwIfAborted()
@@ -55,14 +55,12 @@ const lines = computed(() => values.value.map(row => {
 <template>
   <div class="history">
     <button v-if="state !== 'ready'" :disabled="state === 'loading'" @click="load">
-      {{ state === 'loading' ? 'Loading…' : state === 'failed' ? 'Retry comparison' : 'Compare historical snapshots' }} · {{ portalName(source) }}
+      {{ state === 'loading' ? 'Loading…' : state === 'failed' ? 'Retry comparison' : 'Compare historical snapshots' }} · {{ source ? portalName(source) : 'All portals' }}
     </button>
     <template v-else>
-      <label>{{ portalName(source) }} ·
-        <select v-model="metric">
-          <option value="median">Median {{ sale ? '€/m²' : '€/m²/month' }}</option>
-          <option value="active">Active listings</option>
-        </select>
+      <label>{{ source ? portalName(source) : 'All portals' }} ·
+        <AppSelect v-model="metric" aria-label="Historical metric"
+          :options="[{ value: 'median', label: 'Median ' + (sale ? '€/m²' : '€/m²/month') }, { value: 'active', label: 'Active listings' }]" />
       </label>
       <p v-if="!values.flat().some(v => v != null)">No usable snapshots for this selection.</p>
       <template v-else>

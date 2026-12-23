@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppSelect from '@/components/ui/AppSelect.vue'
 import MapLoader from '@/components/ui/MapLoader.vue'
 import { computed, ref, shallowRef, watch } from 'vue'
 import { footprint, type Location } from '@/composables/buildingPicker'
@@ -140,12 +141,8 @@ function label(item: CadastralUnit) {
   <div class="cadastral-property">
     <label v-if="floors.length" class="field">
       {{ t('cadastre.floor') }}
-      <select v-model="floor" @change="unitId = ''">
-        <option value="">{{ t('cadastre.allFloors') }}</option>
-        <option v-for="level in floors" :key="level" :value="level">
-          {{ level }}
-        </option>
-      </select>
+      <AppSelect v-model="floor" @change="unitId = ''"
+        :options="[{ value: '', label: t('cadastre.allFloors') }, ...floors.map(value => ({ value, label: value }))]" />
       <small>{{
         t('cadastre.pickFloor', {
           value: displayedFloor,
@@ -154,12 +151,8 @@ function label(item: CadastralUnit) {
     </label>
     <label class="field">
       {{ t('cadastre.property') }} ({{ visible.length }})
-      <select v-model="unitId" :disabled="!units.length">
-        <option value="">{{ t('cadastre.overview') }}</option>
-        <option v-for="item in visible" :key="item.id" :value="item.id">
-          {{ label(item) }}
-        </option>
-      </select>
+      <AppSelect v-model="unitId" :disabled="!units.length"
+        :options="[{ value: '', label: t('cadastre.overview') }, ...visible.map(item => ({ value: item.id, label: label(item) }))]" />
     </label>
     <button v-if="failed" type="button" @click="retry++">
       {{ t('cadastre.retryDetails') }}
@@ -251,17 +244,6 @@ dd {
   margin: 0;
   overflow-wrap: anywhere;
 }
-select {
-  width: 100%;
-  min-width: 0;
-  padding: 9px;
-  font: inherit;
-  color: var(--color-text);
-  background: var(--color-bg-elevated);
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
-}
-select:disabled {
-  opacity: 0.6;
-}
+.app-select { width: 100%; }
+
 </style>

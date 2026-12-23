@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppSelect from '@/components/ui/AppSelect.vue'
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import type { ExpressionSpecification, Map as LibreMap } from 'maplibre-gl'
 import type { MarketPage } from '@/api/monitor'
@@ -208,10 +209,8 @@ onBeforeUnmount(stopMap)
         <template v-if="mapOpen">
           <label>
             Map color
-            <select v-model="metric">
-              <option value="median">Median ask ({{ unit }})</option>
-              <option value="count">Active listings</option>
-            </select>
+            <AppSelect v-model="metric" aria-label="Map color"
+              :options="[{ value: 'median', label: 'Median ask (' + unit + ')' }, { value: 'count', label: 'Active listings' }]" />
           </label>
           <p :id="`${id}-map-help`">
             Choose a colored or matched area to view listings, or use its name in the table.
@@ -266,7 +265,7 @@ onBeforeUnmount(stopMap)
           <button type="button" :aria-label="`Remove ${name} from comparison`" @click="select(name, true)">{{ name }} ×</button>
         </li>
       </ul>
-      <NeighborhoodHistory v-if="selected.length >= 2 && historyQuery && props.source"
+      <NeighborhoodHistory v-if="selected.length >= 2 && historyQuery"
         :names="selected" :query="historyQuery" :source="props.source" :sale="sale" />
       <p v-if="!rows.length" role="status">No neighborhoods match your search.</p>
       <div v-else class="table-wrap" tabindex="0" role="region" aria-label="Neighborhood comparison table">
@@ -359,9 +358,9 @@ td :is(input, label) { cursor: pointer; }
 .compare-cell { display: grid; place-items: center; min-height: 2.75rem; }
 .compare-cell :disabled { cursor: not-allowed; }
 small { display: block; font-weight: normal; }
-button, select, input[type='search'] { min-height: 2.75rem; max-width: 100%; }
+button, .app-select, input[type='search'] { min-height: 2.75rem; max-width: 100%; }
 input[type='search'] { min-width: 0; }
-:is(button, input, select, .table-wrap):focus-visible {
+:is(button, input, .app-select, .table-wrap):focus-visible {
   outline: 2px solid currentColor;
   outline-offset: -2px;
 }

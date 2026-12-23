@@ -55,3 +55,27 @@ test('custom periods require real ordered calendar dates', () => {
   assert.equal(range('2026-02-28', '2026-02-27'), false)
   assert.equal(range('2024-02-29', '2024-02-29'), true)
 })
+
+test('history pools all portals across pages and retains property and neighborhood filters', async t => {
+  const { default: http } = await import('../src/api/httpClient.ts')
+  const { fetchHistory } = await import('../src/api/monitor.ts')
+  const params = new URLSearchParams({ type: 'Office', district: 'Лозенец' })
+  const requests = []
+  t.mock.method(http, 'get', async path => {
+    const query = new URL(path, 'http://localhost').searchParams
+    requests.push(query)
+    const source = query.get('source') || 'all'
+    const day = query.has('before_day') ? '2026-03-28' : '2026-03-29'
+    return Response.json({ history: [{ source, day }], next_day: query.has('before_day') ? null : day },
+      { headers: { 'X-Market-View': 'analytics-history' } })
+  })
+  const signal = new AbortController().signal
+  assert.deepEqual((await fetchHistory(true, params, signal)).map(row => row.source), ['all', 'all'])
+  assert.ok(requests.every(q => q.get('pool') === '1' && !q.has('source')))
+  assert.equal(requests[1].get('before_day'), '2026-03-29')
+  params.set('source', 'address')
+  assert.deepEqual((await fetchHistory(false, params, signal)).map(row => row.source), ['address', 'address'])
+  assert.ok(requests.slice(2).every(q => !q.has('pool')))
+  assert.ok(requests.every(q => q.get('type') === 'Office' && q.get('district') === 'Лозенец'))
+  assert.ok(!params.has('pool') && !params.has('before_day'))
+})

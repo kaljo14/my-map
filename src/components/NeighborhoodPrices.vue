@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppSelect from '@/components/ui/AppSelect.vue'
 import { computed, ref, watch } from 'vue'
 import { fetchMarketPage, type MarketPage } from '@/api/monitor'
 
@@ -59,11 +60,8 @@ watch(
       >No eligible home prices. Try another property type.</span
     >
     <template v-else>
-      <select v-model="index" aria-label="Compare home type and VAT">
-        <option v-for="(b, i) in rows" :key="i" :value="i">
-          {{ b.category }} · VAT {{ b.terms }} ({{ b.n }})
-        </option>
-      </select>
+      <AppSelect v-model="index" aria-label="Compare home type and VAT"
+        :options="(rows ?? []).map((b, value) => ({ value, label: b.category + ' · VAT ' + b.terms + ' (' + b.n + ')' }))" />
       <template v-if="row.median && row.city_median">
         <b>{{ euro(row.median) }}/m² · {{ difference }}</b>
         <span>Middle 50% {{ euro(row.low!) }}–{{ euro(row.high!) }}/m²</span>
@@ -110,12 +108,5 @@ watch(
 .benchmark small {
   color: #ccc4bf;
 }
-.benchmark select {
-  width: 100%;
-  min-width: 0;
-  background: #121214;
-  color: inherit;
-  border-radius: 6px;
-  padding: 7px;
-}
+.benchmark .app-select { width: 100%; }
 </style>

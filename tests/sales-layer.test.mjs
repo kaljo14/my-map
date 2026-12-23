@@ -480,3 +480,42 @@ test('manual retail starts hidden and toggles both exact and approximate pins', 
     }
     assert.equal(get.mock.callCount(), 1);
 });
+
+test('overview regional sales filter in place, keep unpinned offers and page within the settlement', async t => {
+    const { effectScope, nextTick } = await import('vue');
+    const { useRegionalSales } = await import('../src/components/monitor/useRegionalSales.ts');
+    const scope = effectScope();
+    t.after(() => scope.stop());
+    const calls = [];
+    let pending;
+    const settlement = 'Костинброд';
+    const unpinned = { ...offer, lat: null, lng: null, neighborhood: settlement, property_type: 'Land' };
+    t.mock.method(http, 'get', async (path, signal) => {
+        const q = params(path);
+        calls.push(q);
+        assert.ok(path.startsWith('/api/sale-offers?'));
+        if (q.get('view') === 'facets') return response('facets', { areas: [{ neighborhood: settlement, count: 2 }] });
+        if (!q.has('type')) return new Promise(resolve => { pending = { resolve, signal }; });
+        if (q.has('after_offer')) return response('inventory', snapshot([{ ...unpinned, offer_id: 2 }]));
+        return response('inventory', snapshot([unpinned], { next_offer: { after_source: 'address_oblast_sale', after_offer: '1' } }));
+    });
+    const sales = scope.run(useRegionalSales);
+    sales.type.value = 'Land';
+    sales.settlement.value = settlement;
+    await nextTick();
+    assert.ok(pending.signal.aborted);
+    pending.resolve(response('inventory', snapshot([offer])));
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(sales.settlements.value[0].neighborhood, settlement);
+    assert.deepEqual(sales.page.value.offers, [unpinned]);
+    sales.loadMore();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(sales.page.value.offers.length, 2);
+    assert.ok(calls.every(q => q.get('region') === 'oblast' && !q.has('bounds') && !q.has('district')));
+    assert.equal(calls.at(-1).get('type'), 'Land');
+    assert.equal(calls.at(-1).get('settlement'), settlement);
+    sales.type.value = 'Houses';
+    await nextTick();
+    assert.equal(calls.at(-1).get('type'), 'Houses');
+    assert.equal(calls.at(-1).has('after_offer'), false);
+});

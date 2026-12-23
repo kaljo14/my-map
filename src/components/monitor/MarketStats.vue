@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, ref } from 'vue'
+import { computed, defineAsyncComponent } from 'vue'
 import { useMarketHistory } from './useMarketHistory'
 import MarketDistribution from './MarketDistribution.vue'
 import type { Portal } from '@/api/adresLocations'
@@ -39,20 +39,10 @@ const { rows: history, status, reload } = useMarketHistory(
   () => props.market.coverage ? props.historyQuery : undefined, () => props.sale)
 const { rows: priorHistory, status: priorStatus, reload: reloadPrior } = useMarketHistory(
   () => props.previous?.coverage ? props.priorHistoryQuery : undefined, () => props.sale)
-const selectedSource = ref<Portal>()
-const sources = computed(() => {
-  const valid = new Map<Portal, number>()
-  for (const row of [...history.value, ...priorHistory.value]) {
-    valid.set(row.source, (valid.get(row.source) ?? 0) + (row.gap ? 0 : 1))
-  }
-  return [...valid.keys()].sort((a,b) => valid.get(b)! - valid.get(a)!)
-})
-const source = computed(() => selectedSource.value && sources.value.includes(selectedSource.value)
-  ? selectedSource.value : sources.value[0])
-const selectedHistory = computed(() => history.value.filter(row => row.source === source.value))
-const days = computed(() => analyticsRows(props.market, props.range, selectedHistory.value))
+const source = computed(() => (props.historyQuery?.get('source') || undefined) as Portal | undefined)
+const days = computed(() => analyticsRows(props.market, props.range, history.value))
 const priorDays = computed(() => props.previous && props.priorRange
-  ? analyticsRows(props.previous, props.priorRange, priorHistory.value.filter(row => row.source === source.value)) : undefined)
+  ? analyticsRows(props.previous, props.priorRange, priorHistory.value) : undefined)
 const observed = computed(() => days.value.filter(d => d.completed))
 const comparable = computed(() => {
   const previous = priorDays.value
@@ -70,7 +60,7 @@ const cards = computed(() => (Object.keys(movementLabels) as Movement[]).map(key
   return { key, title: movementLabels[key], current, prior, delta }
 }))
 function download() {
-  const file = new Blob(['\ufeff', analyticsCsv(days.value, props.sale, source.value)], { type: 'text/csv;charset=utf-8' })
+  const file = new Blob(['\ufeff', analyticsCsv(days.value, props.sale, source.value ?? 'All portals')], { type: 'text/csv;charset=utf-8' })
   const a = document.createElement('a')
   a.href = URL.createObjectURL(file)
   a.download = `sofia-${props.sale ? 'sales' : 'rentals'}-${days.value[0]?.day}-${days.value.at(-1)?.day}.csv`
@@ -159,11 +149,7 @@ const busiest = computed(() => districts.value.filter(d => d.n >= 10 && d.median
     </p>
     <div class="toolbar">
       <h2>History</h2>
-      <label v-if="sources.length">Price &amp; inventory portal
-        <select :value="source" @change="selectedSource = ($event.target as HTMLSelectElement).value as Portal">
-          <option v-for="id in sources" :key="id" :value="id">{{ portalName(id) }}</option>
-        </select>
-      </label>
+      <slot name="chart-filters" />
     </div>
     <small v-if="!market.coverage">Historical price and inventory data are unavailable on this API version. Activity is shown below.</small>
     <p v-else-if="status === 'loading' || priorStatus === 'loading'" role="status">Loading portal snapshots…</p>
@@ -171,10 +157,16 @@ const busiest = computed(() => districts.value.filter(d => d.n >= 10 && d.median
       Some portal snapshots could not load.
       <button @click="status === 'failed' ? reload() : reloadPrior()">Retry history</button>
     </p>
-    <small v-if="selectedHistory.some(row => row.gap === 'unsupported')">{{ gapLabels.unsupported }}</small>
-    <small v-else-if="source">Price and inventory use {{ portalName(source) }}’s last complete daily snapshot, before duplicate grouping.
-      {{ selectedHistory.filter(row => !row.gap).length }} usable days. Missing, incomplete or changed collection scopes leave gaps.
-      Activity uses all selected portals. Select a day to open its activity.</small>
+    <small v-if="history.some(row => row.gap === 'unsupported')">{{ gapLabels.unsupported }}</small>
+    <small v-else-if="status === 'ready' && !history.some(row => !row.gap)" role="status">
+      No days have complete price and inventory data for {{ source ? portalName(source) : 'all portals' }}.
+      Try another portal or a longer period.
+    </small>
+    <small v-else-if="status === 'ready'">
+      <template v-if="source">Price and inventory use the last complete daily snapshot from {{ portalName(source) }}.</template>
+      <template v-else>Price and inventory combine each portal’s last complete daily scan. Days with incomplete coverage are blank.</template>
+      Counts include duplicate ads. Select a day to open its activity.
+    </small>
     <MarketTimeline :rows="days" :previous="priorDays" :sale="sale" :show-history="!!market.coverage"
       @day="$emit('day', $event)" @event="(date, kind) => $emit('event', date, kind)" />
     <MarketDistribution v-if="market.histogram?.length || market.vat?.length" :market="market" :unit="unit" @category="$emit('category', $event)" />
@@ -311,7 +303,6 @@ const busiest = computed(() => districts.value.filter(d => d.n >= 10 && d.median
 .analytics { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:12px; font-size:14px; }
 .toolbar h2 { margin-right:auto; font-size:19px; }
-.toolbar select { color:var(--ink); background:var(--panel); padding:8px; border:1px solid var(--line); border-radius:8px; }
 .snapshot, .movement { display:grid; gap:10px; grid-template-columns:repeat(3,minmax(0,1fr)); }
 .movement { grid-template-columns:repeat(5,minmax(0,1fr)); }
 @media(min-width:761px) { .snapshot.expanded {grid-template-columns:repeat(4,minmax(0,1fr));} }

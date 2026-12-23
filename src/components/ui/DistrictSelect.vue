@@ -61,7 +61,8 @@ function close() {
         ×
       </button>
     </div>
-    <div v-if="open" class="choices">
+    <!-- Safari blurs the search field before a button click unless focus stays here. -->
+    <div v-if="open" class="choices" @mousedown.prevent>
       <button type="button" @click="choose('')">All neighborhoods</button>
       <button
         v-for="name in options"

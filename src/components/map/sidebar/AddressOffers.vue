@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppSelect from '@/components/ui/AppSelect.vue'
 import ListingDistrict from '../ListingDistrict.vue'
 import NeighborhoodPrices from '@/components/NeighborhoodPrices.vue'
 import MapLoader from '@/components/ui/MapLoader.vue'
@@ -141,28 +142,23 @@ function locate(o: AddressOffer) {
     <template v-if="layer.hasSnapshot">
       <template v-if="layer.oblast">
         <p>{{ layer.inventoryCount - (layer.unplacedCount ?? 0) }} with coordinates · All includes listings without pins.</p>
-        <select v-if="layer.settlements.length" v-model="layer.filters.settlement" aria-label="Settlement">
-          <option value="">All settlements</option>
-          <option v-for="area in layer.settlements" :key="area.neighborhood" :value="area.neighborhood">
-            {{ area.neighborhood }} ({{ area.count }})
-          </option>
-        </select>
+        <AppSelect v-if="layer.settlements.length" v-model="layer.filters.settlement" aria-label="Settlement"
+          :options="[{ value: '', label: 'All settlements' }, ...layer.settlements.map(a => ({ value: a.neighborhood, label: a.neighborhood + ' (' + a.count + ')' }))]" />
         <button v-else class="locate" @click="layer.loadSettlements()">Load settlements</button>
       </template>
       <ListingDistrict v-else />
       <div class="filters">
-        <select v-model="layer.filters.source" aria-label="Listing portal">
-          <option value="">All portals</option>
-          <option value="address">Address.bg</option>
-          <option value="imot">Imot.bg</option>
-          <option v-if="layer.clocks.imoti || layer.scanStatus.imoti" value="imoti">Imoti.bg</option>
-          <option value="home2u">Home2U</option>
-          <option value="bgproperties">BulgarianProperties</option>
-        </select>
-        <select v-model="layer.filters.kind" aria-label="Property type" @focus="layer.loadKinds">
-          <option value="">All types</option>
-          <option v-for="kind in layer.kinds" :key="kind">{{ kind }}</option>
-        </select>
+        <AppSelect v-model="layer.filters.source" aria-label="Listing portal"
+          :options="[
+            { value: '', label: 'All portals' },
+            { value: 'address', label: 'Address.bg' },
+            { value: 'imot', label: 'Imot.bg' },
+            ...(layer.clocks.imoti || layer.scanStatus.imoti ? [{ value: 'imoti', label: 'Imoti.bg' }] : []),
+            { value: 'home2u', label: 'Home2U' },
+            { value: 'bgproperties', label: 'BulgarianProperties' },
+          ]" />
+        <AppSelect v-model="layer.filters.kind" aria-label="Property type" @open="layer.loadKinds"
+          :options="[{ value: '', label: 'All types' }, ...layer.kinds.map(value => ({ value, label: value }))]" />
         <input v-model.number="layer.filters.maxRent" type="number" min="0" :placeholder="layer.sale ? 'Max price €' : 'Max € / month'" aria-label="Maximum price in euros" />
         <input v-model.number="layer.filters.minArea" type="number" min="0" placeholder="Min area m²" aria-label="Minimum area in square metres" />
       </div>
@@ -177,11 +173,12 @@ function locate(o: AddressOffer) {
           <b v-else-if="group.id === 'map' || (group.id === 'archive' && extraPage) || (group.id === 'changes' && tab === 'changes' && extraPage)"><br>{{ group.rows.length }}</b>
         </button>
       </div>
-      <select v-if="tab === 'changes'" v-model="layer.minimumCut" aria-label="Minimum price cut">
-        <option value="">All price updates</option>
-        <option value="0">All price cuts</option>
-        <option v-for="pct in [1, 3, 5, 10, 15, 20]" :key="pct" :value="String(pct)">Cuts of {{ pct }}% or more</option>
-      </select>
+      <AppSelect v-if="tab === 'changes'" v-model="layer.minimumCut" aria-label="Minimum price cut"
+        :options="[
+          { value: '', label: 'All price updates' },
+          { value: '0', label: 'All price cuts' },
+          ...[1, 3, 5, 10, 15, 20].map(pct => ({ value: String(pct), label: 'Cuts of ' + pct + '% or more' })),
+        ]" />
       <p v-if="tab === 'unplaced' && layer.hiddenPins.length">
         {{ layer.unplacedCount ?? '—' }} without coordinates · {{ layer.hiddenPins.length }} hidden pins from the loaded map
       </p>
@@ -286,7 +283,8 @@ strong, b { color:#f8f6f2; font-weight:600; font-size:13px; }
 .filters { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; margin-top:8px; }
 .portal { color:#bdb7b1; letter-spacing:.02em; }
 .candidate { display:block; white-space:normal; }
-input,select { width:100%; min-width:0; padding:7px 10px; background:#0f0f12; border:1px solid #39383a; border-radius:7px; color:white; }
+.app-select { width:100%; }
+input { width:100%; min-width:0; padding:7px 10px; background:#0f0f12; border:1px solid #39383a; border-radius:7px; color:white; }
 .rows { max-height:clamp(210px, 34vh, 400px); overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; }
 article.picked { background: #d977571c; border-left: 3px solid #ffad8b; padding-left: 8px; }
 article { padding:10px 4px; border-bottom:1px solid #323235; }
@@ -304,8 +302,8 @@ time, small { color:#bdb7b1; font-size:11px; }
   .rows { max-height: none; overflow: visible; }
   .switches { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .switches button { font-size: 12px; }
-  input, select { font-size: 16px; }
-  input, select, button, summary { min-height: 44px; }
+  input { font-size: 16px; }
+  input, .app-select, button, summary { min-height: 44px; }
   .locate { white-space: normal; }
 }
 </style>

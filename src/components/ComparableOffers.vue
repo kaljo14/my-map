@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppSelect from '@/components/ui/AppSelect.vue'
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { addressLink, areaLabel, portalName, rentLabel, sofiaDate, type AddressOffer, type Portal } from '@/api/adresLocations'
 import { fetchMarketPage, key, sameComparison, type MarketPage } from '@/api/monitor'
@@ -72,13 +73,10 @@ function rate(n: number) {
   <details class="comparables" @toggle="open = ($event.target as HTMLDetailsElement).open">
     <summary>Compare asking prices per m²</summary>
     <div v-if="open" class="filters">
-      <select v-model="band" aria-label="Comparable area range">
-        <option v-for="pct in [10, 20, 30]" :key="pct" :value="String(pct)">Area ±{{ pct }}%</option>
-      </select>
-      <select v-model="source" aria-label="Comparable listing portal">
-        <option value="">All portals</option>
-        <option v-for="id in portals" :key="id" :value="id">{{ portalName(id) }}</option>
-      </select>
+      <AppSelect v-model="band" aria-label="Comparable area range"
+        :options="[10, 20, 30].map(pct => ({ value: String(pct), label: 'Area ±' + pct + '%' }))" />
+      <AppSelect v-model="source" aria-label="Comparable listing portal"
+        :options="[{ value: '', label: 'All portals' }, ...portals.map(value => ({ value, label: portalName(value) }))]" />
     </div>
     <template v-if="comparison">
       <p>{{ comparison.district }} · {{ comparison.category }} · VAT {{ comparison.vat }}</p>
@@ -110,13 +108,13 @@ function rate(n: number) {
 .comparables { padding: 4px 0; overflow-wrap: anywhere; }
 summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
 .filters { display: flex; gap: 6px; margin-bottom: 6px; }
-select { min-width: 0; flex: 1; background: #222126; color: white; padding: 6px; border-radius: 6px; }
+.app-select { flex: 1; }
 p { margin: 4px 0; }
 ul { max-height: 240px; overflow: auto; }
 li { display: grid; padding: 6px 0; border-top: 1px solid #444; }
 a, button { color: #ffad8b; }
 small { opacity: .85; }
 @media (max-width: 767px), (pointer: coarse) {
-  summary, select, button { min-height: 44px; padding: 12px 0; }
+  summary, button { min-height: 44px; padding: 12px 0; }
 }
 </style>

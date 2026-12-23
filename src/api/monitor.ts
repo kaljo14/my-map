@@ -177,12 +177,14 @@ export interface RateSummary {
   n: number; low: number | null; median: number | null; high: number | null
 }
 export interface HistoricalRate extends RateSummary {
-  day: string; source: Portal; active: number | null
+  day: string; source: Portal | 'all'; active: number | null
   gap: null | 'missing' | 'sparse' | 'scope' | 'unsupported'
 }
 export async function fetchHistory(sale: boolean, params: URLSearchParams, signal: AbortSignal) {
   const query = new URLSearchParams(params)
   query.set('view', 'analytics-history')
+  const source = query.get('source') || 'all'
+  if (source === 'all') query.set('pool', '1')
   const history: HistoricalRate[] = []
   for (;;) {
     const response = await http.get(`/api/${sale ? 'sale' : 'rental'}-offers?${query}`, signal)
@@ -190,6 +192,8 @@ export async function fetchHistory(sale: boolean, params: URLSearchParams, signa
       throw new ListingsRequestError(response.status)
     }
     const result = await response.json() as { history: HistoricalRate[]; next_day: string | null }
+    // Older APIs return one row per portal. Never display the last one as a pooled total.
+    if (result.history.some(row => row.source !== source)) throw Error('Unexpected history source')
     history.push(...result.history)
     if (!result.next_day) return history
     const cursor = query.get('before_day')
