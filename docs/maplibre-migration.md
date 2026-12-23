@@ -1,5 +1,11 @@
 # MapLibre migration plan and audit
 
+## Done · 23 December 2026
+
+- [x] Renderer migration and automated checks. All 51 frontend tests passed and the production build succeeded. The source, entry pages and dependency files contained no Leaflet or MarkerCluster references.
+- [x] Signed-in production verification on release `9da6527`. Chrome rendered Sofia streets and attribution at zoom 18.5. Rapid monitor round trips returned to a single map with a working cadastral picker.
+- [x] Protected tiles. Both map views now request a current Clerk token for their own application tiles. Zoning and neighborhood tiles returned HTTP 200 after the session aged. Both controls retained their state through dark and light mode.
+
 ## Starting state
 
 The map renderer, vector/GeoJSON layers, polygon drawing, geocoding markers, comparison pins, and popups already used MapLibre GL JS 5.21.1. Places used deck.gl 9.2.11 and Supercluster. The dependency manifest and lockfile had no Leaflet or Mapbox GL JS renderer package.
@@ -36,9 +42,9 @@ The tests and `npm run build` passed in the migration workspace. `git diff --che
 
 The existing `npm run lint` fails independently of this migration: its configuration scans generated `dist` files and lacks TypeScript parsing for application files. The build also reports existing large-chunk, stale browser-data, and loaders.gl browser-external warnings.
 
-## Live-browser verification
+## Reusable browser regression checklist
 
-The workspace sandbox blocked binding the Vite server (`listen EPERM`) and launching a headless browser. The automated checks do not validate actual GPU rendering, external tiles, Clerk authentication, or live API responses. Complete this checklist with the normal development services before deployment:
+The checks above record this release. Use the broader checklist below for future map changes.
 
 - Open `/map` while signed in; confirm basemap, attribution, controls, and place icons, with no Leaflet downloads.
 - Toggle place categories and clustering, expand a cluster, and open/close a place popup.

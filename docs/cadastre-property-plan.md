@@ -1,8 +1,16 @@
 # Cadastre property picker and listing matches
 
+## Property picker done · 23 December 2026
+
+- [x] Local picker verification. The active PostGIS delivery `sofia-68134-20261217` contained 162,542 buildings and 872,355 units. In Chrome, **Tools → Choose a building** opened building `68134.105.59.2` from its footprint. On floor 3, unit `.5` showed 76.5 m² and `.6` showed “Not recorded”. The 1 km tab hid the floor controls and Escape closed the picker.
+- [x] Production rollout. The signed-in map now serves `sofia-68134-20261217` with 162,542 buildings and 872,355 units. Both production flags are enabled. The local review write path remains disabled.
+- [x] Signed-in Chrome checks. Opened [the reference location](https://lonctus.com/map?lat=42.6859399&lng=23.3239464&zoom=18.5), selected the footprint and verified both floor 3 units. Checked the 1 km view, clearing, Escape, the adjacent building `68134.105.60.3`, the empty-coverage message in Plovdiv and selection after rapid navigation. The rental viewport returned HTTP 200 after the database compatibility repair.
+
+This closes the picker milestone. Matching real listings to confirmed buildings and units is tracked separately in the [rental plan](rental-cadastre-plan.md).
+
 ## Local implementation · 17 December 2026
 
-The original picker returned empty collections because the local PostGIS database had no active delivery. The earlier CSV path also discarded floor geometry and accepted only two uses. Local Compose now enables both cadastre flags by default. Production remains opt-in.
+The original picker returned empty collections because the local PostGIS database had no active delivery. The earlier CSV path also discarded floor geometry and accepted only two uses. Local Compose now enables both cadastre flags by default. Production was opt-in at this stage.
 
 The active Sofia snapshot covers the 22 district folders under EKATTE 68134 with building and independent object files in [KAIS Open Data](https://kais.cadastre.bg/bg/OpenData). The Bankya and Novi Iskar folders for this code contained only land parcels and related rights. Separate settlements are outside this snapshot. The date is the download date. Source files have different timestamps.
 
