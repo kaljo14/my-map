@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { linePath, metrics, summarize, timeline, type Interval, type Metric, type TimelineRow } from './marketTimeline'
+import { linePath, markerPaths, metrics, summarize, timeline, type Interval, type Metric, type TimelineRow } from './marketTimeline'
 
 const props = defineProps<{ rows: TimelineRow[]; previous?: TimelineRow[]; sale: boolean; showHistory: boolean }>()
 const emit = defineEmits<{ day: [day: string]; event: [day: string, kind: string] }>()
@@ -65,7 +65,7 @@ const charts = computed(() => panels.value.map(({ title, keys }) => {
     const points = s.values.map((p, index) => ({
       ...p, x: x(index), y: p.value === null ? null : 128 - (p.value - base) * 116 / (top - base),
     }))
-    return { ...s, points, path: linePath(points) }
+    return { ...s, points, path: linePath(points), markers: markerPaths(points) }
   })
   return { title, keys, lines, ticks: [top, (top + base) / 2, base], hasData: !!values.length }
 }))
@@ -119,11 +119,10 @@ function inspect(event: MouseEvent, chart: typeof charts.value[number], click = 
               <g v-for="line in chart.lines" :key="line.period + line.key" :stroke="line.color"
                 :opacity="line.period === 'previous' ? .7 : 1">
                 <path :d="line.path" fill="none" stroke-width="2" :stroke-dasharray="line.period === 'previous' ? '5 4' : undefined"/>
-                <template v-for="(point, index) in line.points" :key="index">
-                  <circle v-if="point.y !== null" :cx="point.x" :cy="point.y"
-                    :r="index === cursor ? 4 : point.partial ? 3 : 2"
-                    :fill="point.partial ? 'var(--panel)' : line.color" stroke-width="1.5" />
-                </template>
+                <path :d="line.markers.solid" :fill="line.color" stroke-width="1.5" />
+                <path v-if="line.markers.hollow" :d="line.markers.hollow" fill="var(--panel)" stroke-width="1.5" />
+                <circle v-if="line.points[cursor]?.y != null" :cx="x(cursor)" :cy="line.points[cursor]?.y ?? undefined"
+                  r="4" :fill="line.points[cursor]?.partial ? 'var(--panel)' : line.color" stroke-width="1.5" />
               </g>
             </svg>
           </div>

@@ -1,4 +1,5 @@
 import { register } from 'node:module'
+import { setImmediate as flush } from 'node:timers/promises'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 register('./source-loader.mjs', import.meta.url)
@@ -78,4 +79,110 @@ test('history pools all portals across pages and retains property and neighborho
   assert.ok(requests.slice(2).every(q => !q.has('pool')))
   assert.ok(requests.every(q => q.get('type') === 'Office' && q.get('district') === 'Лозенец'))
   assert.ok(!params.has('pool') && !params.has('before_day'))
+})
+
+test('only reuses complete embedded comparisons for closed calendar ranges', async () => {
+  const { previousActivity } = await import('../src/api/analytics.ts')
+  const current = new URLSearchParams({ from: '2026-03-29T21:00:00Z', through: '2026-03-30T21:00:00Z' })
+  const prior = new URLSearchParams({ from: '2026-03-28T22:00:00Z', through: current.get('from') })
+  const snapshot = { daily: [], scan_days: [], previous_daily: [], previous_scan_days: [{ day: '2026-03-29' }] }
+  assert.deepEqual(previousActivity(snapshot, current, prior), { daily: [], scan_days: snapshot.previous_scan_days })
+  assert.equal(previousActivity({ ...snapshot, daily: Array(6000) }, current, prior), undefined)
+  assert.equal(previousActivity({ ...snapshot, scan_days: Array(2999) }, current, prior), undefined)
+  assert.equal(previousActivity({ ...snapshot, previous_daily: undefined }, current, prior), undefined)
+  prior.set('through', '2026-03-29T17:00:00Z')
+  assert.equal(previousActivity(snapshot, current, prior), undefined)
+  prior.set('through', current.get('from'))
+  current.delete('through')
+  assert.equal(previousActivity(snapshot, current, prior), undefined)
+})
+
+test('history skips unsupported and incomplete snapshots, cancels stale queries, and keeps single-portal reads', async t => {
+  const { effectScope, shallowRef, nextTick } = await import('vue')
+  const { default: http } = await import('../src/api/httpClient.ts')
+  const { useMarketHistory } = await import('../src/components/monitor/useMarketHistory.ts')
+  const scope = effectScope()
+  t.after(() => scope.stop())
+  const requests = []
+  t.mock.method(http, 'get', (path, signal) => new Promise(resolve => requests.push({ path, signal, resolve })))
+  const query = shallowRef(new URLSearchParams({ location: 'mapped' }))
+  const data = { scan_days: [{ day: '2026-05-01', portals: 1 }] }
+  const history = scope.run(() => useMarketHistory(() => query.value, () => false, () => data,
+    () => query.value.has('source') ? 1 : 5))
+  assert.equal(history.status.value, 'unsupported')
+  query.value = new URLSearchParams()
+  await nextTick()
+  assert.equal(history.status.value, 'empty')
+  assert.equal(requests.length, 0)
+  query.value = new URLSearchParams({ source: 'address' })
+  await nextTick()
+  assert.equal(history.status.value, 'loading')
+  assert.equal(requests.length, 1)
+  query.value = undefined
+  await nextTick()
+  assert.ok(requests[0].signal.aborted)
+  assert.equal(history.status.value, 'idle')
+})
+
+test('same-listing trends load on demand, survive reopening, and reject a newer market version', async t => {
+  const { effectScope, shallowReactive, nextTick } = await import('vue')
+  const { default: http } = await import('../src/api/httpClient.ts')
+  const { useMarketTrends } = await import('../src/components/monitor/useMarketTrends.ts')
+  const scope = effectScope()
+  t.after(() => scope.stop())
+  const props = shallowReactive({ market: { version: 'a' }, sale: true,
+    historyQuery: new URLSearchParams({ district: 'Лозенец', vat: 'included' }) })
+  const calls = []
+  const trends = [{ source: 'address', districts: [] }]
+  t.mock.method(http, 'get', async path => {
+    calls.push(new URL(path, 'http://localhost').searchParams)
+    return Response.json({ version: 'a', trends }, { headers: { 'X-Market-View': 'analytics' } })
+  })
+  const state = scope.run(() => useMarketTrends(props))
+  await flush()
+  assert.equal(calls.length, 0)
+  state.open.value = true
+  await flush()
+  assert.deepEqual(state.rows.value, trends)
+  assert.deepEqual(Object.fromEntries(calls[0]), { district: 'Лозенец', vat: 'included', part: 'trends', view: 'analytics' })
+  assert.equal(props.historyQuery.has('part'), false)
+  state.open.value = false
+  await nextTick()
+  state.open.value = true
+  await flush()
+  assert.equal(calls.length, 1)
+  props.market = { version: 'b' }
+  await flush()
+  assert.equal(state.status.value, 'stale')
+  assert.equal(state.rows.value, undefined)
+  props.market = { version: 'b', trends }
+  await flush()
+  assert.deepEqual(state.rows.value, trends)
+  assert.equal(calls.length, 2)
+})
+
+test('limits paging to possible snapshot dates, keeps exact filter bounds and sends review data in a body', async t => {
+  const { historyWindow } = await import('../src/api/analytics.ts')
+  const { fetchHistory } = await import('../src/api/monitor.ts')
+  const { default: http } = await import('../src/api/httpClient.ts')
+  const params = new URLSearchParams({ from: '2025-01-01T22:00:00Z', through: '2026-01-01T22:00:00Z', reviewed: '["event"]' })
+  const market = { scan_days: [
+    { day: '2025-12-01', portals: 2 },
+    { day: '2025-12-03', portals: 1 },
+    { day: '2025-11-30', portals: 2 },
+  ] }
+  const bounds = historyWindow(params, market, 2)
+  assert.deepEqual(bounds, { firstDay: '2025-11-30', beforeDay: '2025-12-02' })
+  assert.deepEqual(historyWindow(params, { ...market, previous_scan_days: Array(2997) }, 2), {})
+  const posts = []
+  t.mock.method(http, 'post', async (path, body) => {
+    posts.push({ path, body })
+    return Response.json({ history: [{ source: 'all', day: '2025-11-30' }], next_day: '2025-11-30' },
+      { headers: { 'X-Market-View': 'analytics-history' } })
+  })
+  await fetchHistory(true, params, new AbortController().signal, bounds)
+  assert.deepEqual(posts, [{ path: '/api/sale-offers', body: {
+    ...Object.fromEntries(params), pool: '1', view: 'analytics-history', before_day: '2025-12-02',
+  } }])
+  assert.equal(params.has('before_day'), false)
 })

@@ -3,7 +3,7 @@ import AppSelect from '@/components/ui/AppSelect.vue'
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { fetchHistory, type HistoricalRate } from '@/api/monitor'
 import { portalName, type Portal } from '@/api/adresLocations'
-import { linePath } from './marketTimeline'
+import { linePath, markerPaths } from './marketTimeline'
 
 const props = defineProps<{
   names: string[]; source?: Portal; query: URLSearchParams; sale: boolean
@@ -49,7 +49,7 @@ const peak = computed(() => Math.max(1, ...values.value.flat().filter(n => n != 
 const x = (i: number) => 12 + i * 576 / Math.max(1, dates.value.length - 1)
 const lines = computed(() => values.value.map(row => {
   const points = row.map((n, i) => ({x: x(i), y: n == null ? null : 145 - n * 130 / peak.value, partial: false}))
-  return { path: linePath(points), points }
+  return { path: linePath(points), markers: markerPaths(points).solid, points }
 }))
 </script>
 <template>
@@ -69,9 +69,8 @@ const lines = computed(() => values.value.map(row => {
           <path :d="`M${x(index)},0v145`" stroke="currentColor" opacity=".4"/>
           <g v-for="(line,i) in lines" :key="i" :stroke="colors[i]">
             <path :d="line.path" fill="none" stroke-width="2"/>
-            <template v-for="(point,j) in line.points" :key="j">
-              <circle v-if="point.y != null" :cx="point.x" :cy="point.y" :r="index === j ? 4 : 2" :fill="colors[i]" />
-            </template>
+            <path :d="line.markers" :fill="colors[i]" />
+            <circle v-if="line.points[index]?.y != null" :cx="x(index)" :cy="line.points[index]?.y ?? undefined" r="4" :fill="colors[i]" />
           </g>
         </svg>
         <label>Inspect {{ dates[index] }} · scale 0–{{ peak.toLocaleString() }}

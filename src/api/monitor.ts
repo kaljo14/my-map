@@ -180,14 +180,25 @@ export interface HistoricalRate extends RateSummary {
   day: string; source: Portal | 'all'; active: number | null
   gap: null | 'missing' | 'sparse' | 'scope' | 'unsupported'
 }
-export async function fetchHistory(sale: boolean, params: URLSearchParams, signal: AbortSignal) {
+function marketRequest(sale: boolean, query: URLSearchParams, signal: AbortSignal) {
+  const path = '/api/' + (sale ? 'sale' : 'rental') + '-offers'
+  return query.has('stars') || query.has('searches') || query.has('reviewed')
+    ? http.post(path, Object.fromEntries(query), signal)
+    : http.get(path + '?' + query, signal)
+}
+
+export async function fetchHistory(
+  sale: boolean, params: URLSearchParams, signal: AbortSignal,
+  window?: { firstDay?: string; beforeDay?: string },
+) {
   const query = new URLSearchParams(params)
   query.set('view', 'analytics-history')
   const source = query.get('source') || 'all'
   if (source === 'all') query.set('pool', '1')
+  if (window?.beforeDay) query.set('before_day', window.beforeDay)
   const history: HistoricalRate[] = []
   for (;;) {
-    const response = await http.get(`/api/${sale ? 'sale' : 'rental'}-offers?${query}`, signal)
+    const response = await marketRequest(sale, query, signal)
     if (!response.ok || response.headers.get('X-Market-View') !== 'analytics-history') {
       throw new ListingsRequestError(response.status)
     }
@@ -195,7 +206,7 @@ export async function fetchHistory(sale: boolean, params: URLSearchParams, signa
     // Older APIs return one row per portal. Never display the last one as a pooled total.
     if (result.history.some(row => row.source !== source)) throw Error('Unexpected history source')
     history.push(...result.history)
-    if (!result.next_day) return history
+    if (!result.next_day || (window?.firstDay && result.next_day <= window.firstDay)) return history
     const cursor = query.get('before_day')
     if (cursor && result.next_day >= cursor) throw Error('Invalid history cursor')
     query.set('before_day', result.next_day)
@@ -236,6 +247,8 @@ export interface MarketPage extends Market {
   clusters?: { lng: number; lat: number; count: number }[]
   daily?: { day: string; label: string; count: number }[]
   scan_days?: { day: string; completed: number; portals: number; baselines: number }[]
+  previous_daily?: MarketPage['daily']
+  previous_scan_days?: MarketPage['scan_days']
 }
 
 // Grouping edits can change the sample without advancing a portal clock.
@@ -261,10 +274,7 @@ export async function fetchMarketPage(
   const query = new URLSearchParams(params)
   query.set('view', view)
   if (!sale && import.meta.env.VITE_CADASTRE_ENABLED === '1') query.set('cadastre', '1')
-  const path = '/api/' + (sale ? 'sale' : 'rental') + '-offers'
-  const response = query.has('stars') || query.has('reviewed')
-    ? await http.post(path, Object.fromEntries(query), signal)
-    : await http.get(path + '?' + query, signal)
+  const response = await marketRequest(sale, query, signal)
   if (!response.ok) throw new ListingsRequestError(response.status)
   if (response.headers.get('X-Market-View') !== view) throw Error('Could not load market page')
   const result = await response.json() as MarketPage

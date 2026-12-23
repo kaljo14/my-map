@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent } from 'vue'
+import { computed, defineAsyncComponent, ref } from 'vue'
 import { useMarketHistory } from './useMarketHistory'
+import { useMarketTrends } from './useMarketTrends'
 import MarketDistribution from './MarketDistribution.vue'
 import type { Portal } from '@/api/adresLocations'
 import { portalName, sofiaDate } from '@/api/adresLocations'
@@ -8,7 +9,7 @@ import { neighborhoodCoverage } from '@/api/marketAreas'
 import { boundaryNames } from '@/api/listingDistricts'
 import { type MarketPage } from '@/api/monitor'
 
-import { analyticsCsv, analyticsRows, observedTotal, type AnalyticsRange, type Movement } from '@/api/analytics'
+import { analyticsCsv, analyticsRows, observedTotal, type AnalyticsActivity, type AnalyticsRange, type Movement } from '@/api/analytics'
 
 const MarketTimeline = defineAsyncComponent(() => import('./MarketTimeline.vue'))
 const NeighborhoodAnalytics = defineAsyncComponent(() => import('./NeighborhoodAnalytics.vue'))
@@ -17,7 +18,7 @@ const props = defineProps<{
   sale: boolean
   portalCount: number
   range?: AnalyticsRange
-  previous?: MarketPage
+  previous?: AnalyticsActivity
   priorRange?: AnalyticsRange
   historyQuery?: URLSearchParams
   priorHistoryQuery?: URLSearchParams
@@ -35,10 +36,13 @@ const coverage = computed(() => props.market.listing_coverage)
 const number = new Intl.NumberFormat('en-GB')
 const percent = new Intl.NumberFormat('en-GB', { style: 'percent', maximumFractionDigits: 1 })
 
+const historyPortalCount = () => props.market.coverage?.length ?? 0
 const { rows: history, status, reload } = useMarketHistory(
-  () => props.market.coverage ? props.historyQuery : undefined, () => props.sale)
+  () => props.market.coverage ? props.historyQuery : undefined, () => props.sale, () => props.market, historyPortalCount)
 const { rows: priorHistory, status: priorStatus, reload: reloadPrior } = useMarketHistory(
-  () => props.previous?.coverage ? props.priorHistoryQuery : undefined, () => props.sale)
+  () => props.priorHistoryQuery, () => props.sale, () => props.previous, historyPortalCount)
+const { open: trendsOpen, rows: trends, status: trendsStatus, reload: reloadTrends } = useMarketTrends(props)
+const qualityOpen = ref(false)
 const source = computed(() => (props.historyQuery?.get('source') || undefined) as Portal | undefined)
 const days = computed(() => analyticsRows(props.market, props.range, history.value))
 const priorDays = computed(() => props.previous && props.priorRange
@@ -157,8 +161,8 @@ const busiest = computed(() => districts.value.filter(d => d.n >= 10 && d.median
       Some portal snapshots could not load.
       <button @click="status === 'failed' ? reload() : reloadPrior()">Retry history</button>
     </p>
-    <small v-if="history.some(row => row.gap === 'unsupported')">{{ gapLabels.unsupported }}</small>
-    <small v-else-if="status === 'ready' && !history.some(row => !row.gap)" role="status">
+    <small v-if="status === 'unsupported' || history.some(row => row.gap === 'unsupported')">{{ gapLabels.unsupported }}</small>
+    <small v-else-if="status === 'empty' || (status === 'ready' && !history.some(row => !row.gap))" role="status">
       No days have complete price and inventory data for {{ source ? portalName(source) : 'all portals' }}.
       Try another portal or a longer period.
     </small>
@@ -174,30 +178,41 @@ const busiest = computed(() => districts.value.filter(d => d.n >= 10 && d.median
       Largest inventory among neighborhoods with at least 10 priced listings: <b>{{ busiest.name }}</b> ·
       {{ format(busiest.count) }} active · median {{ format(busiest.median) }} {{ unit }} ({{ format(busiest.n) }} priced) ↗
     </button>
-    <NeighborhoodAnalytics :market="market" :sale="sale" :source="source" :history-query="historyQuery"
+    <NeighborhoodAnalytics :market="market" :sale="sale" :source="source"
+      :history-query="status === 'empty' || status === 'unsupported' ? undefined : historyQuery"
       :has-activity="cards.some(c => c.current != null)" @district="$emit('district', $event)" />
-    <details v-if="market.trends?.length">
+    <details v-if="market.trends?.length || (!market.trends && market.coverage)"
+      @toggle="trendsOpen = ($event.target as HTMLDetailsElement).open">
       <summary>Same-listing price changes by portal</summary>
-      <p>Median net change in fixed EUR asks, including unchanged ads. Cuts and rises count separate edits.
-        Property filters apply to both snapshots. Each portal compares its last complete scans on the first and last Sofia dates.</p>
-      <details v-for="trend in market.trends" :key="trend.source">
-        <summary>
-          {{ portalName(trend.source) }} · {{ trend.first_day }} → {{ trend.last_day }} ·
-          {{ trend.gap ? gapLabels[trend.gap] : `${trend.districts.length} comparable districts` }}
-          <span v-if="trend.missing_days"> · {{ trend.missing_days }} days without scans</span>
-        </summary>
-        <p v-if="trend.first_at && trend.last_at">{{ sofiaDate(trend.first_at) }} → {{ sofiaDate(trend.last_at) }} Sofia</p>
-        <div class="scanlog">
-          <button v-for="d in trend.districts" :key="d.district" class="stat trend" @click="$emit('district', d.district)">
-            <b>{{ d.district }} ↗</b>
-            <strong>{{ d.median_net > 0 ? '+' : '' }}{{ d.median_net }}% net</strong>
-            <span>{{ d.sample }} matched · {{ d.cuts }} cuts · {{ d.rises }} rises</span>
-          </button>
-        </div>
-      </details>
+      <template v-if="trendsOpen">
+        <p v-if="trendsStatus === 'loading'" role="status">Loading price changes…</p>
+        <p v-else-if="trendsStatus === 'stale'" role="status">New scans are available. Refresh analytics to see the latest price changes.</p>
+        <p v-else-if="trendsStatus === 'failed'" role="alert">
+          Price changes could not load. <button @click="reloadTrends">Retry</button>
+        </p>
+        <p v-else-if="trends && !trends.length">No price changes available for these filters.</p>
+        <p>Median net change in fixed EUR asks, including unchanged ads. Cuts and rises count separate edits.
+          Property filters apply to both snapshots. Each portal compares its last complete scans on the first and last Sofia dates.</p>
+        <details v-for="trend in trends" :key="trend.source">
+          <summary>
+            {{ portalName(trend.source) }} · {{ trend.first_day }} → {{ trend.last_day }} ·
+            {{ trend.gap ? gapLabels[trend.gap] : `${trend.districts.length} comparable districts` }}
+            <span v-if="trend.missing_days"> · {{ trend.missing_days }} days without scans</span>
+          </summary>
+          <p v-if="trend.first_at && trend.last_at">{{ sofiaDate(trend.first_at) }} → {{ sofiaDate(trend.last_at) }} Sofia</p>
+          <div class="scanlog">
+            <button v-for="d in trend.districts" :key="d.district" class="stat trend" @click="$emit('district', d.district)">
+              <b>{{ d.district }} ↗</b>
+              <strong>{{ d.median_net > 0 ? '+' : '' }}{{ d.median_net }}% net</strong>
+              <span>{{ d.sample }} matched · {{ d.cuts }} cuts · {{ d.rises }} rises</span>
+            </button>
+          </div>
+        </details>
+      </template>
     </details>
-    <details>
+    <details @toggle="qualityOpen = ($event.target as HTMLDetailsElement).open">
       <summary>Data quality &amp; scan history · {{ scans.length }} recent scans</summary>
+      <template v-if="qualityOpen">
       <h3>Daily scan coverage</h3>
       <p v-for="portal in market.coverage" :key="portal.source">
         {{ portalName(portal.source) }} · {{ portal.days }} days · {{ portal.completed }} completed · {{ portal.failed }} failed
@@ -296,6 +311,7 @@ const busiest = computed(() => districts.value.filter(d => d.n >= 10 && d.median
           </div>
         </div>
       </details>
+      </template>
     </details>
   </div>
 </template>

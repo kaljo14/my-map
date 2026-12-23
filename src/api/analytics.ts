@@ -4,6 +4,7 @@ export const activityKeys = ['new', 'withdrawn', 'cut', 'increase', 'relisted'] 
 export type Movement = (typeof activityKeys)[number]
 export type AnalyticsRange = { start: string; end: string }
 export type SnapshotDay = { day: string; active: number | null; median: number | null }
+export type AnalyticsActivity = Pick<MarketPage, 'daily' | 'scan_days' | 'previous_scan_days'>
 
 const dayMs = 86400000
 export function validRange({ start, end }: AnalyticsRange) {
@@ -27,7 +28,39 @@ export function sofiaMidnight(day: string) {
   return new Date(day + 'T00:00:00' + (offset || 'Z'))
 }
 
-export function analyticsRows(market: MarketPage, range?: AnalyticsRange, history: SnapshotDay[] = []) {
+// The overview includes the previous calendar window only when both bounds
+// were supplied. Partial days (today or a rolling 24h) need their own query.
+export function previousActivity(market: MarketPage, current: URLSearchParams, prior: URLSearchParams) {
+  const { previous_daily: daily, previous_scan_days: scan_days } = market
+  if (!daily || !scan_days || !market.daily || !market.scan_days || !current.has('through') ||
+      prior.get('through') !== current.get('from')) return
+  // Both periods share the API's row caps. A result at the cap may be truncated.
+  if (market.daily.length + daily.length >= 6000 || market.scan_days.length + scan_days.length >= 3000) return
+  return { daily, scan_days }
+}
+
+export function historyWindow(params: URLSearchParams, market: AnalyticsActivity, portals: number) {
+  if (params.get('location') || params.has('polygon') || params.has('stars') || params.has('searches')) {
+    return 'unsupported'
+  }
+  // Pooled rates require a completed scan on every selected portal on the same day.
+  const days = market.scan_days
+  if (!days || !portals || days.length + (market.previous_scan_days?.length ?? 0) >= 3000) return {}
+  let firstDay: string | undefined
+  let lastDay: string | undefined
+  for (const { day, portals: scanned } of days) {
+    if (!Number.isFinite(scanned)) return {}
+    if (scanned < portals) continue
+    if (!firstDay || day < firstDay) firstDay = day
+    if (!lastDay || day > lastDay) lastDay = day
+  }
+  if (!firstDay || !lastDay) return 'empty'
+  // Keep the original bounds for scope comparisons and the calendar. Only
+  // skip pages that cannot add a usable observation to the padded rows.
+  return { firstDay, beforeDay: shiftDay(lastDay, 1) }
+}
+
+export function analyticsRows(market: AnalyticsActivity, range?: AnalyticsRange, history: SnapshotDay[] = []) {
   const scans = new Map(market.scan_days?.map(s => [s.day, s]))
   const snapshots = new Map(history.map(s => [s.day, s]))
   const events = new Map<string, Partial<Record<Movement, number>>>()

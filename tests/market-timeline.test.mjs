@@ -39,3 +39,18 @@ test('SVG paths break at missing and incomplete points', () => {
   const points = [0, 3, null, 2, 4, 6].map((y, x) => ({ x, y, partial: x === 4 }))
   assert.equal(linePath(points), 'M0,0L1,3M3,2M5,6')
 })
+
+test('markers preserve isolated values and distinguish partial samples from zeros and gaps', async () => {
+  const { markerPaths } = await import('../src/components/monitor/marketTimeline.ts')
+  const paths = markerPaths([
+    { x: 5, y: 0, partial: false }, { x: 6, y: null, partial: true }, { x: 7, y: 2, partial: true },
+  ])
+  assert.equal(paths.solid.match(/M/g).length, 1)
+  assert.equal(paths.hollow.match(/M/g).length, 1)
+  assert.doesNotMatch(paths.hollow, /null/)
+})
+
+test('sparse custom links cannot expand the timeline to millions of rows', () => {
+  const groups = timeline([row('1900-01-01'), row('9999-12-30')], 'Daily')
+  assert.equal(groups.length, 2)
+})
