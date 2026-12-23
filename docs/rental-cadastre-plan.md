@@ -1,30 +1,6 @@
-# Connecting Address.bg and Bulgarian Properties to the Sofia cadastre
+# Rental matching · rollout criteria
 
-## Local release · 17 December 2026
-
-Open **Commercial rentals** in the sidebar. Search by offer ID and choose **Review on cadastre**. The map uses dotted amber outlines for possible buildings. A shared pin or close area is only a lead. Select a building, compare the floor, use and advertised area with the property selector, and follow the original offer link for evidence. In **Choose on map**, the building overview separates nearby pins from confirmed offers. Purple units have a confirmed rental under the active filters.
-
-For offers under **No pin**, the map shows SofiaPlan neighborhood boundaries. 19 offers have a name match. The other two show wider context for Манастирски ливади - изток and Овча купел. The latter shows the named 1 and 2 neighborhoods only. These outlines are search aids. The app never assigns their center to an offer. Use **Find by address or cadastral ID** for indexed Bulgarian address search or an exact four- or five-part identifier. Land listings have neighborhood context only.
-
-### Review decisions
-
-On the local Compose stack, retrieve the reviewer key in a private terminal from the workspace root.
-
-```sh
-docker compose exec api cat /tmp/rental-review.key
-```
-
-The key rotates on API startup. **Review decision** accepts a reason and the key. Use **Building overview** to confirm only a building. Selecting an individual property changes the action to confirm that unit. Reject a wrong candidate or reset the offer's decisions to undo a link or rejection. Previous decisions remain in rental_reviews. The local role is shared. Production review writes are disabled and would need individual reviewer authentication.
-
-The current data has no trustworthy structured cadastral identifier. Candidate discovery is automatic. Confirmations require independent evidence and a reviewer. No real offers were confirmed during testing.
-
-### What runs after each scan
-
-GeoPulse migrations 000050 and 000051 add the decision log, live resolution and candidate views, and indexed address search. The map requests /api/rental-offers?cadastre=1 and refreshes on visibility changes and every minute while enabled. PostGIS computes the current shortlist on read, avoiding a separate worker and stale candidate cache. The existing filtered offer snapshot supplies counts and cards in both directions. No per-footprint network calls are needed.
-
-Reviews are scoped by source, external ID, active dataset, evidence and revision. Price edits retain decisions. Changes to location evidence or lifecycle invalidate prior decisions. A refresh with a different dataset hides previous links. Late and conflicting submissions return HTTP 409. Coordinate-less confirmed offers use a point inside the building for navigation while the raw observation stays intact.
-
-The Address.bg collector caches optional floor details for pinned listings for 24 hours within the collector container. Bulgarian Properties fills missing floors from the property characteristics. A complete rescan raised floor coverage from 20 to 43 offers. The [updated review](rental-cadastre-review.md) includes the refreshed floors. The earlier baseline below records the design inputs.
+See the [December archive](completed-2026-12.md) for completed work and verification.
 
 ## Product decision
 

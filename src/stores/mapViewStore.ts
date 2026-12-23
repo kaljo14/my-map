@@ -20,24 +20,29 @@ export function useMapView() {
      * Initialize map view from URL parameters
      */
     const initializeFromURL = () => {
-        const lat = parseFloat(route.query.lat as string);
-        const lng = parseFloat(route.query.lng as string);
-        const zoom = parseFloat(route.query.zoom as string);
+        const number = (key: string) => {
+            const value = route.query[key];
+            return typeof value === 'string' && value.trim() ? Number(value) : NaN;
+        };
+        const lat = number('lat');
+        const lng = number('lng');
+        const zoom = number('zoom');
 
         // useMapInstance applies this state to the MapLibre camera.
         if (!isNaN(lat) && !isNaN(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
             mapCenter.value = [lat, lng];
-        }
+        } else mapCenter.value = DEFAULT_CENTER;
 
-        if (!isNaN(zoom) && zoom >= 1 && zoom <= 20) {
+        if (!isNaN(zoom) && zoom >= 0 && zoom <= 24) {
             mapZoom.value = zoom;
-        }
+        } else mapZoom.value = DEFAULT_ZOOM;
     };
 
     /**
      * Update URL with current map view
      */
     const updateURL = (lat: number, lng: number, zoom: number) => {
+        if (route.name && route.name !== 'map') return;
         // Round to 6 decimal places for cleaner URLs (~0.1m precision)
         const roundedLat = Math.round(lat * 1000000) / 1000000;
         const roundedLng = Math.round(lng * 1000000) / 1000000;

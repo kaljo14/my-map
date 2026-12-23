@@ -27,6 +27,9 @@ function listingRadius(radius: number): ExpressionSpecification {
 export function useAdresLocationsLayer() {
     const showAdresLocations = ref(false);
     const pickingDistrict = ref(false);
+    const tab = ref<'inventory' | 'map' | 'unplaced' | 'archive' | 'changes'>('map');
+    const search = ref('');
+    const browsing = ref(false);
     const sale = ref(false);
     const oblast = ref(false);
     const settlements = shallowRef<NonNullable<MarketPage['areas']>>([]);
@@ -514,6 +517,7 @@ export function useAdresLocationsLayer() {
         showAdresLocations.value = switching || !showAdresLocations.value;
         if (switching) {
             sale.value = buying;
+            browsing.value = buying;
             if (regional !== oblast.value) {
                 oblast.value = regional;
                 settlements.value = [];
@@ -543,7 +547,7 @@ export function useAdresLocationsLayer() {
     }
 
     return {
-        request, currentOffer, inspect, filtered, filters, clocks, scanStatus, kinds, pickingDistrict, districts, loadKinds, observedAt,
+        tab, search, browsing, request, currentOffer, inspect, filtered, filters, clocks, scanStatus, kinds, pickingDistrict, districts, loadKinds, observedAt,
         unplaced, hiddenPins, publication, archive, changes, minimumCut, districtSearch, failed, picked, pickOffer, clusters,
         sale, showAdresLocations, listings, matchInventory, loading, hasSnapshot, inventoryCount,
         unplacedCount, extra, extraLoading, extraFailed, loadExtra, offerHistories, historyError, historyLoading, loadHistory,

@@ -3,7 +3,7 @@ import ListingDistrict from '../ListingDistrict.vue'
 import NeighborhoodPrices from '@/components/NeighborhoodPrices.vue'
 import MapLoader from '@/components/ui/MapLoader.vue'
 import OfferPhoto from '@/components/OfferPhoto.vue'
-import { computed, nextTick, ref, shallowRef, watch } from 'vue';
+import { toRef, computed, nextTick, ref, shallowRef, watch } from 'vue';
 import { useLayerStore } from '@/stores/layerStore';
 import { category, listingMatches, locationLabel, areaLabel, portalName, rentLabel, addressLink, sofiaDate, matchListings, type AddressOffer } from '@/api/adresLocations';
 
@@ -17,7 +17,7 @@ import { mapResults, offerId, type Bounds } from '@/api/mapResults';
 const store = useLayerStore();
 const layer = store.adresLocations;
 type Tab = 'inventory' | 'map' | 'unplaced' | 'archive' | 'changes';
-const tab = ref<Tab>(layer.oblast ? 'inventory' : 'map');
+const tab = toRef(layer, 'tab');
 const extraView = computed(() => tab.value === 'map' ? undefined :
   tab.value === 'inventory' ? 'inventory' : tab.value === 'changes' ? 'activity' : tab.value === 'unplaced' ? 'no-pin' : 'archive');
 const extraPage = computed(() => extraView.value ? layer.extra[extraView.value] : undefined);
@@ -74,8 +74,9 @@ const tabs = computed(() => [
   { id: 'unplaced', label: 'No pin', rows: layer.unplaced },
   { id: 'archive', label: 'Archive', rows: layer.archive },
 ] as const);
-const query = ref('');
+const query = toRef(layer, 'search');
 const districtInput = ref(layer.districtSearch);
+watch(() => layer.districtSearch, value => { districtInput.value = value; });
 watch(districtInput, (value, _, cleanup) => {
   const timer = setTimeout(() => { layer.districtSearch = value.trim(); }, 250);
   cleanup(() => clearTimeout(timer));
@@ -205,7 +206,7 @@ function locate(o: AddressOffer) {
         </button>
         <div ref="rows" :key="tab + query + layer.districtSearch + JSON.stringify(layer.filters)" class="rows">
           <article v-for="o in visible" :class="{ picked: tab === 'map' && layer.picked?.ids.has(offerId(o)) }" :key="o.event?.id ?? offerId(o)">
-            <OfferPhoto :offer="o" thumbnail />
+            <OfferPhoto :offer="o" thumbnail interactive :sale="layer.sale" :oblast="layer.oblast" />
             <small class="portal">{{ portalName(o.source) }}{{ o.vat && o.vat !== 'unknown' ? ' · VAT ' + o.vat : '' }}</small>
             <div>
               <b>{{ o.neighborhood || 'Sofia' }}</b>

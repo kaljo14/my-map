@@ -121,3 +121,14 @@ test('Imot.bg is distinct from Imoti.bg and supports Sofia land and rental links
   const b = { ...a, offer_id: 2 };
   assert.deepEqual(matchListings([a, b]).get('imot:1'), [b]);
 });
+
+test('gallery preserves photo order, validates each URL and supports older covers', async () => {
+  const { offerImages } = await import('../src/api/adresLocations.ts');
+  const cover = 'https://imoti.bg/assets/offers/small/flat.jpg';
+  const second = 'https://imoti.bg/assets/offers/large/room.jpg';
+  assert.deepEqual(offerImages({ source: 'imoti', image_url: cover }), [cover]);
+  assert.deepEqual(offerImages({ source: 'imoti', image_url: cover,
+    image_urls: [cover, null, 'https://imoti.bg/assets/offers/agents/avatar.jpg', second, second] }), [cover, second]);
+  const full = 'https://imotstatic3.focus.bg/imot/photosimotbg/1/993//big1/1c179691299246993_v4.jpg';
+  assert.deepEqual(offerImages({ source: 'imot', image_urls: [full] }), [full]);
+});

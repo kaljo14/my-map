@@ -158,6 +158,10 @@ export function useRetailListingsLayer() {
     const toggleRetailListings = async (map: MapLibreMap | null) => {
         if (!map) return;
         showRetailListings.value = !showRetailListings.value;
+        if (!showRetailListings.value) {
+            activePopup?.remove();
+            activePopup = null;
+        }
         try {
             await ensureLayers(map);
         } catch (e) {

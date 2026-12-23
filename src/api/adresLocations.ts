@@ -116,27 +116,43 @@ export function mapOffer(o: AddressOffer): AdresLocation | undefined {
 const photoPaths: Record<Exclude<Portal, 'imot'>, string> = {
     address: 'https://address.bg/storage/uploads/offers/',
     bgproperties: 'https://static.bulgarianproperties.com/property-images/',
-    imoti: 'https://imoti.bg/assets/offers/small/',
+    imoti: 'https://imoti.bg/assets/offers/',
     home2u: 'https://home2u.skyholding.media/',
 };
 
 export function offerImage(offer: Pick<AdresLocation, 'source' | 'image_url'>): string {
     const { source, image_url: url } = offer;
     if (source === 'imot') {
-        return typeof url === 'string' && /^https:\/\/(?:imotstatic[1-4]|cdn3)\.focus\.bg\/imot\/photosimotbg\/[12]\/[0-9]+\/[a-zA-Z0-9_-]+\.(?:jpe?g|png|webp)$/.test(url) ? url : '';
+        return typeof url === 'string' && /^https:\/\/(?:imotstatic[1-4]|cdn3)\.focus\.bg\/imot\/photosimotbg\/[12]\/[0-9]+\/(?:\/?big1?\/)?[a-zA-Z0-9_-]+\.(?:jpe?g|png|webp)$/.test(url) ? url : '';
     }
     if (!source || typeof url !== 'string' || !Object.hasOwn(photoPaths, source)) return '';
     const prefix = photoPaths[source];
     if (!url.startsWith(prefix) || url.includes('..') || url.length > 2048) return '';
     const file = url.slice(prefix.length);
+    if (source === 'imoti' && !/^(small|large)\//.test(file)) return '';
     if (source === 'home2u' && !/^\d{4}\/\d{2}\//.test(file)) return '';
     return /^[a-z0-9_/%().+-]+\.(jpe?g|webp|png|avif)$/i.test(file) ? url : '';
+}
+
+export function offerImages(offer: Pick<AdresLocation, 'source' | 'image_url' | 'image_urls'>) {
+    const urls = Array.isArray(offer.image_urls) ? offer.image_urls : [];
+    return [...new Set([offer.image_url, ...urls].map(image_url =>
+        offerImage({ source: offer.source, image_url })).filter(Boolean))];
+}
+
+export async function listingPhotos(offer: AddressOffer, sale: boolean, oblast: boolean, signal: AbortSignal) {
+    const query = new URLSearchParams({ view: 'photos', offer_source: offer.source ?? 'address', offer: String(offer.offer_id) });
+    if (oblast) query.set('region', 'oblast');
+    const response = await httpClient.get('/api/' + (sale ? 'sale' : 'rental') + '-offers?' + query, signal);
+    if (!response.ok) throw Error('Gallery unavailable');
+    return offerImages({ source: offer.source, image_urls: await response.json() });
 }
 
 export interface AdresLocation extends Terms {
     reposts?: string[] | null;
     other_listings?: { source: Portal; url: string; offer_id: number }[] | null;
     image_url?: string | null;
+    image_urls?: string[] | null;
     resolution?: Resolution;
     originalPin?: {lat:number;lng:number} | null;
     source?: Portal;

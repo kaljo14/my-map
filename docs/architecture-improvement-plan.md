@@ -1,4 +1,8 @@
-# Architecture improvement plan
+# Architecture backlog · low priority
+
+**Deferred for the MVP as of 23 December 2026.** There is no active recovery or reliability schedule. Reassess before onboarding users or if operational issues block product testing. Existing access controls and safeguards remain in effect.
+
+The review below is historical. The serving database and backup procedure have changed since 18 December. See the [completed database drill](completed-2026-12.md#database-restore-drill) and the current runbook in `map-infra/docs/postgresql.md`.
 
 Team review · 18 December 2026
 
@@ -19,7 +23,7 @@ The team initially considered giving rental publication its own priority. The re
 
 The team also separated database recovery from service recovery. The reported off-site restore took 57 seconds on a Mac and checked schema 51, counts and a SQL-generated tile. It did not exercise sign-in, the HTTP API or Martin on a replacement host. Older gap notes also predate Ansible provisioning, active Prometheus and several readiness probes. Build on that work and verify the missing steps.
 
-## Five priorities
+## Deferred work
 
 Estimates are engineering days. The checks below define completion. Targets are proposals to validate in rehearsal.
 
@@ -70,7 +74,7 @@ See `my-map/.github/workflows/docker-publish.yml`, `neofyis-geopulse/.github/wor
 - [ ] Upgrade a disposable previous schema with representative data. Verify sign-in, role restrictions, API results and a nonempty tile through the frontend. Add frontend readiness and verify existing API and Martin probes.
 - [ ] Prove failed migrations or smoke checks block promotion. Rehearse rollback with compatible images and document when data restoration is required. Measure rollout interruption on the Pi budget.
 
-## Proposed sequence
+## Historical estimate · unscheduled
 
 | Window | Work and exit decision |
 | --- | --- |

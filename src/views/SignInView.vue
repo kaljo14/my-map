@@ -19,6 +19,8 @@
         v-else
         routing="path"
         path="/sign-in"
+        :force-redirect-url="destination"
+        :sign-up-force-redirect-url="destination"
         :fallback-redirect-url="'/monitor'"
         :appearance="{
           variables: {
@@ -43,9 +45,19 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { SignIn, useAuth } from '@clerk/vue'
 import MapLoader from '@/components/ui/MapLoader.vue'
 
+const route = useRoute()
+const router = useRouter()
+const destination = computed(() => {
+  const target = route.query.returnTo
+  if (typeof target !== 'string' || !/^\/(map|monitor)(?:[/?#]|$)/.test(target)) return undefined
+  const resolved = router.resolve(target)
+  return resolved.meta.requiresAuth ? resolved.fullPath : undefined
+})
 const { isLoaded } = useAuth()
 </script>
 

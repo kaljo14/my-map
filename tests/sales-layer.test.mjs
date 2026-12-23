@@ -464,3 +464,19 @@ test('city district filters the viewport and all extra pages, then resets on mar
     assert.equal(layer.filters.district, '');
     assert.equal(seen.at(-1).has('district'), false);
 });
+
+test('manual retail starts hidden and toggles both exact and approximate pins', async (t) => {
+    const { useRetailListingsLayer } = await import('../src/composables/useRetailListingsLayer.ts');
+    const map = stubMap();
+    const get = t.mock.method(http, 'get', async () => Response.json([]));
+    const retail = useRetailListingsLayer();
+    assert.equal(retail.showRetailListings.value, false);
+    assert.equal(get.mock.callCount(), 0);
+
+    for (const visibility of ['visible', 'none']) {
+        await retail.toggleRetailListings(map);
+        assert.equal(map.visibility.get('retail-listings-exact'), visibility);
+        assert.equal(map.visibility.get('retail-listings-approx'), visibility);
+    }
+    assert.equal(get.mock.callCount(), 1);
+});

@@ -5,7 +5,7 @@
     </AppHeader>
 
     <div class="content-wrapper">
-      <MapDock ref="dock" v-model="isSidebarOpen" :mobile="isMobile" v-slot="{ tab }">
+      <MapDock ref="dock" v-model:tab="panel" v-model="isSidebarOpen" :mobile="isMobile" v-slot="{ tab }">
         <AnalysisPanel
           :tab="tab"
           @logout="logout"
@@ -126,10 +126,11 @@
 </template>
 
 <script setup lang="ts">
-import { useRoute } from 'vue-router';
 import { driver } from 'driver.js';
 import 'driver.js/dist/driver.css';
-import { inject, watch, ref, shallowRef, computed, onMounted, onBeforeUnmount } from 'vue';
+import { useRoute } from 'vue-router';
+import { field, readPoints } from '@/api/monitorLink';
+import { nextTick, inject, watch, ref, shallowRef, computed, onMounted, onBeforeUnmount } from 'vue';
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import { getActivePinia } from 'pinia';
 
@@ -163,6 +164,7 @@ import PolygonControls from './map/PolygonControls.vue';
 import GeocodingSearch from './map/GeocodingSearch.vue';
 import { mapSettledKey } from '@/screenLoader';
 import MapLoader from './ui/MapLoader.vue';
+import { useMapLink } from '@/composables/useMapLink';
 import { isDarkMap } from '@/stores/mapConfig';
 
 const { logout } = auth;
@@ -192,7 +194,6 @@ function onSwitchBaseLayer(name: string) {
 }
 
 const { isMobile } = useMobileDetection();
-const route = useRoute();
 const isSidebarOpen = ref(false);
 let tour: ReturnType<typeof driver> | undefined;
 function startTour() {
@@ -334,6 +335,36 @@ const {
   closeComparison,
 } = useLocationComparison();
 
+const initialQuery = useRoute().query;
+const tools = computed(() => {
+  const link = picker.value?.buildingLink;
+  return {
+    building: link?.building, version: link?.version, unit: link?.unit, point: link?.point,
+    area: activePolygon.value ? JSON.stringify(activePolygon.value.map(([lat, lng]) => [lng, lat])) : undefined,
+    pins: comparisonPins.value.length ? JSON.stringify(comparisonPins.value.map(p => [p.lng, p.lat])) : undefined,
+    compare: isComparisonOpen.value ? '1' : undefined,
+  };
+});
+const { panel, restoreMapLink } = useMapLink(layerStore, isSidebarOpen, placeInstances, toggleVisible, enableClustering, tools);
+
+async function restoreTools(map: MapLibreMap) {
+  const get = (key: string) => field(initialQuery, key);
+  clearComparison();
+  for (const [lng, lat] of readPoints(get('pins'), 1, 5)) {
+    addComparisonMarker(addComparisonPin(lat, lng), map, comparisonPins.value.length);
+  }
+  if (get('compare') === '1') openComparison();
+  const area = readPoints(get('area'));
+  if (area.length) activePolygon.value = area.map(([lng, lat]) => [lat, lng]);
+  const point = readPoints(get('point'), 1, 1)[0];
+  const building_id = get('building');
+  if (canPickBuilding.value && point && building_id && !/^\.{1,2}$/.test(building_id) && get('version')) {
+    picking.value = true;
+    await nextTick();
+    await picker.value?.openBuilding({ building_id, lat: point[1], lng: point[0] }, get('version'), get('unit'));
+  }
+}
+
 // Polygon drawing (watchers + keyboard handler registered automatically)
 const { initDrawingLayers } = usePolygonDrawing(
   mapInstance,
@@ -451,13 +482,7 @@ async function loadMap() {
   initDeckOverlay(map);
 
   readyMap.value = map;
-  void layerStore.toggleRetailListings();
-  if (route.query.region === 'oblast') {
-    dock.value?.showListings();
-    void layerStore.adresLocations.toggleAdresLocations(map, true, true);
-  } else {
-    void layerStore.toggleAdresLocations();
-  }
+  void restoreMapLink(map, restoreTools(map));
 
   // Map click handler
   map.on('click', (e) => {

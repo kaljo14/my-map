@@ -47,7 +47,7 @@ onMounted(() => {
       <small>{{ portalName(offer.source) }}</small>
       <h2>{{ category(offer) }} · {{ offer.neighborhood || 'Sofia' }}</h2>
       <PriceEvent v-if="selectedEvent" :event="selectedEvent" :sale="sale" />
-      <OfferPhoto :offer="offer" />
+      <OfferPhoto :offer="offer" :sale="sale" />
       <p>{{ rentLabel(offer, sale) }} · {{ areaLabel(offer) || 'Area unknown' }} · {{ offer.lifecycle }}</p>
       <p v-if="offer.missing_count && offer.lifecycle === 'active'">Missing from latest scan</p>
       <p>

@@ -234,13 +234,15 @@ function cancelNavigation() {
 }
 async function navigate(target: Pick<Candidate, 'building_id' | 'lat' | 'lng'>, unitId?: string) {
   const r = review.value?.resolution;
-  if (!r) return;
-  clear();
+  if (r) await openBuilding(target, r.version, unitId);
+}
+async function openBuilding(target: Location & { building_id: string }, version: string, unitId?: string) {
+  clear(false);
   const task = new AbortController();
   navigation = task;
   navigationStatus.value = 'Opening building…';
   try {
-    const key = { building_id: target.building_id, version: r.version };
+    const key = { building_id: target.building_id, version };
     const detail = await getCadastralBuilding(key, AbortSignal.any([task.signal, AbortSignal.timeout(10000)]));
     if (task.signal.aborted) return;
     if (detail.building_id !== key.building_id || detail.version !== key.version) throw Error();
@@ -324,6 +326,7 @@ const nearby = computed(() => {
     : [];
 });
 const message = computed(() => {
+  if (navigationStatus.value) return navigationStatus.value;
   if (zoom.value < minimumZoom) return 'Search for an address or zoom in to see buildings.';
   return missed.value
     ? 'No footprint at that point. Try a highlighted building.'
@@ -485,7 +488,11 @@ onBeforeUnmount(() => {
     picker.destroy();
   }
 });
-defineExpose({ click });
+const buildingLink = computed(() => cadastralBuilding.value && selected.value ? {
+  building: cadastralBuilding.value.building_id, version: cadastralBuilding.value.version,
+  unit: panel.value?.unit?.id, point: JSON.stringify([[selected.value.lng, selected.value.lat]]),
+} : undefined);
+defineExpose({ click, openBuilding, buildingLink });
 </script>
 
 <style scoped>

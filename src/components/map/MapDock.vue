@@ -29,7 +29,7 @@ defineProps<{ mobile: boolean }>()
 const open = defineModel<boolean>({ required: true })
 const tabs = ['listings', 'layers', 'tools'] as const
 type Tab = typeof tabs[number]
-const tab = ref<Tab>('listings')
+const tab = defineModel<Tab>('tab', { default: 'listings' })
 const navigation = ref<HTMLElement>()
 const full = ref(false)
 

@@ -59,7 +59,7 @@ router.beforeEach(async (to) => {
   await waitForClerk()
 
   if (!auth.isAuthenticated.value) {
-    return { name: 'sign-in' }
+    return { name: 'sign-in', query: { returnTo: to.fullPath } }
   }
 })
 

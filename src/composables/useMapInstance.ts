@@ -107,7 +107,8 @@ export function useMapInstance() {
         mapInstance.value = null;
     });
 
-    watch(() => route.query, () => {
+    watch([() => route.query.lat, () => route.query.lng, () => route.query.zoom], () => {
+        if (route.name && route.name !== 'map') return;
         initializeFromURL();
         const map = mapInstance.value;
         if (!map) return;

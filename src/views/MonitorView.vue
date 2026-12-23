@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { readMonitor, monitorQuery } from '@/api/monitorLink'
 import { accountId, isAuthenticated } from '@/services/auth'
 import { mapResults, type MapPick, type Bounds } from '@/api/mapResults'
 import OfferPhoto from '@/components/OfferPhoto.vue'
@@ -71,7 +72,6 @@ const pages = { ...navigation, inventory: 'Listings' }
 const route = useRoute(),
   router = useRouter()
 const page = computed(() => (route.params.section || 'overview') as keyof typeof pages)
-const url = (s: string) => (s === 'overview' ? '/monitor' : '/monitor/' + s)
 const portals = computed<Portal[]>(() => {
   const sources: Portal[] = ['address', 'bgproperties', 'home2u', 'imot']
   if (data.value?.clocks.imoti || data.value?.scan_status.imoti) sources.push('imoti')
@@ -80,10 +80,14 @@ const portals = computed<Portal[]>(() => {
 const sale = ref(false)
 const { prefs, error: storageError, previous, toggle } = useReview(sale)
 const data = shallowRef<MarketPage>()
-const selectedEvent = shallowRef<Event>()
+const eventId = ref('')
+const selectedEvent = computed(() => {
+  const matchesEvent = (e: Event) => e.id === eventId.value && key(e) === selected.value && e.kind === 'price_changed'
+  return selectedDetails.value?.events.find(matchesEvent) ?? data.value?.events.find(matchesEvent)
+})
 function openEvent(event: Event) {
   selected.value = key(event)
-  selectedEvent.value = event.kind === 'price_changed' ? event : undefined
+  eventId.value = event.kind === 'price_changed' ? event.id : ''
 }
 const selectedDetails = shallowRef<MarketPage>()
 const detailsLoading = ref(false)
@@ -120,10 +124,14 @@ const split = computed(() => page.value === 'map' && mode.value === 'split')
 function updateViewport(next: Bounds) {
   // A data refresh redraws markers without changing the visible area.
   if (bounds.value?.every((value, i) => value === next[i])) return
+  const boundsBefore = bounds.value
   bounds.value = next
-  if (!split.value || neighborhood.value) return
-  if (selected.value && !results.value.some(o => key(o) === selected.value)) selected.value = ''
-  if (picked.value && !results.value.some(o => picked.value?.ids.has(key(o)))) picked.value = undefined
+  if (!boundsBefore || !split.value || neighborhood.value) return
+  const [west, south, east, north] = next
+  const outside = (lng: number, lat: number) => lng < west || lng > east || lat < south || lat > north
+  const pin = current.value && mapOffer(current.value)
+  if (pin && outside(pin.lng, pin.lat)) selected.value = ''
+  if (picked.value && outside(...picked.value.center)) picked.value = undefined
 }
 
 function resetMapSelection() {
@@ -160,7 +168,7 @@ function openPreviewMap() {
   inventory.value = true
   focus.value = undefined
   mode.value = 'map'
-  void router.push(url('map'))
+  void navigate('map')
 }
 let request: AbortController | undefined
 let refreshTimer: ReturnType<typeof setTimeout>
@@ -294,6 +302,7 @@ async function resume() {
   }
 }
 onMounted(() => {
+  window.clearTimeout(refreshTimer)
   void refresh()
   refreshAgain = window.setInterval(resume, 180000)
 })
@@ -307,10 +316,10 @@ onUnmounted(() => {
 watch([filters, period, start, end, page, inventory, kind, percent, unread, watched], queueRefresh, { deep: true })
 watch([bounds, mode], () => { if (page.value === 'map') queueRefresh() })
 watch([selected, sale, () => data.value?.version], async ([id, buying], _, cleanup) => {
-  if (selectedEvent.value && key(selectedEvent.value) !== id) selectedEvent.value = undefined
+  if (id !== route.query.offer && !selectedEvent.value) eventId.value = ''
   selectedDetails.value = undefined
   detailsLoading.value = false
-  if (!id) return
+  if (!id || !data.value) return
   const [source, offerID] = id.split(':')
   if (!source || !offerID) return
   const controller = new AbortController()
@@ -392,31 +401,30 @@ watch([sale, accountId, isAuthenticated], () => {
   selected.value = ''
   clear()
   queueRefresh()
-})
+}, { flush: 'sync' })
 watch(page, (p) => {
   if (p !== 'map') {
     resetMapSelection()
     bounds.value = undefined
+    focus.value = undefined
   }
-  if (p !== 'map' && p !== 'inventory' && p !== 'activity') clearEvent()
-  selected.value = ''
   window.scrollTo(0, 0)
 })
 function activity(type = '', onlyWatched = false) {
   clearEvent()
   kind.value = type
   watched.value = onlyWatched
-  void router.push(url('activity'))
+  void navigate('activity')
 }
 function showInventory() {
   clearEvent()
   inventory.value = true
   focus.value = undefined
-  void router.push(url('inventory'))
+  void navigate('inventory')
 }
 function showChangedListings() {
   inventory.value = false
-  void router.push(url('inventory'))
+  void navigate('inventory')
 }
 function locate(o: AddressOffer) {
   selected.value = ''
@@ -424,9 +432,10 @@ function locate(o: AddressOffer) {
   if (page.value !== 'map') {
     if (pin) {
       mapView.value = { center: [pin.lng, pin.lat], zoom: Math.max(mapView.value?.zoom ?? 0, 15) }
+      picked.value = { center: [pin.lng, pin.lat], ids: new Set([key(o)]) }
       focus.value = { ...o }
       mode.value = 'split'
-      void router.push(url('map'))
+      void navigate('map')
     }
     return
   }
@@ -517,8 +526,9 @@ const notifications = computed(() => (prefs.value.pending ?? []).filter((id) => 
 function openAlerts() {
   clear()
   period.value = 'all'
-  activity('', true)
+  watched.value = true
   unread.value = true
+  void navigate('activity')
   prefs.value.pending = []
 }
 const updates = computed(() => events.value.filter((e) => isWatched(offer(e)) && !reviewed.value.has(e.id)))
@@ -578,7 +588,7 @@ watch([filters, inventory, kind, period], () => {
 watch(mode, () => {
   selected.value = ''
   if (mode.value !== 'split') resetMapSelection()
-})
+}, { flush: 'sync' })
 let listScroll = 0
 watch(selected, (id, previous) => {
   if (id && !previous) listScroll = resultsPane.value?.scrollTop ?? 0
@@ -652,6 +662,60 @@ function district(d: string) {
   filters.value.district = d
   showInventory()
 }
+// Build links from live state so navigation and opening a tab in a new window agree.
+function queryFor(section: string, navigating = false) {
+  return monitorQuery({
+    sale: sale.value, filters: filters.value, period: period.value, start: start.value, end: end.value,
+    kind: kind.value, percent: percent.value, watched: watched.value, unread: unread.value,
+    inventory: inventory.value, mode: mode.value, camera: mapView.value,
+    picked: picked.value, neighborhood: neighborhood.value,
+    selected: navigating ? '' : selected.value, event: eventId.value,
+  }, section)
+}
+function url(section: string, navTab = false) {
+  const query = queryFor(section, true)
+  if (navTab && section === 'map' && page.value !== 'map') delete query.show
+  return { path: section === 'overview' ? '/monitor' : '/monitor/' + section, query }
+}
+let navigating = false
+async function navigate(section: string) {
+  navigating = true
+  try { await router.push(url(section)) }
+  finally { navigating = false }
+}
+
+const sharedQuery = computed(() => queryFor(page.value))
+watch(() => route.fullPath, (_, before) => {
+  if (!route.path.startsWith('/monitor')) return
+  if (before?.split('?')[0] === route.path && router.resolve({ path: route.path, query: sharedQuery.value }).fullPath === route.fullPath) return
+  const state = readMonitor(route.query, Date.now())
+  sale.value = state.sale
+  filters.value = state.filters
+  period.value = state.period
+  start.value = state.start
+  end.value = state.end
+  inventory.value = state.inventory
+  kind.value = state.kind
+  percent.value = state.percent
+  watched.value = state.watched
+  unread.value = state.unread
+  if (page.value === 'map') {
+    mode.value = state.mode
+    mapView.value = state.camera
+    picked.value = state.picked
+    neighborhood.value = state.neighborhood
+  }
+  selected.value = state.selected
+  eventId.value = state.event
+}, { immediate: true })
+
+watch(sharedQuery, query => {
+  if (navigating || !route.path.startsWith('/monitor')) return
+  const target = { path: route.path, query }
+  if (router.resolve(target).fullPath === route.fullPath) return
+  if (query.offer && query.offer !== route.query.offer) void router.push(target)
+  else void router.replace(target)
+}, { flush: 'post' })
 </script>
 <template>
   <div class="monitor">
@@ -661,10 +725,9 @@ function district(d: string) {
         <RouterLink
           v-for="(label, id) in navigation"
           :key="id"
-          :to="url(id)"
+          :to="url(id, true)"
           :class="{ chosen: page === id }"
           :aria-current="page === id ? 'page' : undefined"
-          @click="id === 'map' && page !== 'map' && (inventory = true)"
           >{{ label }}<sup v-if="id === 'watchlist' && updates.length">{{ updates.length }}</sup></RouterLink
         >
         <a v-if="localInspector" href="http://127.0.0.1:8891/" target="_blank" rel="noopener">Inspector ↗</a>
@@ -712,6 +775,10 @@ function district(d: string) {
       <MapLoader v-else-if="!data" :label="$t('loading.listings')" />
       <MapLoader v-if="busy && data" variant="inline" :label="$t('loading.updatingListings')" />
       <template v-if="data">
+        <p v-if="selected && !current" role="status">
+          {{ detailsLoading ? 'Opening listing…' : 'This listing is unavailable.' }}
+          <button @click="selected = ''">Dismiss</button>
+        </p>
         <div v-if="notifications.length" role="status" class="tools strip">
           <button class="primary" @click="openAlerts">
             {{ prefs.alerts === 'daily' ? 'Daily summary' : 'Watchlist' }} · {{ notifications.length }} new

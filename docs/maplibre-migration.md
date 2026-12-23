@@ -1,10 +1,6 @@
-# MapLibre migration plan and audit
+# MapLibre migration · reference
 
-## Done · 23 December 2026
-
-- [x] Renderer migration and automated checks. All 51 frontend tests passed and the production build succeeded. The source, entry pages and dependency files contained no Leaflet or MarkerCluster references.
-- [x] Signed-in production verification on release `9da6527`. Chrome rendered Sofia streets and attribution at zoom 18.5. Rapid monitor round trips returned to a single map with a working cadastral picker.
-- [x] Protected tiles. Both map views now request a current Clerk token for their own application tiles. Zoning and neighborhood tiles returned HTTP 200 after the session aged. Both controls retained their state through dark and light mode.
+See the [December archive](completed-2026-12.md) for completed work and verification.
 
 ## Starting state
 

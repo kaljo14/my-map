@@ -16,4 +16,7 @@ const router = createRouter({
 })
 const app = createApp(RouterView)
 app.use(createPinia()).use(router).use(i18n)
-router.isReady().then(() => app.mount('#app'))
+router.isReady().then(() => {
+  app.mount('#app')
+  document.getElementById('screen-loader')?.remove()
+})

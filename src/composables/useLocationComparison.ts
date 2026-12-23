@@ -56,7 +56,7 @@ function addPin(lat: number, lng: number): ComparisonPin {
   pinCounter++;
   const neighborhood = getNeighborhoodName(lat, lng);
   const pin: ComparisonPin = {
-    id: `pin-${Date.now()}`,
+    id: `pin-${Date.now()}-${pinCounter}`,
     lat,
     lng,
     label: `${neighborhood} #${pinCounter}`,

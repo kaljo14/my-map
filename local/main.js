@@ -83,6 +83,8 @@ watch(
   () => layers.mapInstance,
   (map) => {
     if (!map) return
+    // This read-only preview uses the retail layer for BulgarianProperties offers.
+    void layers.toggleRetailListings()
     status.textContent = 'April 2026 · read only'
     const details = document.createElement('span')
     details.textContent = ' / ' + [

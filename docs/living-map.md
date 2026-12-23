@@ -1,4 +1,6 @@
-# From Sofia snapshots to a living commercial property map
+# Historical handoff · from Sofia snapshots to a living commercial property map
+
+See the [December archive](completed-2026-12.md) for subsequent milestones. This document preserves the original proposals.
 
 Handoff dated 2026-12-16. Phase 1 covers local development. Phase 2 begins with a local collector and replay path. Later rollout steps remain proposals. No scraper, import endpoint, migration, cluster operation or scheduled job was run during this audit.
 

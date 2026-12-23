@@ -1,0 +1,72 @@
+import { register } from 'node:module'
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { parseQuery, stringifyQuery } from 'vue-router'
+register('./source-loader.mjs', import.meta.url)
+const { readMonitor, monitorQuery, readPoints } = await import('../src/api/monitorLink.ts')
+const now = Date.parse('2026-12-01T10:00:00Z')
+
+test('a shared map restores the offer, price event, filters, drawn area and pin group', () => {
+  const params = {
+    market: 'sale',
+    period: 'custom',
+    start: '2026-10-25',
+    end: '2026-11-02',
+    source: 'address',
+    type: 'Houses',
+    query: 'Етаж 2 & 3 + двор',
+    district: 'Център',
+    min: '40',
+    max: '250000',
+    rate: '3100',
+    location: 'mapped',
+    polygon: '[[23,42],[23.5,42.7],[24,42]]',
+    show: 'changes',
+    kind: 'cut',
+    percent: '5',
+    offer: 'address:321',
+    event: 'price:xyz',
+    lat: '42.69',
+    lng: '23.32',
+    zoom: '14.75',
+    pick: '23.32,42.69,address:321,imot:23',
+    watched: '1',
+    unread: '1',
+  }
+  const state = readMonitor(parseQuery(stringifyQuery(params)), now)
+  assert.deepEqual(state.camera, { center: [23.32, 42.69], zoom: 14.75 })
+  assert.deepEqual([...state.picked.ids], ['address:321', 'imot:23'])
+  assert.deepEqual(monitorQuery(state, 'map'), params)
+  assert.deepEqual(readMonitor(parseQuery(stringifyQuery(monitorQuery(state, 'map'))), now), state)
+})
+
+test('links omit personal data, defaults and unrelated section controls', () => {
+  const state = readMonitor({ mode: 'list', notes: 'private', stars: 'private', kind: 'new', show: 'changes' }, now)
+  state.filters.notes = 'private'
+  assert.deepEqual(monitorQuery(state, 'overview'), {})
+  assert.deepEqual(monitorQuery(state, 'activity'), { kind: 'new' })
+  assert.deepEqual(monitorQuery(state, 'map'), { mode: 'list', show: 'changes', kind: 'new' })
+})
+
+test('invalid or repeated parameters cannot select a different item or break the market query', () => {
+  const state = readMonitor(
+    {
+      offer: 'unknown:123',
+      event: 'hidden',
+      period: 'xyz',
+      source: ['imot', 'address'],
+      max: 'NaN',
+      polygon: '{',
+      mode: 'unknown',
+      pick: '2,5,bad',
+      kind: 'constructor',
+      lat: '91',
+      lng: '3',
+      zoom: '12',
+    },
+    now,
+  )
+  assert.deepEqual(state, readMonitor({}, now))
+  assert.deepEqual(readPoints('[[1,2],[3,4],[5,91]]'), [])
+  assert.deepEqual(readPoints(JSON.stringify(Array(201).fill([1, 2]))), [])
+})

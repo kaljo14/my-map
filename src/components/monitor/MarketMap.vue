@@ -214,6 +214,12 @@ function focusOffer() {
 watch([index, () => props.flags, () => props.clusters], draw)
 watch(() => props.highlight, highlightMarkers)
 watch(() => props.focus, focusOffer)
+watch(view, camera => {
+  if (!map || !camera) return
+  const center = map.getCenter()
+  if (Math.abs(center.lng - camera.center[0]) > 1e-6 || Math.abs(center.lat - camera.center[1]) > 1e-6 ||
+      Math.abs(map.getZoom() - camera.zoom) > 0.0001) map.jumpTo(camera)
+})
 onMounted(() => {
   try {
     map = new LibreMap({

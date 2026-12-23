@@ -1,0 +1,125 @@
+import type { LocationQuery } from 'vue-router'
+import { defaults, labels, localDay, type Filters, type Vertex } from './monitor'
+import type { MapPick } from './mapResults'
+
+export const portals = ['address', 'bgproperties', 'home2u', 'imoti', 'imot']
+const offerPattern = new RegExp('^(' + portals.join('|') + '):[1-9][0-9]{0,18}$')
+export function field(q: LocationQuery, name: string) {
+  const value = q[name]
+  return typeof value === 'string' ? value : ''
+}
+function point(p: unknown): p is Vertex {
+  return (
+    Array.isArray(p) && p.length === 2 && p.every(Number.isFinite) && Math.abs(p[0]) <= 180 && Math.abs(p[1]) <= 90
+  )
+}
+export function readPoints(raw: string, min = 3, max = 200): Vertex[] {
+  if (!raw || raw.length > 8192) return []
+  try {
+    const points = JSON.parse(raw)
+    if (Array.isArray(points) && points.length >= min && points.length <= max && points.every(point)) return points
+  } catch {
+    /* Ignore incomplete links. */
+  }
+  return []
+}
+export function readPick(raw: string): MapPick | undefined {
+  const [lng, lat, ...ids] = raw.split(',')
+  const center = [Number(lng), Number(lat)]
+  if (lng && lat && point(center) && ids.length && ids.every((id) => offerPattern.test(id)))
+    return { center, ids: new Set(ids) }
+}
+export function writePick(pick?: MapPick) {
+  return pick && [...pick.center, ...pick.ids].join(',')
+}
+type Camera = { center: Vertex; zoom: number }
+export function readMonitor(q: LocationQuery, now: number) {
+  const get = (name: string) => field(q, name)
+  const choice = (name: string, values: string[]) => (values.includes(get(name)) ? get(name) : '')
+  const numeric = (name: string) =>
+    /^\d+(\.\d+)?$/.test(get(name)) && Number.isFinite(+get(name)) ? get(name) : ''
+  const date = (name: string, fallback: number) => {
+    const day = get(name)
+    return /^\d{4}-\d\d-\d\d$/.test(day) && Number.isFinite(Date.parse(day)) ? day : localDay(fallback)
+  }
+  const filters: Filters = {
+    ...defaults(),
+    source: choice('source', portals),
+    type: get('type'),
+    district: get('district'),
+    query: get('query'),
+    location: choice('location', ['mapped', 'none']),
+    polygon: readPoints(get('polygon')),
+    min: numeric('min'),
+    max: numeric('max'),
+    rate: numeric('rate'),
+  }
+  const center = [Number(get('lng')), Number(get('lat'))]
+  const zoom = Number(get('zoom'))
+  const camera: Camera | undefined =
+    get('lng') && get('lat') && get('zoom') && point(center) && zoom >= 0 && zoom <= 24
+      ? { center, zoom }
+      : undefined
+  const selected = offerPattern.test(get('offer')) ? get('offer') : ''
+  return {
+    filters,
+    sale: get('market') === 'sale',
+    period: choice('period', ['today', '7', '30', 'custom', 'all']) || '1',
+    start: date('start', now - 7 * 86400000),
+    end: date('end', now),
+    inventory: get('show') !== 'changes',
+    kind: choice('kind', Object.keys(labels)),
+    percent: numeric('percent'),
+    watched: get('watched') === '1',
+    unread: get('unread') === '1',
+    selected,
+    event: selected ? get('event') : '',
+    mode: choice('mode', ['list', 'map']) || 'split',
+    neighborhood: get('neighborhood'),
+    picked: readPick(get('pick')),
+    camera,
+  }
+}
+
+export function monitorQuery(s: ReturnType<typeof readMonitor>, section: string): Record<string, string> {
+  const q: Record<string, string> = {}
+  if (s.sale) q.market = 'sale'
+  if (s.period !== '1') q.period = s.period
+  if (s.period === 'custom') Object.assign(q, { start: s.start, end: s.end })
+  for (const name of Object.keys(defaults()) as (keyof Filters)[]) {
+    const value = s.filters[name]
+    if (name === 'polygon') {
+      if (s.filters.polygon?.length) q.polygon = JSON.stringify(s.filters.polygon)
+    } else if (value !== '' && value != null) q[name] = String(value)
+  }
+  if (section === 'map' || section === 'inventory') {
+    if (!s.inventory) q.show = 'changes'
+  }
+  if (['activity', 'map', 'inventory'].includes(section)) {
+    if (s.kind) q.kind = s.kind
+    if (s.percent !== '') q.percent = String(s.percent)
+    if (s.unread) q.unread = '1'
+    if (s.watched) q.watched = '1'
+  }
+  if (s.selected) {
+    q.offer = s.selected
+    if (s.event) q.event = s.event
+  }
+  if (section === 'map') {
+    if (s.mode !== 'split') q.mode = s.mode
+    if (s.neighborhood) q.neighborhood = s.neighborhood
+    if (s.picked) q.pick = writePick(s.picked)!
+    if (s.camera) {
+      const {
+        center: [lng, lat],
+        zoom,
+      } = s.camera
+      Object.assign(q, {
+        lat: String(+lat.toFixed(6)),
+        lng: String(+lng.toFixed(6)),
+        zoom: String(+zoom.toFixed(4)),
+      })
+    }
+  }
+  return q
+}

@@ -12,7 +12,7 @@ Open [the Sofia overview](http://127.0.0.1:8888/). Compose runs in the backgroun
 
 Use a local Docker engine with Compose 2.20+ and the existing sibling paths `../geopulse-home2u` and `../backups/geopulse.dump`. The first boot builds GeoPulse and Vue, restores the trusted April 19 backup into PostGIS and starts Martin. Allow several minutes. Later boots reuse the named volume even if the dump changes. OpenFreeMap needs internet access. No host Node, Python, Clerk key or .env setup is needed.
 
-The guest starts on [Overview](http://127.0.0.1:8888/monitor). [Map layers](http://127.0.0.1:8888/map) opens the existing geographic tools with commercial rentals and manual retail enabled. Startup uses saved data and starts the rental and sale schedulers. Clerk features, the separate analysis service and the legacy tile server are outside guest mode. Keep the ports private because the local API allows writes without login.
+The guest starts on [Overview](http://127.0.0.1:8888/monitor). [Map layers](http://127.0.0.1:8888/map) opens the existing geographic tools with commercial rentals enabled. Turn on **Manual retail** in the sidebar to see manually added locations. Startup uses saved data and starts the rental and sale schedulers. Clerk features, the separate analysis service and the legacy tile server are outside guest mode. Keep the ports private because the local API allows writes without login.
 
 Set `INGEST_ARCHIVE_DIR=/scan-archive` in the Compose environment before starting the collectors to save validated gzip JSONL in the named `scan-archive` volume. The archive is opt-in. Include the volume in backups when enabled. The database tracks file paths relative to the archive root.
 
@@ -26,7 +26,7 @@ Open a metric to inspect changes, or choose **Active now** to browse the current
 
 Use **Map → Draw area** and select at least three points. Apply the area, then name it under **More filters & save**. Watchlist settings, notes and reviews are stored in this browser for each market. In-app alerts run when the selected market is open and visible. No email or Telegram messages are sent.
 
-See the [implementation tracker](docs/retail-monitoring.md) for completed features, checks and remaining work.
+See [open MVP work](docs/retail-monitoring.md) and the [December archive](docs/completed-2026-12.md) for completed features and verification.
 
 ## Monitor Sofia apartments for sale
 
@@ -83,7 +83,7 @@ Stop the Compose stack before switching to this workflow. The old frontend-only 
 - Stop Vite with Ctrl-C and run `npm run stop:stack`. The named volume survives. No automatic reset or production connection is required.
 - To use already running services, run `npm run dev` with `VITE_CLERK_PUBLISHABLE_KEY` set. Vite defaults to GeoPulse on 8080 and Martin on 3000. The stack launcher sets `PLACES_API_URL` and `MARTIN_API_URL` to ports 18080 and 13000. Legacy tiles and the separate analysis service are outside this stack.
 
-See [the data audit and ingestion handoff](docs/living-map.md) for verified scope, limitations and the next implementation steps.
+See [the data audit and ingestion handoff](docs/living-map.md) for the original December audit.
 
 ## Map architecture and validation
 
@@ -96,7 +96,7 @@ npm test         # Map lifecycle, URL sync, theme preservation, clustering, draw
 npm run build   # Type-check and production bundle
 ```
 
-See [the migration plan and verification checklist](docs/maplibre-migration.md) for the audit, completed changes, and remaining live-browser checks.
+See [the migration plan and verification checklist](docs/maplibre-migration.md) for the audit and reusable browser checks.
 
 ## Image releases
 

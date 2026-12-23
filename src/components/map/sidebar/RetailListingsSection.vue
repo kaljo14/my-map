@@ -18,7 +18,16 @@
     >
       <template #icon><span class="material-symbols-outlined">apartment</span></template>
     </ToggleRow>
-    <details ref="browse" v-if="store.adresLocations.showAdresLocations" :key="String(store.adresLocations.sale)" :open="store.adresLocations.sale">
+    <ToggleRow
+      label="Manual retail"
+      variant="sidebar"
+      :model-value="store.retailListings.showRetailListings"
+      @toggle="store.toggleRetailListings()"
+    >
+      <template #icon><span class="material-symbols-outlined">storefront</span></template>
+    </ToggleRow>
+    <details ref="browse" v-if="layer.showAdresLocations" :key="String(layer.sale)"
+      :open="layer.browsing" @toggle="layer.browsing = ($event.currentTarget as HTMLDetailsElement).open">
       <summary>Browse {{ store.adresLocations.sale ? 'sales' : 'rentals' }}</summary>
       <AddressOffers />
     </details>
@@ -33,6 +42,7 @@ import ToggleRow from '../../ui/ToggleRow.vue';
 import { useLayerStore } from '@/stores/layerStore';
 
 const store = useLayerStore();
+const layer = store.adresLocations;
 const section = ref<InstanceType<typeof SidebarSection>>();
 const browse = ref<HTMLDetailsElement>();
 watch(() => store.adresLocations.picked, pick => {
