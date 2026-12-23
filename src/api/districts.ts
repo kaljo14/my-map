@@ -1,5 +1,13 @@
 // Match whole district names only. Keep numbered subdivisions and village / villa-zone prefixes.
 const aliases: Record<string, string> = {
+  belibrezi: 'belitebrezi',
+  vrubnitsa: 'vrabnitsa',
+  industrialzoneslatina: 'spzslatina',
+  detskigradarea: 'mtdetskigrad',
+  gardovaglava: 'mtgardovaglava',
+  bunkera: 'vzbunkera',
+  bankya: 'grbankya',
+  krivinavillage: 'skrivina',
   suhareka: 'suhatareka',
   levtolstoy: 'tolstoy',
   manastirskilivadieast: 'manastirskilivadiiztok',
@@ -29,6 +37,8 @@ export function districtKey(name: string) {
     .replace(/[а-я]/gu, (c) => latin[c] ?? c)
     .replace(/(\d)[.\s-]+(?=\d)/gu, '$1_')
     .replace(/[.\s-]/gu, '')
+    .replace(/^village(?=[a-z])/, 's')
+    .replace(/^city(?=[a-z])/, 'gr')
     .replace(/^zoneb(?=\d)/, 'zonab')
   return Object.prototype.hasOwnProperty.call(aliases, value)
     ? aliases[value]!

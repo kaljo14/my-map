@@ -156,3 +156,10 @@ test('one neighborhood per bilingual name, with distinct subdivisions and villa 
   assert.equal(matches({neighborhood:'Лозенец',property_type:'Office'}, saved), false)
   assert.equal(matches({neighborhood:'Младост 1А'}, {...defaults(),district:'Mladost 1'}),false)
 })
+
+test('city and village names remain searchable after the Bulgarian label is selected', async () => {
+  const { districtMatches } = await import('../src/api/districts.ts')
+  for (const [label, alias] of [['с. Казичене','village Kazichene'], ['гр. Нови Искър','city Novi Iskar'],
+    ['СПЗ Слатина','Industrial Zone Slatina'], ['Връбница','Vrubnitsa'], ['Белите брези','Бели брези']])
+    assert.equal(districtMatches(label, alias), true)
+})
