@@ -31,3 +31,31 @@ test('bounds use the resolved building position and preserve the original listin
   assert.equal(mapResults([resolved], bounds)[0], resolved)
   assert.equal(resolved.lng, 23.9)
 })
+
+test('district inventory keeps land without pins alongside off-screen and selected pins', async () => {
+  const { districtResults } = await import('../src/api/mapResults.ts')
+  const land = { ...offer(1, null, null), neighborhood: 'с. Герман', property_type: 'Land' }
+  const distant = offer(2, 23.55, 42.62)
+  const selected = offer(3, 23.35, 42.66)
+  const rows = [land, distant, selected]
+  assert.deepEqual(districtResults(rows), rows)
+  const pick = { center: [23.35, 42.66], ids: new Set([offerId(selected)]) }
+  assert.deepEqual(districtResults(rows, pick), [selected, distant, land])
+  assert.equal(land.lat, null)
+})
+
+test('SofiaPlan labels resolve from citywide facets even with no visible markers', async () => {
+  const { listingDistricts, districtBounds } = await import('../src/api/listingDistricts.ts')
+  const names = ['Mladost 1', 'Младост 1А', 'с. Герман', 'Bankya', 'с. Горни Лозен', 'Ovcha Kupel']
+  const index = listingDistricts(names)
+  assert.equal(index.get('ЖК. МЛАДОСТ 1'), 'Mladost 1')
+  assert.equal(index.get('ЖК. МЛАДОСТ 1А'), 'Младост 1А')
+  assert.equal(index.get('С. ГЕРМАН'), 'с. Герман')
+  assert.equal(index.get('ГР. БАНКЯ'), 'Bankya')
+  assert.ok(!index.has('В.З. БАНКЯ'))
+  assert.ok(!index.has('С. ДОЛНИ ЛОЗЕН'))
+  assert.ok(!index.has('ЖК. ОВЧА КУПЕЛ 1'))
+  assert.ok(districtBounds('German'))
+  assert.equal(districtBounds('Изгрев'), undefined)
+  assert.equal(districtBounds('Unknown'), undefined)
+})

@@ -25,3 +25,10 @@ export function mapResults(offers: AddressOffer[], bounds?: Bounds, pick?: MapPi
   if (pick) rows.sort((a, b) => Number(b.picked) - Number(a.picked) || a.distance - b.distance)
   return rows.map(row => row.offer)
 }
+
+// District inventory is already filtered by the server. Keep area-only
+// listings and off-screen offers reachable even after a marker click.
+export function districtResults(offers: AddressOffer[], pick?: MapPick) {
+  if (!pick) return offers
+  return [...mapResults(offers, undefined, pick), ...offers.filter(o => !mapOffer(o))]
+}

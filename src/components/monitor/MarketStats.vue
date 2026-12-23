@@ -1,10 +1,16 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { portalName, sofiaDate } from '@/api/adresLocations'
+import { neighborhoodCoverage } from '@/api/marketAreas'
+import { boundaryNames } from '@/api/listingDistricts'
 import { type MarketPage } from '@/api/monitor'
 
 const props = defineProps<{ market: MarketPage; sale: boolean }>()
-defineEmits<{ day: [day: string]; district: [name: string] }>()
+defineEmits<{ inventory: []; map: []; area: [name: string]; day: [day: string]; district: [name: string] }>()
+
+const coverage = computed(() => props.market.listing_coverage)
+const number = new Intl.NumberFormat('en-GB')
+const percent = new Intl.NumberFormat('en-GB', { style: 'percent', maximumFractionDigits: 1 })
 
 const days = computed(() => {
   const counts = { new: 0, withdrawn: 0, cut: 0, increase: 0 }
@@ -20,6 +26,7 @@ const peak = computed(() => Math.max(1, ...days.value.map((d) => d.cut + d.incre
 const scans = computed(() => props.market.scans)
 const peakScan = computed(() => Math.max(1, ...scans.value.map((s) => s.total ?? 0)))
 const districts = computed(() => props.market.districts ?? [])
+const byArea = computed(() => neighborhoodCoverage(districts.value, boundaryNames))
 const gapLabels = {
   missing: 'Missing a completed scan on one or both dates.',
   single: 'Choose two different dates to compare prices.',
@@ -29,6 +36,69 @@ const gapLabels = {
 const pricing = computed(() => props.market.pricing)
 </script>
 <template>
+  <section v-if="coverage" class="coverage" aria-labelledby="coverage-title">
+    <h2 id="coverage-title">{{ sale ? 'Sale' : 'Rental' }} listing coverage</h2>
+    <p>All dates · Current property filters · Grouped duplicates count once</p>
+    <dl>
+      <div>
+        <dt>Listings scraped</dt>
+        <dd>{{ number.format(coverage.scraped) }}</dd>
+        <small>{{ number.format(coverage.scraped - coverage.active) }} withdrawn</small>
+      </div>
+      <div>
+        <dt>Active now</dt>
+        <dd>{{ number.format(coverage.active) }}</dd>
+        <button type="button" @click="$emit('inventory')">View inventory →</button>
+      </div>
+      <div>
+        <dt>Active with a saved pin</dt>
+        <dd>{{ number.format(coverage.pinned) }}</dd>
+        <button type="button" @click="$emit('map')">Open map →</button>
+      </div>
+    </dl>
+    <div v-if="coverage.active" class="pin-summary">
+      <span>{{ percent.format(coverage.pinned / coverage.active) }} of active listings have saved coordinates</span>
+      <span>{{ number.format(coverage.active - coverage.pinned) }} without a pin</span>
+      <div class="bar" aria-hidden="true">
+        <i :style="{ width: (100 * coverage.pinned) / coverage.active + '%' }" />
+      </div>
+    </div>
+    <p v-else>No active listings match these filters.</p>
+    <details v-if="market.portal_coverage?.length" class="portal-coverage">
+      <summary>Pin coverage by portal</summary>
+      <p>The map hides implausible coordinates. Reviewed pins are included in saved pins.</p>
+      <div class="scanlog">
+        <table>
+          <thead><tr><th>Portal</th><th>Active</th><th>Saved pins</th><th>Reviewed</th><th>Coverage</th></tr></thead>
+          <tbody>
+            <tr v-for="row in market.portal_coverage" :key="row.portal">
+              <th scope="row">{{ portalName(row.portal) }}</th>
+              <td>{{ number.format(row.active) }}</td>
+              <td>{{ number.format(row.pinned) }}</td>
+              <td>{{ number.format(row.reviewed) }}</td>
+              <td>{{ row.active ? percent.format(row.pinned / row.active) : '—' }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </details>
+    <div v-if="coverage.active && byArea.total" class="areas">
+      <b>{{ number.format(byArea.total) }} more listings match a neighborhood</b>
+      <p>
+        {{ percent.format((coverage.pinned + byArea.total) / coverage.active) }} have a pin or a matching neighborhood.
+        {{ number.format(coverage.active - coverage.pinned - byArea.total) }} have neither.
+      </p>
+      <details>
+        <summary>Browse listings without pins by neighborhood ({{ byArea.areas.length }})</summary>
+        <p>Choose an area to see its boundary and listings. Individual addresses are unknown.</p>
+        <div class="scanlog">
+          <button v-for="area in byArea.areas" :key="area.name" type="button" @click="$emit('area', area.name)">
+            <span>{{ area.name }}</span><span>{{ number.format(area.count) }} →</span>
+          </button>
+        </div>
+      </details>
+    </div>
+  </section>
   <section v-if="market.trends?.length" class="trends">
     <h2>Same-listing trends · {{ sale ? 'sale prices' : 'monthly rents' }}</h2>
     <p>
@@ -115,7 +185,67 @@ const pricing = computed(() => props.market.pricing)
   </div>
 </template>
 <style scoped>
-.trends { margin-bottom: 20px; }
+.coverage, .trends { margin-bottom: 20px; }
+.coverage dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 18px 0;
+}
+.coverage dl > div + div {
+  padding-left: 24px;
+  border-left: 1px solid var(--line);
+}
+.coverage dt { font-weight: 600; }
+.coverage dd {
+  margin: 3px 0;
+  font: 700 clamp(26px, 3vw, 36px)/1.2 system-ui;
+  font-variant-numeric: tabular-nums;
+}
+.coverage button {
+  color: var(--accent);
+  background: transparent;
+  border: none;
+  padding: 3px 0;
+  font-size: 13px;
+}
+.areas { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 14px; }
+.portal-coverage table { width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+.portal-coverage th, .portal-coverage td {
+  padding: 8px 6px;
+  white-space: nowrap;
+  text-align: right;
+  border-bottom: 1px solid var(--line);
+}
+.portal-coverage th:first-child { text-align: left; }
+.portal-coverage summary, .areas summary { cursor: pointer; font-weight: 600; }
+.areas .scanlog button {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  text-align: left;
+  padding: 10px 4px;
+  border-bottom: 1px solid var(--line);
+}
+.coverage button:hover { text-decoration: underline; }
+.pin-summary {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 13px;
+}
+.pin-summary .bar { width: 100%; border-radius: 6px; overflow: hidden; }
+@media (max-width: 640px) {
+  .coverage dl { grid-template-columns: 1fr; gap: 10px; }
+  .coverage dl > div {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+  }
+  .coverage dl > div + div { border: none; border-top: 1px solid var(--line); padding: 10px 0 0; }
+  .coverage dd { grid-area: 1 / 2 / 3 / 3; }
+  .coverage button { justify-self: start; }
+}
 .trends summary { cursor: pointer; padding: 8px 0; }
 .trend {
   display: flex;

@@ -166,6 +166,8 @@ export interface MarketTrend {
   districts: { district: string; sample: number; median_net: number; cuts: number; rises: number }[]
 }
 export interface MarketPage extends Market {
+  portal_coverage?: { portal: Portal; active: number; pinned: number; reviewed: number }[]
+  listing_coverage?: { scraped: number; active: number; pinned: number }
   trends?: MarketTrend[]
   comparison?: {
     district: string; category: string; area: number; vat: string; rate: number
@@ -184,7 +186,7 @@ export interface MarketPage extends Market {
   total?: number
   types?: string[]
   covered?: boolean
-  districts?: { name: string; count: number; n: number; median: number | null }[]
+  districts?: { name: string; count: number; unpinned?: number; n: number; median: number | null }[]
   pricing?: { low: number | null; high: number | null; span: number | null; priced: number; offers: number }
   clusters?: { lng: number; lat: number; count: number }[]
   daily?: { day: string; label: string; count: number }[]

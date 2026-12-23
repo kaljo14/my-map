@@ -1,0 +1,56 @@
+# Sofia listing location plan
+
+## Implementation results on 23 December 2026
+
+The local build includes area groups, coverage by portal, the offline map check and a separate review process for proposed points. The API repository documents the review process in `scraper/location_review.md`. Its sample of 100 readable rentals and 100 readable sales produced no eligible property points. The existing cross-portal pair for Толстой had a donor point in Център. It failed district validation. No derived pins were released.
+
+Analytics uses saved coordinates. The offline report runs the browser pin checks and retries rejected coordinates at neighborhood level. These figures come from the same local city inventory. The offline counts exclude any later manual building selection and do not depend on map zoom.
+
+| Market | Active | Saved pins | Neighborhood only with saved pins excluded | Combined | Pins passing map validation |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Sales | 44,117 | 6,252 | 34,241 | 91.8% | 6,090 |
+| Rentals | 17,123 | 43 | 15,472 | 90.6% | 40 |
+
+The reviewed boundary groups make 1,722 additional listings browsable. Selecting с. Лозен highlights both Горни Лозен and Долни Лозен while each specific village remains independently selectable. Овча купел has only the numbered subdivision boundaries in this layer. Оборище lacks a corresponding outline. Both broad names remain unmatched.
+
+### Reproduce the map check
+
+Use the frontend repository with dependencies installed. The first command works before migration 61 and records only listing keys and visibility flags in a new private file. The second runs against migration 61 and measures gains and losses on the intersection of the two active inventories. Omit the comparison argument for current totals. Keep the snapshot outside the repository.
+
+```sh
+psql -XAt -v ON_ERROR_STOP=1 -v baseline=1 "$DATABASE_URL" -f local/location-report.sql |
+  node local/location-report.mjs --save /tmp/sofia-pin-baseline.json
+psql -XAt -v ON_ERROR_STOP=1 "$DATABASE_URL" -f local/location-report.sql |
+  node local/location-report.mjs --compare /tmp/sofia-pin-baseline.json
+```
+
+## Baseline on 23 December 2026
+
+The local city snapshot has 61,240 active listings after grouping duplicates. Use the same market, filters and active inventory for all three measures. Count each listing once at its best supported precision. A saved portal pin may be approximate. The map can suppress implausible coordinates.
+
+| Market | Active | Saved pin | Neighborhood only | Unmatched | Pin or neighborhood |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Sales | 44,117 | 6,252 | 32,790 | 5,075 | 88.5% |
+| Rentals | 17,123 | 43 | 15,201 | 1,879 | 89.0% |
+
+Imot.bg supplies 37,096 sales and 17,029 rentals in this snapshot. All have a neighborhood and none have saved coordinates. Six detail pages sampled across three districts contained the same structured street address and no Sofia coordinate pair. Exclude site and agency addresses. The sample does not establish how often usable property locations appear across the portal.
+
+## 1. Make neighborhood-only listings accessible
+
+Analytics now separates listings with saved coordinates from those with a unique, allowed SofiaPlan neighborhood match. Select a neighborhood to open the split map and filtered list. Keep the area boundary visible without placing a marker at its center. Count listings outside those categories as unmatched.
+
+Review unmatched names by volume, starting with Овча купел and Оборище. Check the original boundary labels and geometry before adding aliases. Where a broad label spans several subdivisions, use a reviewed group of boundaries or leave it unmatched. Preserve ambiguous names for review.
+
+## 2. Measure the potential for additional pins
+
+Sample 100 active Imot.bg sales and 100 rentals across neighborhoods and property types during normal permitted gallery fetches. Include listings with and without street hints in their URLs. Record only the listing ID, evidence category and validation outcome in the audit. Count usable property-specific pins, full numbered addresses, street-only hints, generic addresses and missing evidence separately. Report yield for each market before setting a pin target.
+
+Detect repeated coordinates shared across unrelated neighborhoods and reject contact details, agency locations and default map centers. Verify that every point belongs to the property listing. Street names without numbers can support a street-level view only. Never assign a street midpoint as a property pin.
+
+## 3. Validate and publish supported locations
+
+Use the [cadastre matching plan](cadastre-property-plan.md) to check explicit building identifiers and complete property addresses against the local Sofia cadastre. Test district consistency, uniqueness and conflicting evidence. Send ambiguous cases to review. Reuse coordinates from a second portal only after confirming that both listings describe the same property. Keep the source, precision, rule version and evidence fingerprint separate from the original scraped observation.
+
+Run a review-only trial before updating map results. Manually check the first 100 proposed additions per rule or all proposals when fewer are available. Hold a rule for investigation if a proposed pin identifies a different property. Recheck matches when a listing changes and provide a way to remove derived pins independently of source data.
+
+Track newly verified pins, rejected pins, area-only listings and unmatched listings by portal and market. Measure the percentage of active listings that pass map validation separately from saved coordinate coverage. Compare before and after on the same listing IDs to isolate improvements from changes in inventory.

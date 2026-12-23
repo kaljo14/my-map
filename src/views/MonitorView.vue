@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { readMonitor, monitorQuery } from '@/api/monitorLink'
 import { accountId, isAuthenticated } from '@/services/auth'
-import { mapResults, type MapPick, type Bounds } from '@/api/mapResults'
+import { districtResults, mapResults, type MapPick, type Bounds } from '@/api/mapResults'
 import OfferPhoto from '@/components/OfferPhoto.vue'
 import { computed, defineAsyncComponent, defineComponent, h, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -36,7 +36,7 @@ import {
   type MarketCursor,
   type Event,
 } from '@/api/monitor'
-import { fetchNeighborhoodNames } from '@/api/sofiaplan'
+import { boundaryNames } from '@/api/listingDistricts'
 import DistrictSelect from '@/components/ui/DistrictSelect.vue'
 import NeighborhoodPrices from '@/components/NeighborhoodPrices.vue'
 import { marketAreas } from '@/api/marketAreas'
@@ -118,7 +118,7 @@ const inventory = ref(true)
 const resultsPane = ref<HTMLElement>()
 const bounds = shallowRef<Bounds>()
 const picked = shallowRef<MapPick>()
-const neighborhood = ref('')
+const neighborhood = computed(() => filters.value.district)
 const split = computed(() => page.value === 'map' && mode.value === 'split')
 
 function updateViewport(next: Bounds) {
@@ -135,7 +135,6 @@ function updateViewport(next: Bounds) {
 }
 
 function resetMapSelection() {
-  neighborhood.value = ''
   picked.value = undefined
   hover.value = ''
 }
@@ -152,7 +151,6 @@ function pickMarker(pick: MapPick) {
     selected.value = pick.ids.values().next().value ?? ''
     return
   }
-  neighborhood.value = ''
   picked.value = pick
   focus.value = undefined
   revealResults()
@@ -160,10 +158,21 @@ function pickMarker(pick: MapPick) {
 function chooseNeighborhood(name: string) {
   focus.value = undefined
   resetMapSelection()
-  neighborhood.value = name
+  filters.value.district = name
   if (name && page.value === 'map') revealResults()
 }
 const mapView = ref<{ center: [number, number]; zoom: number }>()
+function browseUnpinnedArea(name: string) {
+  clearEvent()
+  inventory.value = true
+  focus.value = undefined
+  resetMapSelection()
+  filters.value.district = name
+  filters.value.location = 'none'
+  mode.value = 'split'
+  mapView.value = undefined
+  void navigate('map')
+}
 function openPreviewMap() {
   inventory.value = true
   focus.value = undefined
@@ -211,7 +220,7 @@ function pageView(): MarketView {
     case 'overview': return 'summary'
     case 'activity': return 'activity'
     case 'analytics': return 'analytics'
-    case 'map': return !inventory.value ? 'activity' : bounds.value && mode.value !== 'list' ? 'viewport' : 'inventory'
+    case 'map': return !inventory.value ? 'activity' : bounds.value && mode.value !== 'list' && !neighborhood.value ? 'viewport' : 'inventory'
     case 'inventory': return inventory.value ? 'inventory' : 'activity'
     case 'watchlist': return 'watchlist'
   }
@@ -314,7 +323,8 @@ onUnmounted(() => {
   window.clearInterval(refreshAgain)
 })
 watch([filters, period, start, end, page, inventory, kind, percent, unread, watched], queueRefresh, { deep: true })
-watch([bounds, mode], () => { if (page.value === 'map') queueRefresh() })
+watch(bounds, () => { if (pageView() === 'viewport') queueRefresh() })
+watch(mode, () => { if (page.value === 'map' && !neighborhood.value) queueRefresh() })
 watch([selected, sale, () => data.value?.version], async ([id, buying], _, cleanup) => {
   if (id !== route.query.offer && !selectedEvent.value) eventId.value = ''
   selectedDetails.value = undefined
@@ -554,25 +564,14 @@ const list = computed(() =>
   page.value === 'watchlist' ? saved.value : inventory.value ? active.value : changed.value,
 )
 const mapped = (rows: AddressOffer[]) => rows.filter(mapOffer).length
-const areaNames = shallowRef<string[]>([])
-const areaError = ref(false)
-async function loadAreas() {
-  try {
-    const names = await fetchNeighborhoodNames()
-    if (!Array.isArray(names) || !names.length || !names.every((n) => typeof n === 'string')) throw Error()
-    areaNames.value = names
-    areaError.value = false
-  } catch {
-    areaError.value = true
-  }
-}
-watch(page, (p) => { if (p === 'map' && !areaNames.value.length) void loadAreas() }, { immediate: true })
-const changedAreas = computed(() => marketAreas(changed.value, areaNames.value))
-const activeAreas = computed(() => marketAreas(active.value, areaNames.value))
-const areas = computed(() => inventory.value ? activeAreas.value : changedAreas.value)
+watch([page, sale, accountId, isAuthenticated], ([section]) => {
+  if (section === 'map') void loadFacets()
+}, { immediate: true })
+const activeAreas = computed(() => marketAreas(active.value, boundaryNames))
+const changedAreas = computed(() => marketAreas(changed.value, boundaryNames))
 const results = computed(() => {
   if (!split.value) return list.value
-  if (neighborhood.value) return areas.value.get(neighborhood.value) ?? []
+  if (neighborhood.value) return districtResults(list.value, picked.value)
   return bounds.value ? mapResults(list.value, bounds.value, picked.value) : list.value
 })
 const inPanel = computed(() => split.value && !!resultsPane.value)
@@ -600,7 +599,6 @@ watch(selected, id => {
 }, { flush: 'post' })
 function coverage(rows: AddressOffer[], areas: Map<string, AddressOffer[]>) {
   const pins = mapped(rows)
-  if (!areaNames.value.length) return pins + ' pins · ' + (rows.length - pins) + ' without pins'
   const grouped = [...areas.values()].reduce((sum, group) => sum + group.length, 0)
   return pins + ' pins · ' + grouped + ' area only · ' + (rows.length - pins - grouped) + ' unmatched'
 }
@@ -668,7 +666,7 @@ function queryFor(section: string, navigating = false) {
     sale: sale.value, filters: filters.value, period: period.value, start: start.value, end: end.value,
     kind: kind.value, percent: percent.value, watched: watched.value, unread: unread.value,
     inventory: inventory.value, mode: mode.value, camera: mapView.value,
-    picked: picked.value, neighborhood: neighborhood.value,
+    picked: picked.value, neighborhood: '',
     selected: navigating ? '' : selected.value, event: eventId.value,
   }, section)
 }
@@ -703,7 +701,7 @@ watch(() => route.fullPath, (_, before) => {
     mode.value = state.mode
     mapView.value = state.camera
     picked.value = state.picked
-    neighborhood.value = state.neighborhood
+    if (!filters.value.district && state.neighborhood) filters.value.district = state.neighborhood
   }
   selected.value = state.selected
   eventId.value = state.event
@@ -862,10 +860,6 @@ watch(sharedQuery, query => {
           </div>
         </div>
         <NeighborhoodPrices v-if="sale && filters.district" :district="filters.district" :kind="filters.type" :version="data.version" />
-        <p v-if="areaError && page === 'map'" role="status" class="warning">
-          Neighborhood boundaries unavailable. Pins and lists still work.
-          <button @click="loadAreas">Retry</button>
-        </p>
         <div v-if="page === 'overview'" class="metrics">
           <button @click="showInventory">
             <span>Active now</span><strong>{{ active.length }}</strong
@@ -995,6 +989,9 @@ watch(sharedQuery, query => {
           v-if="page === 'analytics'"
           :market="data"
           :sale="sale"
+          @inventory="showInventory"
+          @map="openPreviewMap"
+          @area="browseUnpinnedArea"
           @day="day"
           @district="district"
         />
@@ -1073,10 +1070,11 @@ watch(sharedQuery, query => {
                   <h2 aria-live="polite">{{ results.length }} loaded offers</h2>
                   <small v-if="split && !neighborhood">In map view</small>
                 </div>
-                <button v-if="split && (neighborhood || picked)" class="map-choice" @click="resetMapSelection">
-                  {{ neighborhood ? neighborhood + ' · No exact pins' : 'Nearest to selection first' }} ×
+                <button v-if="split && (neighborhood || picked)" class="map-choice" @click="neighborhood ? chooseNeighborhood('') : resetMapSelection()">
+                  {{ neighborhood ? neighborhood + ' · All matching listings' : 'Nearest to selection first' }} ×
                 </button>
-                <p v-if="split && !results.length" class="foot">
+                <p v-if="split && neighborhood && !results.length && !busy" class="foot">No matches in this area with the current filters.</p>
+                <p v-else-if="split && !neighborhood && !results.length" class="foot">
                   {{ data.clusters?.length ? 'Zoom in or select a cluster.' : 'Move the map or zoom out.' }} <button @click="mode = 'list'">All filtered offers</button>
                 </p>
                 <div
@@ -1125,7 +1123,7 @@ watch(sharedQuery, query => {
               @area="filters.polygon = $event"
               :offers="list"
               :clusters="data.clusters"
-              :areas="areas"
+              :districts="districts"
               :neighborhood="neighborhood"
               @update:neighborhood="chooseNeighborhood"
               @viewport="updateViewport"

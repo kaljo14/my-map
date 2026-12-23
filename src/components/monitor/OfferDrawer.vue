@@ -6,7 +6,7 @@ import ComparableOffers from '@/components/ComparableOffers.vue'
 import ListingHistory from '@/components/ListingHistory.vue'
 import PriceEvent from '@/components/PriceEvent.vue'
 import { useOfferHistories } from '@/composables/useOfferHistories'
-import { onMounted, onUnmounted, ref, toRef, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, toRef, watch } from 'vue'
 import {
   addressLink,
   areaLabel,
@@ -32,6 +32,15 @@ const props = defineProps<{
 const { offerHistories, historyLoading, historyError, loadHistory, clearHistory } = useOfferHistories(toRef(props, 'sale'))
 watch([() => props.sale, () => props.offer.scraped_at], clearHistory)
 onUnmounted(clearHistory)
+const reviewedLocation = computed(() => {
+  if (!mapOffer(props.offer)) return
+  switch (props.offer.geo_source) {
+    case 'cadastre-id-v1':
+    case 'street-number-v1': return 'Reviewed building location'
+    case 'reviewed-group-v1': return 'Reviewed matching listing · approximate pin'
+    case 'property-point-v1': return 'Reviewed property page · approximate pin'
+  }
+})
 const note = defineModel<string>()
 defineEmits<{ close: []; star: []; locate: []; select: [o: AddressOffer] }>()
 const box = ref<HTMLDialogElement>()
@@ -51,7 +60,7 @@ onMounted(() => {
       <p>{{ rentLabel(offer, sale) }} · {{ areaLabel(offer) || 'Area unknown' }} · {{ offer.lifecycle }}</p>
       <p v-if="offer.missing_count && offer.lifecycle === 'active'">Missing from latest scan</p>
       <p>
-        {{ offer.resolution ? locationLabel(offer.resolution) : mapOffer(offer) ? 'Portal pin' : 'No pin' }}
+        {{ reviewedLocation ?? (offer.resolution ? locationLabel(offer.resolution) : mapOffer(offer) ? 'Portal pin' : 'No pin') }}
       </p>
       <p v-if="offer.hiddenPin">Portal pin hidden · {{ offer.hiddenPin }}</p>
       <div class="tools">

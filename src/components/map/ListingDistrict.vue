@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useLayerStore } from '@/stores/layerStore'
-import { districtKey, districtOptions, type Vertex } from '@/api/districts'
-import areas from '@/api/pinAreas.json' with { type: 'json' }
+import { districtBounds, listingDistricts } from '@/api/listingDistricts'
 import tiles from '@/api/tiles'
 import { pickingBuilding } from '@/composables/buildingPicker'
 import DistrictSelect from '@/components/ui/DistrictSelect.vue'
@@ -33,39 +32,21 @@ const names = computed(() =>
     ? layer.districts
     : layer.filtered.flatMap((o) => (o.neighborhood ? [o.neighborhood] : [])),
 )
-const lookup = computed(
-  () => new Map(districtOptions(names.value).map((n) => [districtKey(n), n])),
-)
-// The buffered outlines are used only for camera framing. Selection and
-// highlighting use the actual SofiaPlan vector tiles.
-const shapes = computed(() =>
-  (areas as [string, Vertex[][]][]).filter(
-    ([label]) =>
-      selected.value && districtKey(label) === districtKey(selected.value),
-  ),
-)
+const lookup = computed(() => listingDistricts(names.value, selected.value))
 watch(selected, (name) => {
   picking.value = false
   warning.value = ''
   if (!name) return
   const map = store.mapInstance
-  if (!map || shapes.value.length !== 1) {
+  const bounds = districtBounds(name)
+  if (!map || !bounds) {
     warning.value = 'No unique outline. Filtering by advertised name.'
     return
   }
-  const points = shapes.value[0]![1][0]!
-  const xs = points.map((p) => p[0]),
-    ys = points.map((p) => p[1])
-  map.fitBounds(
-    [
-      [Math.min(...xs), Math.min(...ys)],
-      [Math.max(...xs), Math.max(...ys)],
-    ],
-    { padding: 24, maxZoom: 14, duration: 450 },
-  )
+  map.fitBounds(bounds, { padding: 24, maxZoom: 14, duration: 450 })
 })
 watch(
-  [() => store.mapInstance, picking, selected],
+  [() => store.mapInstance, picking, selected, lookup],
   ([map, active, name], _, cleanup) => {
     if (!map || (!active && !name)) return
     function mount() {
@@ -77,7 +58,7 @@ watch(
         maxzoom: 14,
       })
       const base = { source: id, 'source-layer': source }
-      const label = shapes.value.length === 1 ? shapes.value[0]![0] : ''
+      const labels = [...lookup.value].filter(([, district]) => district === name).map(([label]) => label)
       map.addLayer({
         ...base,
         id,
@@ -86,7 +67,7 @@ watch(
           'fill-color': '#ee794f',
           'fill-opacity': [
             'case',
-            ['==', ['get', 'label'], label],
+            ['in', ['get', 'label'], ['literal', labels]],
             0.27,
             active ? 0.09 : 0,
           ],
@@ -100,7 +81,7 @@ watch(
           'line-color': '#dc6439',
           'line-width': [
             'case',
-            ['==', ['get', 'label'], label],
+            ['in', ['get', 'label'], ['literal', labels]],
             3,
             active ? 1 : 0,
           ],
@@ -126,7 +107,7 @@ watch(
       if (!active || !map || pickingBuilding(map)) return
       const label = e.features?.[0]?.properties?.label
       if (!label) return
-      const district = lookup.value.get(districtKey(label))
+      const district = lookup.value.get(label)
       if (!district) {
         warning.value =
           'No matching listings for ' +

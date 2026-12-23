@@ -3,6 +3,7 @@ import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { Map as LibreMap, Marker, NavigationControl } from 'maplibre-gl'
 import auth from '@/services/auth'
 import tiles from '@/api/tiles'
+import { listingDistricts, districtBounds } from '@/api/listingDistricts'
 import { isMarketTile } from '@/api/marketAreas'
 import Supercluster from 'supercluster'
 import { mapOffer, rentLabel, category, type AddressOffer } from '@/api/adresLocations'
@@ -15,7 +16,7 @@ const view = defineModel<{ center: Vertex; zoom: number }>('view')
 const props = defineProps<{
   offers: AddressOffer[]
   clusters?: MarketPage['clusters']
-  areas: Map<string, AddressOffer[]>
+  districts: string[]
   sale: boolean
   highlight: string
   flags: Map<string, string>
@@ -39,25 +40,32 @@ const ready = ref(false)
 let loadDeadline: ReturnType<typeof setTimeout>
 const markers: Marker[] = []
 const areaUnavailable = ref(false)
-const areaCount = computed(() => [...props.areas.values()].reduce((sum, rows) => sum + rows.length, 0))
-const groups = computed(() => [...props.areas].sort((a, b) => b[1].length - a[1].length))
+const boundaries = computed(() => listingDistricts(props.districts, neighborhood.value))
 const source = 'sofiaplan_neighborhoods_tiles'
 const layer = 'market-areas'
 function updateAreas() {
   if (!map || !map.getLayer(layer)) return
-  const names = [...props.areas.keys()]
+  const names = [...boundaries.value.keys()]
   map.setFilter(layer, ['in', ['get', 'label'], ['literal', names]])
   map.setFilter(layer + '-line', ['in', ['get', 'label'], ['literal', names]])
 }
 function highlightArea() {
   if (!map?.getLayer(layer)) return
-  const label = neighborhood.value
-  map.setPaintProperty(layer, 'fill-opacity', label ? ['case', ['==', ['get', 'label'], label], 0.46, 0.08] : 0.19)
-  map.setPaintProperty(layer + '-line', 'line-width', label ? ['case', ['==', ['get', 'label'], label], 3.5, 1] : 1.5)
+  const labels = [...boundaries.value].filter(([, name]) => name === neighborhood.value).map(([label]) => label)
+  map.setPaintProperty(layer, 'fill-opacity', labels.length ? ['case', ['in', ['get', 'label'], ['literal', labels]], 0.46, 0.08] : 0.19)
+  map.setPaintProperty(layer + '-line', 'line-width', labels.length ? ['case', ['in', ['get', 'label'], ['literal', labels]], 3.5, 1] : 1.5)
 }
-watch(neighborhood, highlightArea)
+const selectedBounds = computed(() => districtBounds(neighborhood.value))
+function frameArea() {
+  const bounds = selectedBounds.value
+  if (bounds) map?.fitBounds(bounds, { padding: 32, maxZoom: 14, duration: 450 })
+}
+watch(neighborhood, () => {
+  highlightArea()
+  if (neighborhood.value) frameArea()
+})
 function addAreas() {
-  if (!map || map.getSource(source) || !props.areas.size) return
+  if (!map || map.getSource(source)) return
   map.addSource(source, {
     type: 'vector',
     tiles: [tiles.getSofiaPlanNeighborhoodsTileUrlTemplate()],
@@ -80,28 +88,16 @@ function addAreas() {
   map.on('click', layer, (e) => {
     if (draft.value || (e.originalEvent.target as Element)?.closest('.pin')) return
     const name = e.features?.[0]?.properties?.label
-    if (props.areas.has(name)) neighborhood.value = name
+    const district = boundaries.value.get(name)
+    if (district) neighborhood.value = district
   })
   updateAreas()
   highlightArea()
 }
-let loaded = false
-watch(
-  () => props.areas,
-  () => {
-    if (neighborhood.value && !props.areas.has(neighborhood.value)) neighborhood.value = ''
-    if (loaded) {
-      addAreas()
-      updateAreas()
-    }
-  },
-)
-watch(
-  () => props.sale,
-  () => {
-    neighborhood.value = ''
-  },
-)
+watch(boundaries, () => {
+  updateAreas()
+  highlightArea()
+})
 const draft = ref<Vertex[] | null>(null)
 const outline = ref('')
 function project() {
@@ -259,7 +255,6 @@ onMounted(() => {
       clearTimeout(loadDeadline)
       ready.value = true
       error.value = false
-      loaded = true
       addAreas()
       draw()
     })
@@ -269,6 +264,7 @@ onMounted(() => {
       draw()
     })
     observer.observe(el.value!)
+    if (!view.value && neighborhood.value && !props.focus) frameArea()
     focusOffer()
     draw()
   } catch {
@@ -311,13 +307,14 @@ onBeforeUnmount(() => {
       <button v-else-if="polygon?.length" @click="emit('area', [])">Clear area</button>
       <button v-else @click="draft = []">Draw area</button>
     </div>
-    <div v-if="ready && areaCount && !draft" class="area-picker">
-      <select v-model="neighborhood" aria-label="Offers by neighborhood without pins">
-        <option value="">{{ areaCount }} · Neighborhood only</option>
-        <option v-for="[name, rows] in groups" :key="name" :value="name">
-          {{ name }} · {{ rows.length }}
+    <div v-if="ready && districts.length && !draft" class="area-picker">
+      <select v-model="neighborhood" aria-label="Listings by neighborhood or town">
+        <option value="">All neighborhoods and towns</option>
+        <option v-for="name in districts" :key="name" :value="name">
+          {{ name }}
         </option>
       </select>
+      <small v-if="neighborhood && !selectedBounds">Filtered by name · no unique outline</small>
       <small v-if="areaUnavailable" role="status">Boundaries unavailable · use the menu</small>
     </div>
     <span v-if="error" class="map-error" role="status">Basemap unavailable · use the list</span>

@@ -7,7 +7,8 @@ const aliases: Record<string, string> = {
   gardovaglava: 'mtgardovaglava',
   bunkera: 'vzbunkera',
   bankya: 'grbankya',
-  krivinavillage: 'skrivina',
+  buhovo: 'grbuhovo',
+  noviiskar: 'grnoviiskar',
   suhareka: 'suhatareka',
   levtolstoy: 'tolstoy',
   manastirskilivadieast: 'manastirskilivadiiztok',
@@ -21,6 +22,20 @@ const aliases: Record<string, string> = {
   durvenitsa: 'darvenitsa',
   hadjidimitar: 'hadzhidimitar',
 }
+// Bare village names from older links and saved searches must match the
+// municipality's canonical labels. Keep qualified villa zones separate.
+for (const name of [
+  'balsha', 'bistritsa', 'busmantsi', 'vladaya', 'voynegovtsi', 'voluyak',
+  'german', 'gornibogrov', 'gornilozen', 'dobroslavtsi', 'dolnibogrov',
+  'dolnilozen', 'dolnipasarel', 'zheleznitsa', 'zhelyava', 'zhiten',
+  'ivanyane', 'kazichene', 'klisura', 'kokalyane', 'krivina', 'kubratovo',
+  'katina', 'lokorsko', 'malobuchino', 'mirovyane', 'mramor', 'marchaevo',
+  'negovan', 'pancharevo', 'podgumer', 'svetovrachene', 'chepintsi', 'yana',
+]) {
+  aliases[name] = 's' + name
+  aliases[name + 'village'] = 's' + name
+}
+
 const latin = Object.fromEntries(
   [...'абвгдежзийклмнопрстуфхцчшщъьюя'].map((letter, i) => [
     letter,
@@ -34,6 +49,8 @@ export function districtKey(name: string) {
     .trim()
     .toLowerCase()
     .replace(/^(ж\.?\s*к|кв)(?:\.\s*|\s+)/u, '')
+    .replace(/^(?:село|village(?: of)?)\s+/u, 's')
+    .replace(/^(?:град|city)\s+/u, 'gr')
     .replace(/[а-я]/gu, (c) => latin[c] ?? c)
     .replace(/(\d)[.\s-]+(?=\d)/gu, '$1_')
     .replace(/[.\s-]/gu, '')

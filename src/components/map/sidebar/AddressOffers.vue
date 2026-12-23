@@ -86,10 +86,9 @@ watch([() => layer.sale, () => layer.oblast], () => {
   query.value = '';
   tab.value = layer.oblast ? 'inventory' : 'map';
 });
-watch(() => layer.filters.district, name => {
-  if (layer.oblast) return;
-  if (name && tab.value === 'map') tab.value = 'inventory';
-  if (!name && tab.value === 'inventory') tab.value = 'map';
+watch(() => layer.oblast ? layer.filters.settlement : layer.filters.district, name => {
+  if (name && (tab.value === 'map' || tab.value === 'unplaced')) tab.value = 'inventory';
+  if (!layer.oblast && !name && tab.value === 'inventory') tab.value = 'map';
 });
 const globalSearch = computed(() => tab.value === 'unplaced' || tab.value === 'inventory');
 const limit = ref(50);
