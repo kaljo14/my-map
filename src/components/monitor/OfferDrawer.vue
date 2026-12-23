@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import MapLoader from '@/components/ui/MapLoader.vue'
 import OfferPhoto from '@/components/OfferPhoto.vue'
+import SaleInspection from '@/components/map/SaleInspection.vue'
+import ComparableOffers from '@/components/ComparableOffers.vue'
 import ListingHistory from '@/components/ListingHistory.vue'
 import PriceEvent from '@/components/PriceEvent.vue'
 import { useOfferHistories } from '@/composables/useOfferHistories'
@@ -26,7 +28,6 @@ const props = defineProps<{
   sale: boolean
   starred: boolean
   similar: AddressOffer[]
-  nearby: AddressOffer[]
 }>()
 const { offerHistories, historyLoading, historyError, loadHistory, clearHistory } = useOfferHistories(toRef(props, 'sale'))
 watch([() => props.sale, () => props.offer.scraped_at], clearHistory)
@@ -82,12 +83,8 @@ onMounted(() => {
           {{ portalName(o.source) }} · {{ rentLabel(o, sale) }}
         </button>
       </template>
-      <template v-if="nearby.length">
-        <h3>Same type in {{ offer.neighborhood }}</h3>
-        <button v-for="o in nearby" :key="o.source + ':' + o.offer_id" @click="$emit('select', o)">
-          {{ portalName(o.source) }} · {{ areaLabel(o) }} · {{ rentLabel(o, sale) }}
-        </button>
-      </template>
+      <SaleInspection v-if="sale" :offer="offer" />
+      <ComparableOffers v-if="offer.lifecycle === 'active'" :offer="offer" :sale="sale" />
       <h3>Asking history</h3>
       <MapLoader v-if="detailsLoading" variant="inline" :label="$t('loading.history')" />
       <div class="line" v-for="p in offer.history" :key="p.observed_at">

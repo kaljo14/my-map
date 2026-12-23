@@ -156,7 +156,7 @@ export function matches(o: AddressOffer, f: Filters) {
   )
 }
 
-export type MarketView = 'summary' | 'activity' | 'inventory' | 'archive' | 'no-pin' | 'viewport' | 'analytics' | 'detail' | 'version' | 'watchlist' | 'facets' | 'areas'
+export type MarketView = 'summary' | 'activity' | 'inventory' | 'archive' | 'no-pin' | 'viewport' | 'analytics' | 'detail' | 'version' | 'watchlist' | 'facets' | 'areas' | 'comparables'
 export type MarketCursor = Record<string, string>
 export interface MarketTrend {
   source: Portal
@@ -170,6 +170,10 @@ export interface MarketTrend {
 }
 export interface MarketPage extends Market {
   trends?: MarketTrend[]
+  comparison?: {
+    district: string; category: string; area: number; vat: string; rate: number
+    sample: number; median: number | null; latest: string | null
+  } | null
   observed_at?: string | null
   version?: string
   next_event?: MarketCursor

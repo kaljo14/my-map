@@ -3,6 +3,7 @@ import { ref } from 'vue'
 export const isLoaded = ref(false)
 export const isAuthenticated = ref(false)
 export const userProfile = ref<{
+  id?: string
   username: string
   email: string
   firstName: string
@@ -15,6 +16,7 @@ export function syncAuthState(signedIn: boolean, user: any, loaded: boolean) {
   isAuthenticated.value = signedIn
   if (user) {
     userProfile.value = {
+      id: user.id,
       username: user.username ?? user.fullName ?? '',
       email: user.primaryEmailAddress?.emailAddress ?? '',
       firstName: user.firstName ?? '',

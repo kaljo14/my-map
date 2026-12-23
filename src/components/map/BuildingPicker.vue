@@ -11,6 +11,9 @@
         <RentalReview
           :key="review.source + ':' + review.offer_id"
           :offer="review"
+          :sale="rentals.sale"
+          :refresh="refreshReview"
+          @end="rentals.inspect()"
           :building="cadastralBuilding"
           :units="panel?.units"
           :unit="panel?.unit"
@@ -182,7 +185,12 @@ const selected = shallowRef<Location>();
 const missed = ref(false);
 const currentPin = computed(() => selected.value!);
 const scroll = ref<HTMLElement>();
-const rentals = useLayerStore().adresLocations;
+const layers = useLayerStore();
+const rentals = layers.adresLocations;
+async function refreshReview() {
+  await rentals.refresh(layers.mapInstance, true);
+  return !rentals.failed;
+}
 const review = computed(() => rentals.currentOffer);
 const prospects = computed(() =>
   !rentals.sale && rentals.showAdresLocations && cadastralBuilding.value && !panel.value?.unit
@@ -250,6 +258,7 @@ async function showPin() {
     navigationStatus.value = 'Portal pin hidden · ' + o.hiddenPin;
     return;
   }
+  if (rentals.sale && o?.lat == null) return;
   if (o?.source && o.lat == null) {
     const task = new AbortController();
     navigation = task;

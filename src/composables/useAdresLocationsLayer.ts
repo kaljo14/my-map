@@ -59,11 +59,11 @@ export function useAdresLocationsLayer() {
     const unplacedCount = computed(() => snapshot.value?.unplaced);
     const inventoryCount = computed(() => snapshot.value?.active ?? 0);
     const matchInventory = computed(() => [...all.value, ...unplaced.value]);
-    const request = ref<{source?:Portal; id:number; candidate?:string}>();
+    const request = shallowRef<{source?:Portal; id:number; candidate?:string; saleOffer?:AddressOffer}>();
     const currentOffer = computed(() => showAdresLocations.value && request.value
-        ? filtered.value.find(o=>o.offer_id===request.value!.id && o.source===request.value!.source) : undefined);
+        ? request.value.saleOffer ?? filtered.value.find(o=>o.offer_id===request.value!.id && o.source===request.value!.source) : undefined);
     function inspect(offer?:AddressOffer, candidate?:string) {
-        request.value = offer ? {source:offer.source, id:offer.offer_id, candidate} : undefined;
+        request.value = offer ? {source:offer.source, id:offer.offer_id, candidate, saleOffer:sale.value ? offer : undefined} : undefined;
     }
     const observedAt = ref<string | null>(null);
     const failed = ref(false);
@@ -351,6 +351,7 @@ export function useAdresLocationsLayer() {
             const next = await fetchMarketPage(sale.value, 'viewport', params, controller.signal);
             if (mapRequest !== controller || controller.signal.aborted) return;
             if (snapshot.value?.version !== next.version) {
+                if (request.value?.saleOffer) inspect();
                 extra.value = {};
                 clearHistory();
             }

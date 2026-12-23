@@ -6,6 +6,8 @@ import { useLayerStore } from '@/stores/layerStore';
 import { locationLabel, areaLabel, portalName, rentLabel, addressLink, sofiaDate, matchListings, type AddressOffer } from '@/api/adresLocations';
 
 import { eventType, key, type Event as MarketEvent } from '@/api/monitor';
+import SaleInspection from '@/components/map/SaleInspection.vue'
+import ComparableOffers from '@/components/ComparableOffers.vue'
 import ListingHistory from '@/components/ListingHistory.vue';
 import PriceEvent from '@/components/PriceEvent.vue';
 import { mapResults, offerId, type Bounds } from '@/api/mapResults';
@@ -26,6 +28,13 @@ watch([extraView, extraPage, layer.filters, () => layer.hasSnapshot, () => layer
 function selectTab(id: Tab) {
   tab.value = id;
 }
+let inspection: AbortController | undefined;
+function beginInspection() {
+  inspection?.abort();
+  inspection = new AbortController();
+  return inspection;
+}
+watch([tab, layer.filters, () => layer.sale, () => layer.showAdresLocations], () => inspection?.abort());
 const bounds = shallowRef<Bounds>();
 const rows = ref<HTMLElement>();
 const onMap = computed(() => mapResults(layer.listings, bounds.value, layer.picked));
@@ -200,6 +209,8 @@ function locate(o: AddressOffer) {
                 Possible match · {{ portalName(candidate.source) }} ↗
               </a>
             </template>
+            <SaleInspection v-if="layer.sale && tab !== 'archive'" :offer="o" :begin="beginInspection" @inspect="layer.inspect($event)" />
+            <ComparableOffers v-if="tab !== 'archive' && o.lifecycle === 'active'" :offer="o" :sale="layer.sale" />
             <ListingHistory v-for="ad in [o, ...(o.other_listings ?? [])]" :key="key(ad)"
               :label="o.other_listings?.length ? portalName(ad.source) + ' #' + ad.offer_id + ' · Price history' : 'Price history'"
               :sale="layer.sale" :history="layer.offerHistories.get(key(ad))"

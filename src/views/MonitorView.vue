@@ -302,7 +302,7 @@ onUnmounted(() => {
 })
 watch([filters, period, start, end, page, inventory, kind, percent, unread, watched], queueRefresh, { deep: true })
 watch([bounds, mode], () => { if (page.value === 'map') queueRefresh() })
-watch([selected, sale], async ([id, buying], _, cleanup) => {
+watch([selected, sale, () => data.value?.version], async ([id, buying], _, cleanup) => {
   if (selectedEvent.value && key(selectedEvent.value) !== id) selectedEvent.value = undefined
   selectedDetails.value = undefined
   detailsLoading.value = false
@@ -1066,21 +1066,10 @@ function district(d: string) {
         <Teleport v-if="current" :disabled="!inPanel" :to="resultsPane || 'body'">
           <OfferDrawer
             :inline="inPanel"
-            :key="selected"
+            :key="selected + '/' + data.version"
             :offer="current"
             :details-loading="detailsLoading"
             :selected-event="selectedEvent"
-            :nearby="
-              offers
-                .filter(
-                  (o) =>
-                    o.neighborhood &&
-                    o.neighborhood === current?.neighborhood &&
-                    category(o) === category(current!) &&
-                    key(o) !== selected,
-                )
-                .slice(0, 5)
-            "
             :sale="sale"
             :events="selectedDetails?.events ?? data.events.filter((e) => key(e) === selected)"
             :starred="prefs.stars.includes(selected)"

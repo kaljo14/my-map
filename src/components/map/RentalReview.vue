@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SaleChoice from './SaleChoice.vue'
 import MapLoader from '@/components/ui/MapLoader.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import {
@@ -16,17 +17,17 @@ import {
   type CadastralBuildingKey,
   type CadastralUnit,
 } from '@/api/cadastre'
-import { useLayerStore } from '@/stores/layerStore'
 
 const props = defineProps<{
   offer: AddressOffer
+  sale?: boolean
+  inline?: boolean
+  refresh?: () => Promise<boolean>
   building?: CadastralBuildingKey
   units?: CadastralUnit[]
   unit?: CadastralUnit
 }>()
-const emit = defineEmits<{ open: [PropertyHit, string?]; choose: [string]; pin: [] }>()
-const store = useLayerStore()
-const layer = store.adresLocations
+const emit = defineEmits<{ open: [PropertyHit, string?]; choose: [string]; pin: []; end: [] }>()
 const local = import.meta.env.VITE_LOCAL_GUEST === true
 const match = computed(() => props.offer.resolution!)
 const selected = computed(() =>
@@ -131,9 +132,9 @@ async function save() {
         unit_id: action.value === 'confirm' ? props.unit?.id : undefined,
       }),
     })
-    if (response.ok || response.status === 409) await layer.refresh(store.mapInstance)
+    const refreshed = (response.ok || response.status === 409) && await props.refresh?.()
     message.value = response.ok
-      ? layer.failed
+      ? !refreshed
         ? 'Saved. Refresh to reload offers.'
         : 'Decision saved.'
       : response.status === 403
@@ -156,13 +157,14 @@ async function save() {
       <a :href="addressLink(offer.url)" target="_blank" rel="noopener noreferrer"
         >{{ portalName(offer.source) }} ↗</a
       >
-      <button @click="layer.inspect()">End review</button>
+      <button v-if="!inline" @click="emit('end')">End review</button>
     </div>
-    <strong>{{ offer.property_type }} · {{ areaLabel(offer) }} · {{ rentLabel(offer) }}</strong>
+    <strong>{{ offer.property_type }} · {{ areaLabel(offer) }} · {{ rentLabel(offer, sale) }}</strong>
     <span
       >{{ offer.neighborhood || 'Sofia' }}{{ offer.floor != null ? ' · Floor ' + offer.floor : '' }} ·
       {{ locationLabel(match) }}</span
     >
+    <small v-if="sale && match.candidates.length">Approximate portal pin · Up to 25 candidates within 25 m. No unit confirmed.</small>
     <small v-if="match.shared">Other offers share this pin.</small>
     <small v-if="match.building_id">Linked to {{ match.unit_id || match.building_id }}</small>
     <small v-else-if="offer.hiddenPin">Search by published address or ID, or select a building.</small>
@@ -173,9 +175,9 @@ async function save() {
       >No portal pin. Search by published address or ID, or select a building.</small
     >
     <div class="line" v-else>
-      <button @click="emit('pin')">Original pin</button>
+      <button v-if="!inline" @click="emit('pin')">Original pin</button>
       <small>{{
-        match.candidates.length ? 'Amber outlines · unverified' : 'No candidate within 25 m'
+        match.candidates.length ? (inline ? 'Unverified candidates' : 'Amber outlines · unverified') : 'No candidate within 25 m'
       }}</small>
     </div>
     <select
@@ -219,7 +221,8 @@ async function save() {
       v-if="match.status !== 'land' && building && !selected && match.building_id !== building.building_id"
       >Manually selected building outside the shortlist.</small
     >
-    <small v-if="!sameVersion">Dataset changed. Refresh rentals before reviewing.</small>
+    <small v-if="!sameVersion">Dataset changed. Refresh the listing before reviewing.</small>
+    <SaleChoice v-if="sale && match.status !== 'land'" :offer="offer" :building="building" @open="emit('open', $event)" />
     <small v-if="unit">{{ evidence(unit) }}</small>
     <details v-else-if="hints.length" class="hints">
       <summary>{{ hints.length }} within 3% of listed area · unverified</summary>
@@ -228,7 +231,7 @@ async function save() {
       </button>
     </details>
     <details
-      v-if="local && match.status !== 'land' && sameVersion && (building || match.revision)"
+      v-if="!sale && local && refresh && match.status !== 'land' && sameVersion && (building || match.revision)"
       class="decision"
     >
       <summary>Review decision{{ match.rejected ? ' · ' + match.rejected + ' rejected' : '' }}</summary>

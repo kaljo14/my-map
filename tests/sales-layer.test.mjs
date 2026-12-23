@@ -231,3 +231,42 @@ test('grouped ads with the same external ID load independently and reject missin
     assert.equal(layer.offerHistories.value.get('address:1')[0].price_eur, 500);
     assert.equal(layer.historyError.has('imot:1'), true);
 });
+
+test('sale building review survives a viewport change without changing original pins or leaking to rentals', async t => {
+    const layer = useAdresLocationsLayer();
+    const map = stubMap();
+    t.mock.method(http, 'get', async () => response('viewport', snapshot([offer])));
+    const unplaced = { ...offer, offer_id: 8, lat: null, lng: null,
+        resolution: { status: 'unlocated', version: 'v', candidates: [] } };
+    await layer.toggleAdresLocations(map, true);
+    layer.inspect(unplaced);
+    assert.deepEqual(layer.currentOffer.value, unplaced);
+    await layer.refresh(map, true);
+    assert.deepEqual(layer.currentOffer.value, unplaced);
+    assert.deepEqual(layer.listings.value, [offer]);
+    await layer.toggleAdresLocations(map, false);
+    assert.equal(layer.currentOffer.value, undefined);
+});
+
+test('personal sale choices are account and listing scoped, never a unit match, and expire on new evidence', async () => {
+    const { saleChoice, saleChoiceKey } = await import('../src/api/saleChoice.ts');
+    const ad = { ...offer, lifecycle: 'active', resolution: { version: 'v', fingerprint: 'a', status: 'needs_review' } };
+    const saved = JSON.stringify({ version: 'v', fingerprint: 'a', id: '1.2.3.4' });
+    assert.equal(saleChoice(ad, saved), '1.2.3.4');
+    assert.equal(saleChoice(ad, saved.replace('1.2.3.4', '1.2.3.4.5')), undefined);
+    assert.notEqual(saleChoiceKey('a', ad), saleChoiceKey('b', ad));
+    assert.notEqual(saleChoiceKey('a', ad), saleChoiceKey('a', { ...ad, source: 'imoti' }));
+    assert.equal(saleChoice({ ...ad, lifecycle: 'withdrawn' }, saved), undefined);
+    for (const change of [{ fingerprint: 'b' }, { version: 'v2' }, { status: 'land' }]) {
+        assert.equal(saleChoice({ ...ad, resolution: { ...ad.resolution, ...change } }, saved), undefined);
+    }
+    assert.equal(ad.resolution.building_id, undefined);
+});
+
+test('market categories normalize large Sofia apartment comparables consistently', async () => {
+    const { category } = await import('../src/api/adresLocations.ts');
+    for (const property_type of ['Многостаен', 'Многостаен апартамент', 'Large apartments'])
+        assert.equal(category({ property_type }), 'Large apartment');
+    for (const property_type of ['Четиристаен апартамент', '3-bedroom apartments'])
+        assert.equal(category({ property_type }), '3-bedroom apartment');
+});

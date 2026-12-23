@@ -31,6 +31,8 @@ export function category(o: AddressOffer) {
     const types: Record<string, string> = {
         'Едностаен апартамент': 'Studio', 'Двустаен апартамент': '1-bedroom apartment',
         'Тристаен апартамент': '2-bedroom apartment', '1-bedroom apartments': '1-bedroom apartment',
+        'Четиристаен апартамент': '3-bedroom apartment', '3-bedroom apartments': '3-bedroom apartment',
+        'Многостаен апартамент': 'Large apartment', 'Многостаен': 'Large apartment',
         '2-bedroom apartments': '2-bedroom apartment', 'Large apartments': 'Large apartment',
         'Магазин': 'Shop', 'Офис': 'Office', Offices: 'Office',
         'Цех/Склад': 'Workshop / warehouse', 'Парцел/Терен': 'Land', 'Офис Сграда/Търговски център': 'Commercial building' };
