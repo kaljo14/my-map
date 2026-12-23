@@ -1,28 +1,82 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, defineAsyncComponent, ref } from 'vue'
+import { useMarketHistory } from './useMarketHistory'
+import MarketDistribution from './MarketDistribution.vue'
+import type { Portal } from '@/api/adresLocations'
 import { portalName, sofiaDate } from '@/api/adresLocations'
 import { neighborhoodCoverage } from '@/api/marketAreas'
 import { boundaryNames } from '@/api/listingDistricts'
 import { type MarketPage } from '@/api/monitor'
 
-const props = defineProps<{ market: MarketPage; sale: boolean }>()
-defineEmits<{ inventory: []; map: []; area: [name: string]; day: [day: string]; district: [name: string] }>()
+import { analyticsCsv, analyticsRows, observedTotal, type AnalyticsRange, type Movement } from '@/api/analytics'
+
+const MarketTimeline = defineAsyncComponent(() => import('./MarketTimeline.vue'))
+const NeighborhoodAnalytics = defineAsyncComponent(() => import('./NeighborhoodAnalytics.vue'))
+const props = defineProps<{
+  market: MarketPage
+  sale: boolean
+  portalCount: number
+  range?: AnalyticsRange
+  previous?: MarketPage
+  priorRange?: AnalyticsRange
+  historyQuery?: URLSearchParams
+  priorHistoryQuery?: URLSearchParams
+  comparing: boolean
+  comparisonFailed: boolean
+}>()
+const compare = defineModel<boolean>('compare')
+defineEmits<{
+  inventory: []; map: []; area: [name: string]; day: [day: string]; district: [name: string]
+  event: [day: string, kind: string]; activity: [kind: string]
+  offer: [id: string]; category: [name: string]
+}>()
 
 const coverage = computed(() => props.market.listing_coverage)
 const number = new Intl.NumberFormat('en-GB')
 const percent = new Intl.NumberFormat('en-GB', { style: 'percent', maximumFractionDigits: 1 })
 
-const days = computed(() => {
-  const counts = { new: 0, withdrawn: 0, cut: 0, increase: 0 }
-  const rows = new Map((props.market.scan_days ?? []).map(scan => [scan.day, { ...counts, ...scan }]))
-  for (const { day, label, count } of props.market.daily ?? []) {
-    const row = rows.get(day) ?? { ...counts, day, completed: 0, portals: 0, baselines: 0 }
-    if (label === 'new' || label === 'withdrawn' || label === 'cut' || label === 'increase') row[label] += count
-    rows.set(day, row)
+const { rows: history, status, reload } = useMarketHistory(
+  () => props.market.coverage ? props.historyQuery : undefined, () => props.sale)
+const { rows: priorHistory, status: priorStatus, reload: reloadPrior } = useMarketHistory(
+  () => props.previous?.coverage ? props.priorHistoryQuery : undefined, () => props.sale)
+const selectedSource = ref<Portal>()
+const sources = computed(() => {
+  const valid = new Map<Portal, number>()
+  for (const row of [...history.value, ...priorHistory.value]) {
+    valid.set(row.source, (valid.get(row.source) ?? 0) + (row.gap ? 0 : 1))
   }
-  return [...rows.values()].sort((a, b) => b.day.localeCompare(a.day))
+  return [...valid.keys()].sort((a,b) => valid.get(b)! - valid.get(a)!)
 })
-const peak = computed(() => Math.max(1, ...days.value.map((d) => d.cut + d.increase)))
+const source = computed(() => selectedSource.value && sources.value.includes(selectedSource.value)
+  ? selectedSource.value : sources.value[0])
+const selectedHistory = computed(() => history.value.filter(row => row.source === source.value))
+const days = computed(() => analyticsRows(props.market, props.range, selectedHistory.value))
+const priorDays = computed(() => props.previous && props.priorRange
+  ? analyticsRows(props.previous, props.priorRange, priorHistory.value.filter(row => row.source === source.value)) : undefined)
+const observed = computed(() => days.value.filter(d => d.completed))
+const comparable = computed(() => {
+  const previous = priorDays.value
+  return previous?.length && previous.length === days.value.length &&
+    previous.every((row, i) => row.completed && !row.baselines && !days.value[i]?.baselines &&
+      row.portals === props.portalCount && row.portals === days.value[i]?.portals)
+})
+const movementLabels: Record<Movement, string> = {
+  new: 'First seen', withdrawn: 'Withdrawn', cut: 'Price cuts', increase: 'Price rises', relisted: 'Relisted',
+}
+const cards = computed(() => (Object.keys(movementLabels) as Movement[]).map(key => {
+  const current = observedTotal(days.value, key)
+  const prior = priorDays.value ? observedTotal(priorDays.value, key) : null
+  const delta = comparable.value && current != null && prior != null ? current - prior : null
+  return { key, title: movementLabels[key], current, prior, delta }
+}))
+function download() {
+  const file = new Blob(['\ufeff', analyticsCsv(days.value, props.sale, source.value)], { type: 'text/csv;charset=utf-8' })
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(file)
+  a.download = `sofia-${props.sale ? 'sales' : 'rentals'}-${days.value[0]?.day}-${days.value.at(-1)?.day}.csv`
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+}
 const scans = computed(() => props.market.scans)
 const peakScan = computed(() => Math.max(1, ...scans.value.map((s) => s.total ?? 0)))
 const districts = computed(() => props.market.districts ?? [])
@@ -32,10 +86,142 @@ const gapLabels = {
   single: 'Choose two different dates to compare prices.',
   sparse: 'Incomplete listing snapshots. This portal is excluded.',
   scope: 'Collection coverage changed between these dates.',
+  unsupported: 'Historical pin, drawn area and watch filters are unavailable.',
 }
 const pricing = computed(() => props.market.pricing)
+const format = (n?: number | null) => n == null ? '—' : number.format(n)
+const active = computed(() => coverage.value?.active ?? pricing.value?.offers)
+const unit = computed(() => props.sale ? '€/m²' : '€/m²/month')
+const busiest = computed(() => districts.value.filter(d => d.n >= 10 && d.median != null)
+  .sort((a,b) => b.count - a.count)[0])
 </script>
 <template>
+  <div class="analytics">
+    <div class="toolbar">
+      <h2>Market overview</h2>
+      <label v-if="range"><input v-model="compare" type="checkbox" /> Compare previous period</label>
+      <button type="button" :disabled="!days.length || status === 'loading'" @click="download">Export daily CSV ↓</button>
+    </div>
+    <div class="snapshot" :class="{ expanded: pricing?.total_n != null }">
+      <button @click="$emit('inventory')">
+        Active listings ↗
+        <b>{{ format(active) }}</b>
+        <small>Latest inventory · All dates</small>
+      </button>
+      <button @click="$emit('inventory')">
+        {{ pricing?.median != null ? 'Median' : 'Middle 50%' }} · {{ unit }} ↗
+        <b v-if="pricing?.median != null">{{ format(pricing.median) }}</b>
+        <b v-else>{{ format(pricing?.low) }} – {{ format(pricing?.high) }}</b>
+        <small>{{ format(pricing?.priced) }} priced · VAT may vary</small>
+      </button>
+      <button v-if="pricing?.total_n != null" @click="$emit('inventory')">
+        {{ sale ? 'Median asking price' : 'Median monthly rent' }} ↗
+        <b>{{ pricing.total_median == null ? '—' : '€' + format(pricing.total_median) }}</b>
+        <small>{{ format(pricing.total_n) }} fixed EUR asks</small>
+      </button>
+      <button @click="$emit('inventory')">
+        Median observed span ↗
+        <b>{{ pricing?.span === 0 ? 'Under 1 day' : `${format(pricing?.span)} days` }}</b>
+        <small>First to last observation, including gaps</small>
+      </button>
+    </div>
+    <div class="toolbar">
+      <h2>Market activity</h2>
+      <small>{{ days[0]?.day }} – {{ days.at(-1)?.day }} · Sofia · {{ observed.length }} of {{ days.length }} days with scans</small>
+    </div>
+    <p v-if="!observed.length" role="status">No completed scans for this period. Try a longer period or check portal coverage.</p>
+    <p v-else-if="observed.length < days.length">Partial coverage. Counts include observed edits only. Blank dates lack comparable observations.</p>
+    <div class="movement">
+      <button v-for="card in cards" :key="card.key" :disabled="card.current == null"
+        @click="$emit('activity', card.key)">
+        {{ card.title }} ↗
+        <b>{{ format(card.current) }}</b>
+        <small v-if="priorDays">Previous: {{ format(card.prior) }}
+          <template v-if="card.delta != null"> · {{ card.delta > 0 ? '+' : '' }}{{ format(card.delta) }}</template>
+        </small>
+      </button>
+    </div>
+    <small>Price edits count separately. Withdrawals do not confirm a transaction.</small>
+    <details v-if="market.reductions?.length">
+      <summary>Largest price cuts · {{ market.reductions.length }} listings</summary>
+      <p>Largest single reduction for each listing in the selected period. Open a listing to review its history.</p>
+      <button v-for="r in market.reductions" :key="`${r.portal}:${r.external_id}`" class="stat"
+        @click="$emit('offer', `${r.portal}:${r.external_id}`)">
+        {{ format(r.largest) }}% · {{ r.neighborhood || 'Sofia' }} · {{ portalName(r.portal) }} #{{ r.external_id }}
+        · {{ r.edits }} {{ r.edits === 1 ? 'cut' : 'cuts' }} ↗
+      </button>
+    </details>
+    <p v-if="comparing" role="status">Loading previous period…</p>
+    <p v-else-if="comparisonFailed" role="alert">Comparison unavailable. Toggle comparison to retry.</p>
+    <p v-else-if="priorDays">Previous: {{ priorDays[0]?.day }} – {{ priorDays.at(-1)?.day }} ·
+      {{ priorDays.filter(d => d.completed).length }} days with scans.
+      <template v-if="!comparable">Differences hidden because coverage is incomplete or varies.</template>
+    </p>
+    <div class="toolbar">
+      <h2>History</h2>
+      <label v-if="sources.length">Price &amp; inventory portal
+        <select :value="source" @change="selectedSource = ($event.target as HTMLSelectElement).value as Portal">
+          <option v-for="id in sources" :key="id" :value="id">{{ portalName(id) }}</option>
+        </select>
+      </label>
+    </div>
+    <small v-if="!market.coverage">Historical price and inventory data are unavailable on this API version. Activity is shown below.</small>
+    <p v-else-if="status === 'loading' || priorStatus === 'loading'" role="status">Loading portal snapshots…</p>
+    <p v-else-if="status === 'failed' || priorStatus === 'failed'" role="alert">
+      Some portal snapshots could not load.
+      <button @click="status === 'failed' ? reload() : reloadPrior()">Retry history</button>
+    </p>
+    <small v-if="selectedHistory.some(row => row.gap === 'unsupported')">{{ gapLabels.unsupported }}</small>
+    <small v-else-if="source">Price and inventory use {{ portalName(source) }}’s last complete daily snapshot, before duplicate grouping.
+      {{ selectedHistory.filter(row => !row.gap).length }} usable days. Missing, incomplete or changed collection scopes leave gaps.
+      Activity uses all selected portals. Select a day to open its activity.</small>
+    <MarketTimeline :rows="days" :previous="priorDays" :sale="sale" :show-history="!!market.coverage"
+      @day="$emit('day', $event)" @event="(date, kind) => $emit('event', date, kind)" />
+    <MarketDistribution v-if="market.histogram?.length || market.vat?.length" :market="market" :unit="unit" @category="$emit('category', $event)" />
+    <button v-if="busiest" class="insight" @click="$emit('district', busiest.name)">
+      Largest inventory among neighborhoods with at least 10 priced listings: <b>{{ busiest.name }}</b> ·
+      {{ format(busiest.count) }} active · median {{ format(busiest.median) }} {{ unit }} ({{ format(busiest.n) }} priced) ↗
+    </button>
+    <NeighborhoodAnalytics :market="market" :sale="sale" :source="source" :history-query="historyQuery"
+      :has-activity="cards.some(c => c.current != null)" @district="$emit('district', $event)" />
+    <details v-if="market.trends?.length">
+      <summary>Same-listing price changes by portal</summary>
+      <p>Median net change in fixed EUR asks, including unchanged ads. Cuts and rises count separate edits.
+        Property filters apply to both snapshots. Each portal compares its last complete scans on the first and last Sofia dates.</p>
+      <details v-for="trend in market.trends" :key="trend.source">
+        <summary>
+          {{ portalName(trend.source) }} · {{ trend.first_day }} → {{ trend.last_day }} ·
+          {{ trend.gap ? gapLabels[trend.gap] : `${trend.districts.length} comparable districts` }}
+          <span v-if="trend.missing_days"> · {{ trend.missing_days }} days without scans</span>
+        </summary>
+        <p v-if="trend.first_at && trend.last_at">{{ sofiaDate(trend.first_at) }} → {{ sofiaDate(trend.last_at) }} Sofia</p>
+        <div class="scanlog">
+          <button v-for="d in trend.districts" :key="d.district" class="stat trend" @click="$emit('district', d.district)">
+            <b>{{ d.district }} ↗</b>
+            <strong>{{ d.median_net > 0 ? '+' : '' }}{{ d.median_net }}% net</strong>
+            <span>{{ d.sample }} matched · {{ d.cuts }} cuts · {{ d.rises }} rises</span>
+          </button>
+        </div>
+      </details>
+    </details>
+    <details>
+      <summary>Data quality &amp; scan history · {{ scans.length }} recent scans</summary>
+      <h3>Daily scan coverage</h3>
+      <p v-for="portal in market.coverage" :key="portal.source">
+        {{ portalName(portal.source) }} · {{ portal.days }} days · {{ portal.completed }} completed · {{ portal.failed }} failed
+        <template v-if="portal.first_day"> · {{ portal.first_day }} – {{ portal.last_day }}</template>
+      </p>
+      <p>Each date opens its activity. Initial collections establish a baseline. No scan means the market was unobserved.</p>
+      <div class="calendar">
+        <button v-for="row in days" :key="row.day" :disabled="!row.completed"
+          :data-full="row.portals === portalCount" @click="$emit('day', row.day)">
+          <b>{{ row.day }}</b>
+          <span>{{ row.completed ? `${row.portals}/${portalCount} portals · ${row.completed} scans` : 'No completed scan' }}</span>
+          <span v-if="row.baselines">{{ row.baselines }} initial</span>
+        </button>
+      </div>
+      <p>Prices exclude ranges, starting prices and unknown areas. {{ format((pricing?.offers ?? 0) - (pricing?.priced ?? 0)) }} active offers without a usable rate.</p>
+      <p v-if="!coverage">Pin coverage unavailable from this server.</p>
   <section v-if="coverage" class="coverage" aria-labelledby="coverage-title">
     <h2 id="coverage-title">{{ sale ? 'Sale' : 'Rental' }} listing coverage</h2>
     <p>All dates · Current property filters · Grouped duplicates count once</p>
@@ -99,54 +285,10 @@ const pricing = computed(() => props.market.pricing)
       </details>
     </div>
   </section>
-  <section v-if="market.trends?.length" class="trends">
-    <h2>Same-listing trends · {{ sale ? 'sale prices' : 'monthly rents' }}</h2>
-    <p>
-      Median net change in fixed EUR asks, including unchanged ads. Cuts and rises count separate edits.
-      Each portal compares its last complete scans on the first and last Sofia dates.
-      Only market, date, portal and district filters apply here.
-    </p>
-    <details v-for="trend in market.trends" :key="trend.source" :open="!trend.gap && !!trend.districts.length">
-      <summary>
-        <b>{{ portalName(trend.source) }}</b>
-        <template v-if="trend.first_day && trend.last_day"> · {{ trend.first_day }} → {{ trend.last_day }}</template>
-        <span v-if="trend.gap"> · {{ gapLabels[trend.gap] }}</span>
-        <span v-else-if="!trend.districts.length"> · No comparable listings</span>
-        <span v-else> · {{ trend.districts.length }} districts</span>
-        <span v-if="trend.missing_days" class="warning"> · Days without completed scans · {{ trend.missing_days }}</span>
-      </summary>
-      <p v-if="trend.first_at && trend.last_at">{{ sofiaDate(trend.first_at) }} → {{ sofiaDate(trend.last_at) }} Sofia</p>
-      <div v-if="trend.districts.length" class="scanlog">
-        <div v-for="d in trend.districts" :key="d.district" class="trend">
-          <b>{{ d.district }}</b>
-          <strong>{{ d.median_net > 0 ? '+' : '' }}{{ d.median_net }}% net</strong>
-          <span>{{ d.sample }} matched · {{ d.cuts }} cuts · {{ d.rises }} rises</span>
-        </div>
-      </div>
-    </details>
-  </section>
-  <div class="columns">
-    <section>
-      <h2>Daily movement</h2>
-      <p>Asking-price edits observed by scheduled scans. Initial inventory appears in the scan log.</p>
-      <button class="stat" v-for="d in days" :key="d.day" @click="$emit('day', d.day)">
-        <b>{{ d.day }}</b>
-        <span v-if="d.cut || d.increase" class="bar" aria-hidden="true">
-          <i :style="{ width: (100 * d.cut) / peak + '%' }"></i>
-          <i :style="{ width: (100 * d.increase) / peak + '%' }"></i>
-        </span>
-        <span v-if="d.completed || d.new || d.withdrawn || d.cut || d.increase">
-          {{ d.cut }} cuts · {{ d.increase }} rises · {{ d.new }} first seen · {{ d.withdrawn }} withdrawn
-          <template v-if="d.completed"> · {{ d.completed }} scans across {{ d.portals }} portals</template>
-          <template v-if="d.baselines"> · {{ d.baselines }} initial</template>
-        </span>
-        <span v-else>No completed scans</span>
-      </button>
-      <p v-if="!days.length">No recorded changes in this period.</p>
       <details>
         <summary>Recent portal scans ({{ scans.length }})</summary>
         <p>
-          Source totals before property filters. Only completed scans measure inventory. Missing dates have no
+            Source totals before property filters. Observed rows can differ from active listings. Missing dates have no
           observations.
         </p>
         <p v-if="!scans.length">No scans in this period.</p>
@@ -162,30 +304,40 @@ const pricing = computed(() => props.market.pricing)
           </div>
         </div>
       </details>
-    </section>
-    <section>
-      <h2>Current asking prices</h2>
-      <p>
-        Median €/m²{{ sale ? '' : ' per month' }} · excludes ranges, starting prices and unknown areas. VAT
-        terms may differ.
-      </p>
-      <div class="scan">
-        Middle 50% · €{{ pricing?.low ?? '—' }} – €{{ pricing?.high ?? '—' }} per m² ({{ pricing?.priced ?? 0 }}
-        priced)
-      </div>
-      <div class="scan">
-        Median observed span · {{ pricing?.span ?? '—' }} days ({{ pricing?.offers ?? 0 }} offers)
-        <p>First to last live observation, including gaps. Actual listing dates may differ.</p>
-      </div>
-      <button class="stat" v-for="d in districts" :key="d.name" @click="$emit('district', d.name)">
-        <b>{{ d.name }}</b> · {{ d.count }} active
-        <span style="float: right">{{ d.median ?? '—' }} ({{ d.n }} priced)</span>
-      </button>
-    </section>
+    </details>
   </div>
 </template>
 <style scoped>
-.coverage, .trends { margin-bottom: 20px; }
+.analytics { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:12px; font-size:14px; }
+.toolbar h2 { margin-right:auto; font-size:19px; }
+.toolbar select { color:var(--ink); background:var(--panel); padding:8px; border:1px solid var(--line); border-radius:8px; }
+.snapshot, .movement { display:grid; gap:10px; grid-template-columns:repeat(3,minmax(0,1fr)); }
+.movement { grid-template-columns:repeat(5,minmax(0,1fr)); }
+@media(min-width:761px) { .snapshot.expanded {grid-template-columns:repeat(4,minmax(0,1fr));} }
+.analytics :is(.snapshot,.movement) button {
+  display:grid; gap:6px; padding:16px; text-align:left;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px;
+}
+.analytics button:hover:enabled { border-color:var(--accent); }
+.analytics :is(.snapshot,.movement) b {
+  font:700 clamp(20px,2vw,30px)/1.2 system-ui; font-variant-numeric:tabular-nums;
+  letter-spacing:-.04em; overflow-wrap:anywhere;
+}
+.analytics small, .analytics p { color:var(--color-muted-light); font-size:13px; font-weight:450; }
+.analytics > details, .analytics .insight { text-align:left; padding:12px 16px; background:var(--panel); border:1px solid var(--line); border-radius:12px; margin:0; }
+.analytics summary { cursor:pointer; padding:6px 0; font-weight:600; }
+.coverage { margin-bottom:20px; }
+.calendar { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:6px; max-height:310px; overflow:auto; margin:12px 0; }
+.calendar button { display:grid; align-content:start; text-align:left; font-size:12px; padding:8px; border-radius:8px; border:1px solid var(--line); }
+.calendar button:enabled { border-left:3px solid var(--accent); }
+.calendar button[data-full=true] { border-left-color:#64dfbe; }
+.calendar button:disabled { color:var(--color-muted-light); }
+@media(max-width:760px) {
+  .snapshot,.movement {grid-template-columns:repeat(2,minmax(0,1fr));}
+  .snapshot:not(.expanded) button:last-child,.movement button:last-child {grid-column:1 / -1;}
+  .analytics :is(.snapshot,.movement) button {padding:10px;}
+}
 .coverage dl {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

@@ -6,6 +6,7 @@ interface Preferences {
   reviewed: string[]
   stars: string[]
   searches: { name: string; filters: Filters }[]
+  analytics?: { name: string; query: Record<string, string>; compare: boolean }[]
   notes: Record<string, string>
   last: number
   seenEvents?: string[]

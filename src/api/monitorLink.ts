@@ -53,6 +53,10 @@ export function readMonitor(q: LocationQuery, now: number) {
     min: numeric('min'),
     max: numeric('max'),
     rate: numeric('rate'),
+    min_price: numeric('min_price'),
+    max_area: numeric('max_area'),
+    min_rate: numeric('min_rate'),
+    vat: choice('vat', ['included', 'excluded', 'unknown']),
   }
   const center = [Number(get('lng')), Number(get('lat'))]
   const zoom = Number(get('zoom'))
@@ -64,7 +68,7 @@ export function readMonitor(q: LocationQuery, now: number) {
   return {
     filters,
     sale: get('market') === 'sale',
-    period: choice('period', ['today', '7', '30', 'custom', 'all']) || '1',
+    period: choice('period', ['today', '7', '30', '90', '180', '365', 'custom', 'all']) || '1',
     start: date('start', now - 7 * 86400000),
     end: date('end', now),
     inventory: get('show') !== 'changes',
@@ -84,7 +88,7 @@ export function readMonitor(q: LocationQuery, now: number) {
 export function monitorQuery(s: ReturnType<typeof readMonitor>, section: string): Record<string, string> {
   const q: Record<string, string> = {}
   if (s.sale) q.market = 'sale'
-  if (s.period !== '1') q.period = s.period
+  if (s.period !== '1' || section === 'analytics') q.period = s.period
   if (s.period === 'custom') Object.assign(q, { start: s.start, end: s.end })
   for (const name of Object.keys(defaults()) as (keyof Filters)[]) {
     const value = s.filters[name]

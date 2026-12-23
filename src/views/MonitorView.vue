@@ -39,6 +39,7 @@ import {
 import { boundaryNames } from '@/api/listingDistricts'
 import DistrictSelect from '@/components/ui/DistrictSelect.vue'
 import NeighborhoodPrices from '@/components/NeighborhoodPrices.vue'
+import { previousRange, shiftDay, sofiaMidnight, validRange, type AnalyticsRange } from '@/api/analytics'
 import { marketAreas } from '@/api/marketAreas'
 import MapLoader from '@/components/ui/MapLoader.vue'
 import i18n from '@/i18n'
@@ -80,6 +81,16 @@ const portals = computed<Portal[]>(() => {
 const sale = ref(false)
 const { prefs, error: storageError, previous, toggle } = useReview(sale)
 const data = shallowRef<MarketPage>()
+const analyticsRange = shallowRef<AnalyticsRange>()
+const priorMarket = shallowRef<MarketPage>()
+const priorRange = shallowRef<AnalyticsRange>()
+const historyQuery = shallowRef<URLSearchParams>()
+const priorHistoryQuery = shallowRef<URLSearchParams>()
+const compare = ref(false)
+const comparing = ref(false)
+const comparisonFailed = ref(false)
+const loadedView = ref<MarketView>()
+let comparisonRequest: AbortController | undefined
 const eventId = ref('')
 const selectedEvent = computed(() => {
   const matchesEvent = (e: Event) => e.id === eventId.value && key(e) === selected.value && e.kind === 'price_changed'
@@ -104,6 +115,8 @@ const period = ref('1'),
   start = ref(localDay(now.value - 7 * 86400000)),
   end = ref(localDay(now.value))
 const filtersOpen = ref(false)
+const invalidDates = computed(() => page.value === 'analytics' && period.value === 'custom' &&
+  !validRange({ start: start.value, end: end.value }))
 const filters = ref(defaults()),
   kind = ref(''),
   unread = ref(false),
@@ -187,13 +200,7 @@ let retryAlerts: AbortController | undefined
 let loadedQuery: URLSearchParams | undefined
 function marketQuery() {
   const params = marketFilters(filters.value)
-  const date = (day: string) => {
-    const midnight = new Date(day + 'T00:00:00Z')
-    if (!Number.isFinite(+midnight)) return
-    const formatter = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Sofia', timeZoneName: 'longOffset' })
-    const offset = formatter.formatToParts(midnight).find(p => p.type === 'timeZoneName')?.value.slice(3)
-    return new Date(day + 'T00:00:00' + (offset || 'Z'))
-  }
+  const date = sofiaMidnight
   if (period.value === 'today' || period.value === 'custom') {
     const from = date(period.value === 'today' ? localDay(Date.now()) : start.value)
     if (from && Number.isFinite(+from)) params.set('from', from.toISOString())
@@ -205,6 +212,9 @@ function marketQuery() {
         if (through && Number.isFinite(+through)) params.set('through', through.toISOString())
       }
     }
+  } else if (page.value === 'analytics' && Number(period.value) > 1) {
+    const first = shiftDay(localDay(Date.now()), 1 - Number(period.value))
+    params.set('from', date(first)!.toISOString())
   } else if (period.value !== 'all') {
     const from = Date.now() - Number(period.value) * 86400000
     params.set('from', new Date(from).toISOString())
@@ -226,11 +236,55 @@ function pageView(): MarketView {
   }
 }
 function refresh() { return loadMarket() }
+async function loadComparison() {
+  comparisonRequest?.abort()
+  priorMarket.value = undefined
+  priorHistoryQuery.value = undefined
+  comparisonFailed.value = comparing.value = false
+  if (!compare.value || !analyticsRange.value || !loadedQuery || page.value !== 'analytics' || loadedView.value !== 'analytics') return
+  const params = new URLSearchParams(loadedQuery)
+  const range = previousRange(analyticsRange.value)
+  if (period.value !== '1') {
+    params.set('from', sofiaMidnight(range.start)!.toISOString())
+    const through = analyticsRange.value.end === localDay(Date.now())
+      ? +sofiaMidnight(range.end)! + (Date.now() - +sofiaMidnight(analyticsRange.value.end)!)
+      : +sofiaMidnight(analyticsRange.value.start)!
+    params.set('through', new Date(Math.min(through, +sofiaMidnight(analyticsRange.value.start)!)).toISOString())
+  } else {
+    const from = params.get('from')!
+    params.set('through', from)
+    params.set('from', new Date(Date.parse(from) - Number(period.value) * 86400000).toISOString())
+  }
+  priorRange.value = {
+    start: localDay(Date.parse(params.get('from')!)),
+    end: localDay(Date.parse(params.get('through')!) - 1),
+  }
+  const controller = comparisonRequest = new AbortController()
+  const timer = window.setTimeout(() => controller.abort('timeout'), 15000)
+  comparing.value = true
+  try {
+    const result = await fetchMarketPage(sale.value, 'analytics', params, controller.signal)
+    if (!controller.signal.aborted) {
+      priorMarket.value = result
+      priorHistoryQuery.value = params
+    }
+  } catch {
+    if (comparisonRequest === controller && (!controller.signal.aborted || controller.signal.reason === 'timeout')) comparisonFailed.value = true
+  } finally {
+    window.clearTimeout(timer)
+    if (comparisonRequest === controller) comparing.value = false
+  }
+}
+watch(compare, loadComparison)
 function more() {
   if (pageCursor.value && !busy.value) void loadMarket(pageCursor.value)
 }
 async function loadMarket(cursor?: MarketCursor) {
   request?.abort()
+  if (invalidDates.value) {
+    busy.value = false
+    return
+  }
   const controller = (request = new AbortController())
   const params = cursor && loadedQuery ? new URLSearchParams(loadedQuery) : marketQuery()
   const view = pageView()
@@ -247,7 +301,7 @@ async function loadMarket(cursor?: MarketCursor) {
     loadedQuery = new URLSearchParams(params)
   }
   busy.value = true
-  const deadline = window.setTimeout(() => controller.abort('timeout'), 8000)
+  const deadline = window.setTimeout(() => controller.abort('timeout'), view === 'analytics' ? 15000 : 8000)
   try {
     const market = await fetchMarketPage(sale.value, view, params, controller.signal)
     if (controller.signal.aborted) return
@@ -261,6 +315,15 @@ async function loadMarket(cursor?: MarketCursor) {
       market.events = [...new Map([...previousData.events, ...market.events].map(e => [e.id, e])).values()]
     }
     data.value = market
+    loadedView.value = view
+    if (view === 'analytics') {
+      historyQuery.value = params
+      analyticsRange.value = params.has('from') ? {
+        start: localDay(Date.parse(params.get('from')!)),
+        end: localDay(params.has('through') ? Date.parse(params.get('through')!) - 1 : Date.now()),
+      } : undefined
+      void loadComparison()
+    }
     pageCursor.value = market.next_event ?? market.next_offer
     error.value = false
     now.value = Date.now()
@@ -279,6 +342,8 @@ async function loadMarket(cursor?: MarketCursor) {
 }
 function queueRefresh() {
   request?.abort()
+  comparisonRequest?.abort()
+  if (page.value === 'analytics') loadedView.value = undefined
   window.clearTimeout(refreshTimer)
   pageCursor.value = undefined
   refreshTimer = window.setTimeout(refresh, 220)
@@ -316,6 +381,7 @@ onMounted(() => {
   refreshAgain = window.setInterval(resume, 180000)
 })
 onUnmounted(() => {
+  comparisonRequest?.abort()
   request?.abort()
   versionRequest?.abort()
   retryAlerts?.abort()
@@ -374,6 +440,8 @@ async function loadFacets() {
     // The loaded cards still provide type options.
   }
 }
+const advancedFilters = computed(() => !!data.value?.coverage || !!(
+  filters.value.min_price || filters.value.max_area || filters.value.min_rate || filters.value.vat))
 const propertyChips = computed(() => {
   const f = filters.value
   const labels = {
@@ -384,6 +452,10 @@ const propertyChips = computed(() => {
     max: 'Max €' + f.max,
     min: 'Min ' + f.min + ' m²',
     rate: 'Max €' + f.rate + '/m²',
+    min_price: 'Min €' + f.min_price,
+    max_area: 'Max ' + f.max_area + ' m²',
+    min_rate: 'Min €' + f.min_rate + '/m²',
+    vat: 'VAT ' + f.vat,
   }
   return (Object.keys(labels) as Array<keyof typeof labels>)
     .filter(key => f[key] !== '' && f[key] != null)
@@ -650,11 +722,37 @@ function save() {
   prefs.value.searches.push({ name: searchName.value.trim(), filters: { ...filters.value } })
   searchName.value = ''
 }
-function day(d: string) {
+const analyticsName = ref('')
+function saveAnalytics() {
+  const name = analyticsName.value.trim()
+  if (!name || invalidDates.value) return
+  const query = queryFor('analytics', true)
+  const other = (prefs.value.analytics ?? []).filter(item => item.name !== name)
+  prefs.value.analytics = [{ name, query, compare: compare.value }, ...other].slice(0, 20)
+  analyticsName.value = ''
+}
+function day(d: string, type = '') {
   start.value = d
   end.value = d
   period.value = 'custom'
-  activity()
+  activity(type)
+}
+function latestPeriod() {
+  const dates = health.value.filter(h => !filters.value.source || h.source === filters.value.source)
+    .flatMap(h => h.clock ? [localDay(Date.parse(h.clock))] : []).sort()
+  if (!dates.length) return
+  end.value = dates.at(-1)!
+  start.value = shiftDay(end.value, -29)
+  period.value = 'custom'
+}
+const analyticsHealth = computed(() => health.value.filter(h => !filters.value.source || h.source === filters.value.source))
+function analyticsActivity(type: string) {
+  if (analyticsRange.value && Number(period.value) > 1) {
+    start.value = analyticsRange.value.start
+    end.value = analyticsRange.value.end
+    period.value = 'custom'
+  }
+  activity(type)
 }
 function district(d: string) {
   filters.value.district = d
@@ -672,6 +770,12 @@ function queryFor(section: string, navigating = false) {
 }
 function url(section: string, navTab = false) {
   const query = queryFor(section, true)
+  if (navTab && section === 'analytics' && page.value !== 'analytics' && period.value === '1') delete query.period
+  if (navTab && page.value === 'analytics' && section === 'activity') {
+    delete query.period
+    delete query.start
+    delete query.end
+  }
   if (navTab && section === 'map' && page.value !== 'map') delete query.show
   return { path: section === 'overview' ? '/monitor' : '/monitor/' + section, query }
 }
@@ -689,9 +793,13 @@ watch(() => route.fullPath, (_, before) => {
   const state = readMonitor(route.query, Date.now())
   sale.value = state.sale
   filters.value = state.filters
-  period.value = state.period
+  period.value = page.value === 'analytics' && !route.query.period ? '30' : state.period
   start.value = state.start
   end.value = state.end
+  if (page.value === 'analytics' && state.period === 'custom') {
+    start.value = typeof route.query.start === 'string' ? route.query.start : ''
+    end.value = typeof route.query.end === 'string' ? route.query.end : ''
+  }
   inventory.value = state.inventory
   kind.value = state.kind
   percent.value = state.percent
@@ -752,6 +860,9 @@ watch(sharedQuery, query => {
             <option value="today">Today</option>
             <option value="7">Last 7 days</option>
             <option value="30">Last 30 days</option>
+            <option value="90">Last 90 days</option>
+            <option value="180">Last 180 days</option>
+            <option value="365">Last 365 days</option>
             <option value="all">All scans</option>
             <option value="custom">Custom dates</option>
           </select>
@@ -766,8 +877,9 @@ watch(sharedQuery, query => {
         </div>
       </div>
       <p v-if="storageError" role="alert">Browser storage unavailable. Changes may not persist.</p>
-      <p v-if="error" role="alert">
-        Refresh failed. {{ data ? 'Showing the last loaded data.' : 'Market unavailable.' }}
+      <p v-if="invalidDates" role="alert">Choose valid start and end dates in chronological order.</p>
+      <p v-else-if="error" role="alert">
+        Refresh failed. {{ page === 'analytics' && loadedView !== 'analytics' ? 'Analytics unavailable for these filters.' : data ? 'Showing the last loaded data.' : 'Market unavailable.' }}
         <button @click="refresh()">Retry</button>
       </p>
       <MapLoader v-else-if="!data" :label="$t('loading.listings')" />
@@ -795,7 +907,14 @@ watch(sharedQuery, query => {
         >
           No completed scans for this period and portal selection. Change counts have no coverage.
         </p>
-        <p v-if="health.some((h) => h.state !== 'Complete')" role="status" class="warning">
+        <details v-if="page === 'analytics' && analyticsHealth.some(h => h.state !== 'Complete')" class="warning">
+          <summary>Partial coverage · {{ analyticsHealth.filter(h => h.state !== 'Complete').length }} of {{ analyticsHealth.length }} portals delayed or updating</summary>
+          <p v-for="h in analyticsHealth" :key="h.source">{{ portalName(h.source) }} · {{ h.state }}
+            <span v-if="h.clock"> · Last success {{ sofiaDate(h.clock) }} Sofia</span>
+          </p>
+          <button v-if="analyticsHealth.some(h => h.clock)" @click="latestPeriod">Use 30 days ending at latest scan</button>
+        </details>
+        <p v-else-if="page !== 'analytics' && health.some((h) => h.state !== 'Complete')" role="status" class="warning">
           {{ health.some(h => !h.updating && h.state !== 'Complete') ? 'Partial coverage' : 'Updating' }} ·
           <span v-for="h in health.filter((h) => h.state !== 'Complete')" :key="h.source"
             >{{ portalName(h.source) }} — {{ h.state }}
@@ -834,6 +953,7 @@ watch(sharedQuery, query => {
               <option value="mapped">Mapped</option>
               <option value="none">No pin</option>
             </select>
+            <input v-if="advancedFilters" v-model="filters.min_price" type="number" min="0" placeholder="Min €" aria-label="Minimum price" />
             <input
               v-model="filters.max"
               type="number"
@@ -848,6 +968,8 @@ watch(sharedQuery, query => {
               placeholder="Min m²"
               aria-label="Minimum area"
             />
+            <input v-if="advancedFilters" v-model="filters.max_area" type="number" min="0" placeholder="Max m²" aria-label="Maximum area" />
+            <input v-if="advancedFilters" v-model="filters.min_rate" type="number" min="0" placeholder="Min €/m²" aria-label="Minimum price per square metre" />
             <input
               v-model="filters.rate"
               type="number"
@@ -855,10 +977,30 @@ watch(sharedQuery, query => {
               placeholder="Max €/m²"
               aria-label="Maximum price per square metre"
             />
+            <select v-if="advancedFilters" v-model="filters.vat" aria-label="VAT terms">
+              <option value="">All VAT terms</option>
+              <option value="included">VAT included</option>
+              <option value="excluded">VAT excluded</option>
+              <option value="unknown">VAT unknown</option>
+            </select>
             <input v-model="searchName" placeholder="Search name" aria-label="Search name" />
             <button @click="save" :disabled="!searchName.trim()">Save property filters</button>
           </div>
         </div>
+        <details v-if="page === 'analytics'" class="analytics-saved">
+          <summary>Saved analytics views ({{ prefs.analytics?.length ?? 0 }})</summary>
+          <div class="tools">
+            <input v-model="analyticsName" placeholder="View name" aria-label="Analytics view name" maxlength="60" />
+            <button :disabled="!analyticsName.trim() || invalidDates" @click="saveAnalytics">Save this view</button>
+            <small>Stores up to 20 views with filters, period and comparison on this device. Reuse a name to replace it.</small>
+          </div>
+          <div class="tools" v-for="(item, index) in prefs.analytics" :key="item.name">
+            <RouterLink :to="{ path: '/monitor/analytics', query: item.query }" @click="compare = item.compare">
+              {{ item.name }}
+            </RouterLink>
+            <button :aria-label="'Remove view ' + item.name" @click="prefs.analytics?.splice(index, 1)">×</button>
+          </div>
+        </details>
         <NeighborhoodPrices v-if="sale && filters.district" :district="filters.district" :kind="filters.type" :version="data.version" />
         <div v-if="page === 'overview'" class="metrics">
           <button @click="showInventory">
@@ -986,9 +1128,22 @@ watch(sharedQuery, query => {
           </aside>
         </div>
         <MarketStats
-          v-if="page === 'analytics'"
+          v-if="page === 'analytics' && loadedView === 'analytics'"
           :market="data"
           :sale="sale"
+          :range="analyticsRange"
+          :previous="priorMarket"
+          :prior-range="priorRange"
+          :history-query="historyQuery"
+          :prior-history-query="priorHistoryQuery"
+          :comparing="comparing"
+          :comparison-failed="comparisonFailed"
+          v-model:compare="compare"
+          :portal-count="analyticsHealth.length"
+          @offer="selected = $event"
+          @category="filters.type = $event"
+          @activity="analyticsActivity"
+          @event="day"
           @inventory="showInventory"
           @map="openPreviewMap"
           @area="browseUnpinnedArea"
@@ -1348,6 +1503,8 @@ watch(sharedQuery, query => {
   color: var(--accent);
 }
 .monitor .filters button[aria-expanded=true] { border-color: var(--accent); }
+.monitor .analytics-saved { margin:-10px 0 14px; }
+.monitor .analytics-saved .tools { margin:6px 0; overflow-wrap:anywhere; }
 .monitor details summary {
   cursor: pointer;
   color: var(--accent);

@@ -4,7 +4,7 @@ Goal — review new offers, reductions, returns, withdrawals, watched matches an
 
 ## Open MVP work
 
-Start with price history and neighborhood analytics. See the [December archive](completed-2026-12.md) for completed features and test results.
+See the [December archive](completed-2026-12.md) for completed features and test results.
 
 ### Overview and activity
 - [ ] Record a full manual edit history going forward. There are no earlier revisions to reconstruct.
@@ -13,7 +13,10 @@ Start with price history and neighborhood analytics. See the [December archive](
 - [ ] Sync preferences per account across devices.
 
 ### Analytics
-- [ ] Add a full historical active inventory series, price histograms, explicit missing-slot markers and VAT segmentation. Scan totals count observed rows and can differ from lifecycle inventory.
+- [x] Add per-portal daily inventory snapshots and asking rates, price histograms, daily coverage gaps, VAT breakdowns, and neighborhood comparisons. The latest inventory groups duplicate ads. Historical counts reflect complete portal observations and cannot reconstruct historical grouping or pin reviews.
+- [ ] Add historical grouped lifecycle inventory when grouping history is available. Track missing scheduled scans within a day separately from days with no scans.
+- [ ] Extend price and turnover analysis with size scatter plots, original versus current asks, comparable-price screening, time to first reduction and withdrawal, and additional sample-checked insights.
+- [ ] Verify filtered response times on the production hardware and finish Bulgarian localization.
 
 ### Notifications
 - [ ] Verify the daily summary across a Sofia day boundary. The first visible refresh on a new day triggers it.

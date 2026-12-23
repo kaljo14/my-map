@@ -4,7 +4,34 @@ import assert from 'node:assert/strict'
 import { parseQuery, stringifyQuery } from 'vue-router'
 register('./source-loader.mjs', import.meta.url)
 const { readMonitor, monitorQuery, readPoints } = await import('../src/api/monitorLink.ts')
+const { matches, watchFilters, marketFilters } = await import('../src/api/monitor.ts')
 const now = Date.parse('2026-12-01T10:00:00Z')
+
+test('analytics links preserve explicit periods including 24 hours', () => {
+  for (const period of ['1', '7', '30', '90', '180', '365', 'all', 'today']) {
+    const state = readMonitor({ period }, now)
+    assert.deepEqual(monitorQuery(state, 'analytics'), { period })
+  }
+})
+
+test('bounds and VAT follow analytics through listings and saved searches', () => {
+  const query = { min_price:'300', max_area:'40', min_rate:'9', vat:'excluded' }
+  const state = readMonitor(query, now)
+  assert.deepEqual(monitorQuery(state, 'inventory'), query)
+  assert.deepEqual(Object.fromEntries(marketFilters(state.filters)), query)
+  const listing = { price_eur:360, area_sqm:40, price_per_sqm:9, vat:'excluded' }
+  assert.equal(matches(listing, state.filters), true)
+  for (const change of [{vat:'included'}, {price_eur:299}, {area_sqm:41}, {price_per_sqm:8.99}]) {
+    assert.equal(matches({...listing, ...change}, state.filters), false)
+  }
+  const params = new URLSearchParams()
+  watchFilters(params, [], [state])
+  const [search] = JSON.parse(params.get('searches'))
+  assert.equal(search.min_price, 300)
+  assert.equal(search.max_area, 40)
+  assert.equal(search.min_rate, 9)
+  assert.equal(search.vat, 'excluded')
+})
 
 test('a shared map restores the offer, price event, filters, drawn area and pin group', () => {
   const params = {

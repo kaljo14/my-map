@@ -134,6 +134,10 @@ export const defaults = () => ({
   min: '',
   district: '',
   rate: '',
+  min_price: '',
+  max_area: '',
+  min_rate: '',
+  vat: '',
 })
 export type Filters = ReturnType<typeof defaults>
 export function matches(o: AddressOffer, f: Filters) {
@@ -146,6 +150,10 @@ export function matches(o: AddressOffer, f: Filters) {
     (!f.type || category(o) === category({ property_type: f.type })) &&
     (!f.district || districtKey(o.neighborhood ?? '') === districtKey(f.district)) &&
     (!f.max || (o.price_eur != null && o.price_eur <= Number(f.max))) &&
+    (!f.min_price || (o.price_eur != null && o.price_eur >= Number(f.min_price))) &&
+    (!f.max_area || (o.area_sqm != null && o.area_sqm <= Number(f.max_area))) &&
+    (!f.min_rate || (o.price_per_sqm != null && o.price_per_sqm >= Number(f.min_rate))) &&
+    (!f.vat || (o.vat || 'unknown') === f.vat) &&
     (!f.rate || (o.price_per_sqm != null && o.price_per_sqm <= Number(f.rate))) &&
     (!f.min || (o.area_max_sqm ?? o.area_sqm ?? 0) >= Number(f.min)) &&
     (!f.location || !!mapOffer(o) === (f.location === 'mapped')) &&
@@ -161,9 +169,33 @@ export interface MarketTrend {
   last_day: string | null
   first_at: string | null
   last_at: string | null
-  gap: 'missing' | 'single' | 'sparse' | 'scope' | null
+  gap: 'missing' | 'single' | 'sparse' | 'scope' | 'unsupported' | null
   missing_days: number | null
   districts: { district: string; sample: number; median_net: number; cuts: number; rises: number }[]
+}
+export interface RateSummary {
+  n: number; low: number | null; median: number | null; high: number | null
+}
+export interface HistoricalRate extends RateSummary {
+  day: string; source: Portal; active: number | null
+  gap: null | 'missing' | 'sparse' | 'scope' | 'unsupported'
+}
+export async function fetchHistory(sale: boolean, params: URLSearchParams, signal: AbortSignal) {
+  const query = new URLSearchParams(params)
+  query.set('view', 'analytics-history')
+  const history: HistoricalRate[] = []
+  for (;;) {
+    const response = await http.get(`/api/${sale ? 'sale' : 'rental'}-offers?${query}`, signal)
+    if (!response.ok || response.headers.get('X-Market-View') !== 'analytics-history') {
+      throw new ListingsRequestError(response.status)
+    }
+    const result = await response.json() as { history: HistoricalRate[]; next_day: string | null }
+    history.push(...result.history)
+    if (!result.next_day) return history
+    const cursor = query.get('before_day')
+    if (cursor && result.next_day >= cursor) throw Error('Invalid history cursor')
+    query.set('before_day', result.next_day)
+  }
 }
 export interface MarketPage extends Market {
   portal_coverage?: { portal: Portal; active: number; pinned: number; reviewed: number }[]
@@ -186,8 +218,17 @@ export interface MarketPage extends Market {
   total?: number
   types?: string[]
   covered?: boolean
-  districts?: { name: string; count: number; unpinned?: number; n: number; median: number | null }[]
-  pricing?: { low: number | null; high: number | null; span: number | null; priced: number; offers: number }
+  districts?: { name: string; count: number; unpinned?: number; n: number; median: number | null
+    total_median?: number | null; span?: number | null; cuts?: number; new_count?: number; withdrawn?: number }[]
+  pricing?: { low: number | null; high: number | null; span: number | null; priced: number; offers: number
+    median?: number | null; p10?: number | null; p90?: number | null; total_median?: number | null; total_n?: number }
+  reductions?: { portal: Portal; external_id: string; neighborhood: string; edits: number; largest: number }[]
+  by_type?: (RateSummary & { category: string; count: number })[]
+  duration?: number[]
+  histogram?: { low: number; high: number; count: number }[]
+  vat?: (RateSummary & { terms: string; count: number })[]
+  lifecycle?: { active: number; missing: number; withdrawn: number }
+  coverage?: { source: Portal; first_day: string | null; last_day: string | null; days: number; completed: number; failed: number }[]
   clusters?: { lng: number; lat: number; count: number }[]
   daily?: { day: string; label: string; count: number }[]
   scan_days?: { day: string; completed: number; portals: number; baselines: number }[]
@@ -245,8 +286,10 @@ export function marketFilters(filters: Filters) {
 export function watchFilters(params: URLSearchParams, stars: string[], searches: { filters: Filters }[]) {
   params.set('stars', JSON.stringify(stars.slice(0, 500)))
   params.set('searches', JSON.stringify(searches.slice(0, 50).map(({ filters }) => {
-    const { source, type, district, location, query, max, min, rate, polygon } = filters
-    return { source, type, district, location, query, polygon, max: max ? Number(max) : null,
+    const { source, type, district, location, query, max, min, rate, polygon, min_price, max_area, min_rate, vat } = filters
+    return { source, type, district, location, query, polygon, vat,
+      min_price: min_price ? Number(min_price) : null, max_area: max_area ? Number(max_area) : null,
+      min_rate: min_rate ? Number(min_rate) : null, max: max ? Number(max) : null,
       min: min ? Number(min) : null, rate: rate ? Number(rate) : null }
   })))
 }
