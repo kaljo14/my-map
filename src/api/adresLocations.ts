@@ -245,7 +245,10 @@ export function sofiaDate(value: string) {
     });
 }
 
-export function addressLink(url: string) {
+export function addressLink(url: string, oblast = false) {
+    if (oblast && /^https:\/\/www\.imot\.bg\/obiava-1[a-z][0-9]{15}-prodava-[a-z0-9-]+-oblast-sofiya-[a-z0-9-]+$/.test(url)) return url;
+    if (oblast && /^https:\/\/imoti\.bg\/продажби\/[\p{L}0-9_-]+\/софия-област\/[\p{L}0-9_-]+-[1-9][0-9]*\.htm$/u.test(url)) return url;
+    if (oblast && /^https:\/\/www\.bulgarianproperties\.com\/[A-Za-z0-9_()-]+_in_Bulgaria\/AD[0-9]+BG_[A-Za-z0-9_()-]+_for_sale_(?:near_Sofia|in_[A-Za-z_]+)\.html$/.test(url)) return url;
     if (/^https:\/\/www\.imot\.bg\/obiava-(?:1[a-z][0-9]{15}-prodava|2[a-z][0-9]{15}-dava-pod-naem)-[a-z0-9-]+-grad-sofiya(?:-[a-z0-9-]+)?$/.test(url)) return url;
     if (/^https:\/\/imoti\.bg\/(?:наеми|продажби)\/[\p{L}0-9_-]+\/софия\/[\p{L}0-9_-]+-[1-9][0-9]*\.htm$/u.test(url)) return url;
     if (/^https:\/\/home2u\.bg\/en\/property\/(?:[a-z0-9-]|%[89a-fA-F][0-9a-fA-F])+\/$/.test(url)) return url;
@@ -291,7 +294,7 @@ class AdresLocationsAPI {
             throw new Error(`HTTP error! status: ${response.status}`);
         }
         const data = await response.json();
-        return (data ?? []).map(checkPortalPin);
+        return (data ?? []).map((o: AddressOffer) => checkPortalPin(o));
     }
 }
 

@@ -376,3 +376,57 @@ test('a late extra page cannot overwrite results after a new publication', async
     assert.equal(layer.extra.value['no-pin'].version, 'B');
     assert.deepEqual(layer.unplaced.value, []);
 });
+
+test('Sofia Oblast scopes every page and preserves only real regional pins', async t => {
+    const { addressLink } = await import('../src/api/adresLocations.ts');
+    const { nextTick } = await import('vue');
+    const map = { ...stubMap(), getCenter: () => ({ toArray: () => [23.3, 42.7] }),
+        fitBounds: t.mock.fn(), jumpTo: t.mock.fn() };
+    const queries = [];
+    const pin = { ...offer, lat: 42.25, lng: 24.05, neighborhood: 'Костинброд' };
+    const noPin = { ...pin, source: 'imot', offer_id: 3, lat: null, lng: null };
+    t.mock.method(http, 'get', async path => {
+        const q = params(path);
+        const view = q.get('view');
+        queries.push(q);
+        if (!q.has('region')) return response(view, snapshot([offer]));
+        if (view === 'facets') return response(view, { areas: [{ neighborhood: 'Костинброд', count: 2 }] });
+        if (view === 'inventory') return response(view, snapshot(q.has('after_offer') ? [noPin] : [pin],
+            { next_offer: { after_source: 'address_oblast_sale', after_offer: '1' } }));
+        if (view === 'no-pin' || view === 'detail') return response(view, snapshot([noPin]));
+        return response(view, snapshot([pin, { ...offer, lat: 43.9 }], { active: 2, unplaced: 1 }));
+    });
+    const layer = useAdresLocationsLayer();
+    await layer.toggleAdresLocations(map, true, true);
+    assert.equal(map.fitBounds.mock.callCount(), 1);
+    assert.deepEqual(layer.listings.value, [pin]);
+    assert.deepEqual(layer.settlements.value, [{ neighborhood: 'Костинброд', count: 2 }]);
+    layer.filters.settlement = 'Костинброд';
+    layer.filters.kind = 'Land';
+    await nextTick();
+    await layer.refresh(map);
+    await layer.loadExtra('inventory');
+    await layer.loadExtra('inventory', true);
+    assert.deepEqual(layer.extra.value.inventory.offers, [pin, noPin]);
+    await layer.loadExtra('no-pin');
+    await layer.loadHistory(noPin);
+    assert.ok(queries.every(q => q.get('region') === 'oblast'));
+    assert.equal(queries.at(-1).get('view'), 'detail');
+    assert.ok(queries.filter(q => q.has('type')).length >= 4);
+    assert.ok(queries.filter(q => q.has('type')).every(q => q.get('settlement') === 'Костинброд'));
+    await layer.setRegion(false);
+    assert.equal(layer.extra.value.inventory, undefined);
+    assert.equal(layer.offerHistories.value.size, 0);
+    assert.equal(layer.filters.settlement, '');
+    assert.equal(map.jumpTo.mock.callCount(), 1);
+    assert.equal(queries.at(-1).has('region'), false);
+    for (const url of [
+        'https://www.imot.bg/obiava-1r179743250986764-prodava-partsel-oblast-sofiya-gr-kostinbrod',
+        'https://imoti.bg/продажби/къща/софия-област/сгурмазово-123.htm',
+        'https://www.bulgarianproperties.com/Houses_in_Bulgaria/AD123BG_House_for_sale_near_Sofia.html',
+    ]) {
+        assert.equal(addressLink(url), undefined);
+        assert.equal(addressLink(url, true), url);
+        assert.equal(addressLink(url.replace('.bg/', '.bg.invalid/').replace('.com/', '.com.invalid/'), true), undefined);
+    }
+});

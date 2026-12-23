@@ -126,6 +126,7 @@
 </template>
 
 <script setup lang="ts">
+import { useRoute } from 'vue-router';
 import { driver } from 'driver.js';
 import 'driver.js/dist/driver.css';
 import { inject, watch, ref, shallowRef, computed, onMounted, onBeforeUnmount } from 'vue';
@@ -191,6 +192,7 @@ function onSwitchBaseLayer(name: string) {
 }
 
 const { isMobile } = useMobileDetection();
+const route = useRoute();
 const isSidebarOpen = ref(false);
 let tour: ReturnType<typeof driver> | undefined;
 function startTour() {
@@ -450,7 +452,12 @@ async function loadMap() {
 
   readyMap.value = map;
   void layerStore.toggleRetailListings();
-  void layerStore.toggleAdresLocations();
+  if (route.query.region === 'oblast') {
+    dock.value?.showListings();
+    void layerStore.adresLocations.toggleAdresLocations(map, true, true);
+  } else {
+    void layerStore.toggleAdresLocations();
+  }
 
   // Map click handler
   map.on('click', (e) => {

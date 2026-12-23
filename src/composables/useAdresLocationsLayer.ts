@@ -27,10 +27,14 @@ function listingRadius(radius: number): ExpressionSpecification {
 export function useAdresLocationsLayer() {
     const showAdresLocations = ref(false);
     const sale = ref(false);
+    const oblast = ref(false);
+    const settlements = shallowRef<NonNullable<MarketPage['areas']>>([]);
+    let facets: AbortController | undefined;
+    let cityCamera: { center: [number, number]; zoom: number } | undefined;
     const all = shallowRef<AddressOffer[]>([]);
     const scanStatus = ref<Partial<Record<Portal, string>>>({});
     const clocks = ref<Partial<Record<Portal, string | null>>>(EMPTY_CLOCKS);
-    const filters = reactive({ source: '', kind: '', maxRent: '' as number | '', minArea: '' as number | '' });
+    const filters = reactive({ source: '', kind: '', settlement: '', maxRent: '' as number | '', minArea: '' as number | '' });
     const filtered = computed(() => all.value);
     const listings = computed(() => all.value.map(mapOffer).filter((o): o is AdresLocation => !!o));
     const extra = shallowRef<Partial<Record<ExtraView, MarketPage>>>({});
@@ -50,9 +54,24 @@ export function useAdresLocationsLayer() {
     const minimumCut = ref('');
     const districtSearch = ref('');
     const marketKinds = shallowRef<Partial<Record<'sale' | 'rent', string[]>>>({});
-    const kinds = computed(() => [...new Set([...(marketKinds.value[sale.value ? 'sale' : 'rent'] ?? []), ...all.value.map(category)])].sort());
+    const kinds = computed(() => oblast.value ? ['Houses', 'Land'] : [...new Set([...(marketKinds.value[sale.value ? 'sale' : 'rent'] ?? []), ...all.value.map(category)])].sort());
     let loadingKinds = false;
+    async function loadSettlements() {
+        facets?.abort();
+        const controller = new AbortController();
+        facets = controller;
+        try {
+            const result = await fetchMarketPage(true, 'facets', new URLSearchParams({ region: 'oblast' }),
+                AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]));
+            if (facets === controller) settlements.value = result.areas ?? [];
+        } catch (error) {
+            if (facets === controller) handleAccessError(error);
+        } finally {
+            if (facets === controller) facets = undefined;
+        }
+    }
     async function loadKinds() {
+        if (oblast.value) return;
         const buying = sale.value;
         const market = buying ? 'sale' : 'rent';
         if (marketKinds.value[market] || loadingKinds) return;
@@ -82,8 +101,8 @@ export function useAdresLocationsLayer() {
     const snapshot = shallowRef<MarketPage>();
     const publication = computed(() => snapshot.value?.version);
     const { offerHistories, historyLoading, historyError, loadHistory, cancelHistory, clearHistory } =
-        useOfferHistories(sale, handleAccessError);
-    type ExtraView = 'archive' | 'activity' | 'no-pin';
+        useOfferHistories(sale, handleAccessError, oblast);
+    type ExtraView = 'inventory' | 'archive' | 'activity' | 'no-pin';
     const extraFailed = ref<ExtraView>();
     const extraLoading = ref<ExtraView>();
     const clusters = computed(() => snapshot.value?.clusters ?? []);
@@ -130,7 +149,7 @@ export function useAdresLocationsLayer() {
         const id = groupId(offer);
         picked.value = {
             center: [offer.lng, offer.lat],
-            ids: new Set(listings.value.filter(o => groupId(o) === id).map(offerId)),
+            ids: new Set([offerId(offer), ...listings.value.filter(o => groupId(o) === id).map(offerId)]),
         };
     }
 
@@ -266,7 +285,7 @@ export function useAdresLocationsLayer() {
         extra.value = { ...extra.value, [view]: undefined };
     }
     watch(minimumCut, () => invalidateExtra('activity'));
-    watch(districtSearch, () => invalidateExtra('no-pin'));
+    watch(districtSearch, () => { invalidateExtra('no-pin'); invalidateExtra('inventory'); });
     function clearExtraPages() {
         extraRequest?.abort();
         extraRequest = undefined;
@@ -280,6 +299,8 @@ export function useAdresLocationsLayer() {
     });
 
     function cancelRequests() {
+        facets?.abort();
+        facets = undefined;
         clearTimeout(viewportTimer);
         mapRequest?.abort();
         extraRequest?.abort();
@@ -316,10 +337,15 @@ export function useAdresLocationsLayer() {
     });
 
     function queryFilters() {
-        return marketFilters({
+        const params = marketFilters({
             ...defaults(), source: filters.source, type: filters.kind,
             max: String(filters.maxRent), min: String(filters.minArea),
         });
+        if (oblast.value) {
+            params.set('region', 'oblast');
+            if (filters.settlement) params.set('settlement', filters.settlement);
+        }
+        return params;
     }
 
     async function refresh(map: MapLibreMap | null, force = false) {
@@ -341,7 +367,7 @@ export function useAdresLocationsLayer() {
         if (west >= east || south >= north) return;
         params.set('bounds', [west, south, east, north].map((n, i) =>
             ((i < 2 ? Math.floor : Math.ceil)(n * 1000) / 1000).toFixed(3)).join(','));
-        if (map.getZoom() < 13) params.set('cluster', '1');
+        if (!oblast.value && map.getZoom() < 13) params.set('cluster', '1');
         if (map.getZoom() >= 17) params.set('pins', '1');
         viewportQuery = params;
         const cacheKey = String(sale.value) + ':' + params;
@@ -442,7 +468,7 @@ export function useAdresLocationsLayer() {
             params.set('kind', minimumCut.value ? 'cut' : 'price_changes');
             if (Number(minimumCut.value) > 0) params.set('percent', minimumCut.value);
         }
-        if (view === 'no-pin' && districtSearch.value) params.set('query', districtSearch.value);
+        if ((view === 'no-pin' || view === 'inventory') && districtSearch.value) params.set('query', districtSearch.value);
         const cursor = previous?.next_event ?? previous?.next_offer;
         if (more && cursor) for (const [k,v] of Object.entries(cursor)) params.set(k,v);
         try {
@@ -472,9 +498,13 @@ export function useAdresLocationsLayer() {
         }
     }
 
-    async function toggleAdresLocations(map: MapLibreMap | null, buying = false) {
+    async function setRegion(regional: boolean) {
+        if (sale.value && regional !== oblast.value) await toggleAdresLocations(currentMap, true, regional);
+    }
+
+    async function toggleAdresLocations(map: MapLibreMap | null, buying = false, regional = buying && oblast.value) {
         if (!map) return;
-        const switching = sale.value !== buying;
+        const switching = sale.value !== buying || oblast.value !== regional;
         if (switching || showAdresLocations.value) {
             cancelRequests();
             inspect();
@@ -482,15 +512,31 @@ export function useAdresLocationsLayer() {
         showAdresLocations.value = switching || !showAdresLocations.value;
         if (switching) {
             sale.value = buying;
+            if (regional !== oblast.value) {
+                oblast.value = regional;
+                settlements.value = [];
+                if (regional) {
+                    cityCamera = { center: map.getCenter().toArray(), zoom: map.getZoom() };
+                    map.fitBounds([[22.4, 42], [24.5, 43.3]], { padding: 30, duration: 0 });
+                } else if (cityCamera) {
+                    map.jumpTo(cityCamera);
+                    cityCamera = undefined;
+                }
+            }
             minimumCut.value = '';
             districtSearch.value = '';
             extra.value = {};
             clearHistory();
-            Object.assign(filters, { source: '', kind: '', maxRent: '', minArea: '' });
+            Object.assign(filters, { source: '', kind: '', maxRent: '', minArea: '', settlement: '' });
             applySnapshot();
+            syncLayers(map);
             picked.value = undefined;
         }
-        if (showAdresLocations.value) await refresh(map);
+        if (showAdresLocations.value) {
+            const viewport = refresh(map);
+            if (oblast.value) void loadSettlements();
+            await viewport;
+        }
         updateVisibility(map);
     }
 
@@ -500,6 +546,6 @@ export function useAdresLocationsLayer() {
         sale, showAdresLocations, listings, matchInventory, loading, hasSnapshot, inventoryCount,
         unplacedCount, extra, extraLoading, extraFailed, loadExtra, offerHistories, historyError, historyLoading, loadHistory,
         morePins, hasMorePins: computed(() => !!snapshot.value?.next_offer),
-        toggleAdresLocations, refresh,
+        toggleAdresLocations, refresh, setRegion, oblast, settlements, loadSettlements,
     };
 }

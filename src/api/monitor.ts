@@ -223,7 +223,7 @@ export async function fetchMarketPage(
   if (response.headers.get('X-Market-View') !== view) throw Error('Could not load market page')
   const result = await response.json() as MarketPage
   return {
-    ...checkPortalListings({ ...result, offers: result.offers ?? [], archive: result.archive ?? [] }),
+    ...checkPortalListings({ ...result, offers: result.offers ?? [], archive: result.archive ?? [] }, sale && query.get('region') === 'oblast'),
     clocks: result.clocks ?? {}, scan_status: result.scan_status ?? {},
     scans: result.scans ?? [], events: result.events ?? [],
   }

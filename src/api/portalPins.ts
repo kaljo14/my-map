@@ -67,10 +67,14 @@ for (const [label, zone] of [
   byName.set(id, [...(byName.get(id) ?? []), ...(byName.get(districtKey(zone)) ?? [])])
 }
 
-function reason(o: AddressOffer) {
+function reason(o: AddressOffer, oblast: boolean) {
   if (o.lat == null && o.lng == null) return
   if (o.lat == null || o.lng == null || !Number.isFinite(o.lat) || !Number.isFinite(o.lng))
     return 'Invalid portal coordinates'
+  if (oblast) {
+    return o.lat >= 42 && o.lat <= 43.3 && o.lng >= 22.4 && o.lng <= 24.5
+      ? undefined : 'Outside Sofia Oblast coverage'
+  }
   const point: Vertex = [o.lng, o.lat]
   const id = districtKey(o.neighborhood ?? '')
   const known = byName.get(id)
@@ -98,8 +102,8 @@ function cleanResolution(r?: Resolution): Resolution | undefined {
   }
 }
 
-export function checkPortalPin(o: AddressOffer): AddressOffer {
-  const hiddenPin = reason(o)
+export function checkPortalPin(o: AddressOffer, oblast = false): AddressOffer {
+  const hiddenPin = reason(o, oblast)
   if (!hiddenPin) return o
   return {
     ...o,
@@ -111,10 +115,10 @@ export function checkPortalPin(o: AddressOffer): AddressOffer {
   }
 }
 
-export function checkPortalListings<T extends { offers: AddressOffer[]; archive: AddressOffer[] }>(data: T) {
+export function checkPortalListings<T extends { offers: AddressOffer[]; archive: AddressOffer[] }>(data: T, oblast = false) {
   return {
     ...data,
-    offers: data.offers.map(checkPortalPin),
-    archive: (data.archive ?? []).map(checkPortalPin),
+    offers: data.offers.map(o => checkPortalPin(o, oblast)),
+    archive: (data.archive ?? []).map(o => checkPortalPin(o, oblast)),
   }
 }

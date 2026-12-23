@@ -4,7 +4,7 @@ import type { AddressOffer, RentPoint } from '@/api/adresLocations'
 
 type Listing = Pick<AddressOffer, 'source' | 'offer_id'>
 
-export function useOfferHistories(sale: Ref<boolean>, onError?: (error: unknown) => void) {
+export function useOfferHistories(sale: Ref<boolean>, onError?: (error: unknown) => void, oblast?: Ref<boolean>) {
   const offerHistories = shallowRef(new Map<string, RentPoint[]>())
   const historyLoading = reactive(new Map<string, AbortController>())
   const historyError = reactive(new Set<string>())
@@ -28,6 +28,7 @@ export function useOfferHistories(sale: Ref<boolean>, onError?: (error: unknown)
     historyError.delete(id)
     try {
       const next = await fetchMarketPage(sale.value, 'detail', new URLSearchParams({
+        ...(oblast?.value ? { region: 'oblast' } : {}),
         offer_source: offer.source ?? 'address', offer: String(offer.offer_id),
       }), controller.signal)
       if (historyLoading.get(id) !== controller) return

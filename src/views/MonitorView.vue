@@ -673,6 +673,7 @@ function district(d: string) {
           <h1>{{ pages[page] }}</h1>
         </div>
         <div class="tools">
+          <RouterLink v-if="sale" class="regional-sales" to="/map?region=oblast">Sofia Oblast · Houses &amp; land ↗</RouterLink>
           <select v-model="sale" aria-label="Market">
             <option :value="false">Rentals</option>
             <option :value="true">Properties for sale</option>
@@ -1565,4 +1566,5 @@ function district(d: string) {
     font-size: 26px;
   }
 }
+.monitor .regional-sales { color: #ffb194; text-decoration: underline; text-underline-offset: 3px; }
 </style>
