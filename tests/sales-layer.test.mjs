@@ -270,3 +270,109 @@ test('market categories normalize large Sofia apartment comparables consistently
     for (const property_type of ['Четиристаен апартамент', '3-bedroom apartments'])
         assert.equal(category({ property_type }), '3-bedroom apartment');
 });
+
+test('No pin keeps suppressed viewport offers discoverable without duplicating matches or mapping them', async t => {
+    const { nextTick } = await import('vue');
+    const hidden = { ...offer, lat: 41, lng: 24, property_type: 'Офис', neighborhood: 'Център' };
+    const unplaced = { ...offer, offer_id: 8, lat: null, lng: null, neighborhood: 'Изток' };
+    t.mock.method(http, 'get', async path => {
+        const query = params(path);
+        const view = query.get('view');
+        return response(view, snapshot(view === 'viewport' ? [hidden] : query.has('query') ? [] : [unplaced]));
+    });
+    const layer = useAdresLocationsLayer();
+    await layer.toggleAdresLocations(stubMap(), true);
+    await layer.loadExtra('no-pin');
+    assert.equal(layer.listings.value.length, 0);
+    assert.deepEqual(layer.unplaced.value.map(o => o.offer_id), [1, 8]);
+    assert.equal(layer.unplaced.value[0].lat, null);
+    assert.equal(layer.matchInventory.value.length, 2);
+    layer.districtSearch.value = 'център';
+    await nextTick();
+    await layer.loadExtra('no-pin');
+    assert.deepEqual(layer.unplaced.value.map(o => o.offer_id), [1]);
+    layer.districtSearch.value = 'other';
+    await nextTick();
+    await layer.loadExtra('no-pin');
+    assert.equal(layer.unplaced.value.length, 0);
+});
+
+test('older cached viewports do not replace a newer market publication', async t => {
+    let calls = 0;
+    t.mock.method(http, 'get', async () => {
+        calls++;
+        return response('viewport', snapshot([offer], { version: calls === 1 ? 'A' : 'B' }));
+    });
+    const layer = useAdresLocationsLayer();
+    const map = stubMap();
+    await layer.toggleAdresLocations(map, true);
+    layer.inspect(offer);
+    map.getZoom = () => 10;
+    await layer.refresh(map);
+    assert.equal(layer.currentOffer.value, undefined);
+    map.getZoom = () => 15;
+    await layer.refresh(map);
+    assert.equal(calls, 3);
+    assert.equal(layer.publication.value, 'B');
+});
+
+test('switching between authenticated accounts without email resets sale reviews and history', async t => {
+    const { nextTick } = await import('vue');
+    const { syncAuthState } = await import('../src/services/auth.ts');
+    t.mock.method(http, 'get', async path => response(params(path).get('view'), snapshot([offer])));
+    syncAuthState(true, { id: 'alice' }, true);
+    await nextTick();
+    const layer = useAdresLocationsLayer();
+    await layer.toggleAdresLocations(stubMap(), true);
+    layer.inspect(offer);
+    await layer.loadHistory(offer);
+    assert.equal(layer.offerHistories.value.size, 1);
+    syncAuthState(true, { id: 'bob' }, true);
+    await nextTick();
+    assert.equal(layer.currentOffer.value, undefined);
+    assert.equal(layer.offerHistories.value.size, 0);
+    syncAuthState(false, null, false);
+    await nextTick();
+});
+
+test('a malformed building choice cannot break review or match missing evidence', async () => {
+    const { saleChoice } = await import('../src/api/saleChoice.ts');
+    const ad = { ...offer, lifecycle: 'active', resolution: { version: 'v', fingerprint: 'a', status: 'needs_review' } };
+    for (const raw of ['{', 'null', '[]', '""', '{"id":"1.2.3.4"}']) assert.equal(saleChoice(ad, raw), undefined);
+    assert.equal(saleChoice({ ...ad, resolution: {} }, '{"id":"1.2.3.4"}'), undefined);
+});
+
+test('comparison pages require the same publication, terms and sample', async () => {
+    const { sameComparison } = await import('../src/api/monitor.ts');
+    const comparison = { district: 'Център', category: 'Office', area: 80, vat: 'unknown', rate: 2000, sample: 20, median: 2100, latest: '2026-04-04' };
+    const page = { comparison, version: 'A' };
+    assert(sameComparison(page, { ...page, comparison: { ...comparison } }));
+    assert(!sameComparison(page, { ...page, version: 'B' }));
+    assert(!sameComparison(page, { ...page, comparison: null }));
+    for (const field of Object.keys(comparison)) {
+        assert(!sameComparison(page, { ...page, comparison: { ...comparison, [field]: 'changed' } }), field);
+    }
+});
+
+test('a late extra page cannot overwrite results after a new publication', async t => {
+    let version = 'A';
+    let pending;
+    const map = stubMap();
+    t.mock.method(http, 'get', (path, signal) => {
+        const view = params(path).get('view');
+        if (view === 'no-pin' && version === 'A') return new Promise(resolve => { pending = { resolve, signal }; });
+        return Promise.resolve(response(view, snapshot([], { version })));
+    });
+    const layer = useAdresLocationsLayer();
+    await layer.toggleAdresLocations(map, true);
+    const old = layer.loadExtra('no-pin');
+    version = 'B';
+    await layer.refresh(map, true);
+    assert.equal(pending.signal.aborted, true);
+    assert.equal(layer.extraLoading.value, undefined);
+    await layer.loadExtra('no-pin');
+    pending.resolve(response('no-pin', snapshot([offer], { version: 'A' })));
+    await old;
+    assert.equal(layer.extra.value['no-pin'].version, 'B');
+    assert.deepEqual(layer.unplaced.value, []);
+});

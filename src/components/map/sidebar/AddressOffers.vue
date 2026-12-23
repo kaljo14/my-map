@@ -22,7 +22,7 @@ const extraPage = computed(() => extraView.value ? layer.extra[extraView.value] 
 function loadExtra(more = false) {
   if (extraView.value) void layer.loadExtra(extraView.value, more);
 }
-watch([extraView, extraPage, layer.filters, () => layer.hasSnapshot, () => layer.minimumCut, () => layer.districtSearch], () => {
+watch([extraView, extraPage, layer.filters, () => layer.publication, () => layer.hasSnapshot, () => layer.minimumCut, () => layer.districtSearch], () => {
   if (layer.hasSnapshot && !extraPage.value) loadExtra();
 }, { flush: 'post' });
 function selectTab(id: Tab) {
@@ -34,7 +34,7 @@ function beginInspection() {
   inspection = new AbortController();
   return inspection;
 }
-watch([tab, layer.filters, () => layer.sale, () => layer.showAdresLocations], () => inspection?.abort());
+watch([tab, layer.filters, () => layer.publication, () => layer.sale, () => layer.showAdresLocations], () => inspection?.abort());
 const bounds = shallowRef<Bounds>();
 const rows = ref<HTMLElement>();
 const onMap = computed(() => mapResults(layer.listings, bounds.value, layer.picked));
@@ -143,7 +143,7 @@ function locate(o: AddressOffer) {
         @click="Object.assign(layer.filters, {source:'',kind:'',maxRent:'',minArea:''})">Clear filters</button>
       <div class="switches">
         <button v-for="group in tabs" :key="group.id" :aria-pressed="tab === group.id"
-          @click="selectTab(group.id)">{{ group.label }}<b v-if="group.id === 'unplaced' && layer.unplacedCount != null"><br>{{ layer.unplacedCount }}</b>
+          @click="selectTab(group.id)">{{ group.label }}<b v-if="group.id === 'unplaced' && layer.unplacedCount != null"><br>{{ layer.unplacedCount + layer.hiddenPins.length }}</b>
           <b v-else-if="group.id === 'map' || (group.id === 'archive' && extraPage) || (group.id === 'changes' && tab === 'changes' && extraPage)"><br>{{ group.rows.length }}</b>
         </button>
       </div>
@@ -152,6 +152,9 @@ function locate(o: AddressOffer) {
         <option value="0">All price cuts</option>
         <option v-for="pct in [1, 3, 5, 10, 15, 20]" :key="pct" :value="String(pct)">Cuts of {{ pct }}% or more</option>
       </select>
+      <p v-if="tab === 'unplaced' && layer.hiddenPins.length">
+        {{ layer.unplacedCount ?? '—' }} without coordinates · {{ layer.hiddenPins.length }} hidden pins from the loaded map
+      </p>
       <input v-if="tab === 'unplaced'" v-model="districtInput" maxlength="64" type="search"
         placeholder="District, type, address or ID" aria-label="Search all unplaced offers by district, type, address or ID" />
       <p v-if="tab === 'changes' && extraPage">
@@ -210,7 +213,7 @@ function locate(o: AddressOffer) {
               </a>
             </template>
             <SaleInspection v-if="layer.sale && tab !== 'archive'" :offer="o" :begin="beginInspection" @inspect="layer.inspect($event)" />
-            <ComparableOffers v-if="tab !== 'archive' && o.lifecycle === 'active'" :offer="o" :sale="layer.sale" />
+            <ComparableOffers :publication="extraPage?.version ?? layer.publication" v-if="tab !== 'archive' && o.lifecycle === 'active'" :offer="o" :sale="layer.sale" />
             <ListingHistory v-for="ad in [o, ...(o.other_listings ?? [])]" :key="key(ad)"
               :label="o.other_listings?.length ? portalName(ad.source) + ' #' + ad.offer_id + ' · Price history' : 'Price history'"
               :sale="layer.sale" :history="layer.offerHistories.get(key(ad))"

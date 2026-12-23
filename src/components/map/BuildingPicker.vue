@@ -12,6 +12,7 @@
           :key="review.source + ':' + review.offer_id"
           :offer="review"
           :sale="rentals.sale"
+          :begin-choice="beginChoice"
           :refresh="refreshReview"
           @end="rentals.inspect()"
           :building="cadastralBuilding"
@@ -130,7 +131,7 @@
     </div>
     <footer>
       <span>{{ t('cadastre.sourceLabel') }}</span>
-      <button v-if="selected" @click="clear">
+      <button v-if="selected" @click="clear()">
         <span class="material-symbols-outlined">close</span> Clear selection
       </button>
     </footer>
@@ -218,6 +219,12 @@ const initial = shallowRef<CadastralBuilding>();
 const initialUnit = ref<string>();
 const navigationStatus = ref('');
 let navigation: AbortController | undefined;
+function beginChoice() {
+  navigation?.abort();
+  navigationStatus.value = '';
+  navigation = new AbortController();
+  return navigation;
+}
 function cancelNavigation() {
   navigation?.abort();
   navigationStatus.value = '';
@@ -235,6 +242,7 @@ async function navigate(target: Pick<Candidate, 'building_id' | 'lat' | 'lng'>, 
     const key = { building_id: target.building_id, version: r.version };
     const detail = await getCadastralBuilding(key, AbortSignal.any([task.signal, AbortSignal.timeout(10000)]));
     if (task.signal.aborted) return;
+    if (detail.building_id !== key.building_id || detail.version !== key.version) throw Error();
     if (unitId && !detail.units.some((u) => u.id === unitId)) throw Error();
     const pin = picker.openBuilding(detail, target);
     if (!pin) throw Error();
@@ -251,7 +259,7 @@ async function navigate(target: Pick<Candidate, 'building_id' | 'lat' | 'lng'>, 
 }
 async function showPin() {
   const o = review.value;
-  clear();
+  clear(false);
   picker.district();
   // The area endpoint only accepts records with no stored coordinates.
   if (o?.hiddenPin) {
@@ -345,7 +353,7 @@ function focus(showArea: boolean) {
     });
   } else map.easeTo({ center, zoom: 18, offset: mobile ? [0, -100] : [-155, 0] });
 }
-function clear() {
+function clear(zoomIn = true) {
   cancelNavigation();
   cadastralBuilding.value = undefined;
   cadastreAddress.value = undefined;
@@ -353,15 +361,15 @@ function clear() {
   missed.value = false;
   area.value = false;
   picker.clear();
-  if (zoom.value < minimumZoom) map.easeTo({ zoom: 17 });
+  if (zoomIn && zoom.value < minimumZoom) map.easeTo({ zoom: 17 });
 }
 function click(e: MapMouseEvent) {
+  cancelNavigation();
   if (map.getZoom() < minimumZoom) {
     if (!selected.value) map.easeTo({ center: e.lngLat, zoom: 17 });
     return;
   }
   if (!area.value && panel.value?.pick(e.lngLat)) return;
-  cancelNavigation();
   const next = picker.select(e.point, e.lngLat);
   selected.value = next;
   const building = picker.selectedCadastre;

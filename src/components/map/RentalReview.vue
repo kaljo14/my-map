@@ -21,6 +21,7 @@ import {
 const props = defineProps<{
   offer: AddressOffer
   sale?: boolean
+  beginChoice: () => AbortController
   inline?: boolean
   refresh?: () => Promise<boolean>
   building?: CadastralBuildingKey
@@ -222,7 +223,7 @@ async function save() {
       >Manually selected building outside the shortlist.</small
     >
     <small v-if="!sameVersion">Dataset changed. Refresh the listing before reviewing.</small>
-    <SaleChoice v-if="sale && match.status !== 'land'" :offer="offer" :building="building" @open="emit('open', $event)" />
+    <SaleChoice :begin="beginChoice" v-if="sale && match.status !== 'land'" :offer="offer" :building="building" @open="emit('open', $event)" />
     <small v-if="unit">{{ evidence(unit) }}</small>
     <details v-else-if="hints.length" class="hints">
       <summary>{{ hints.length }} within 3% of listed area · unverified</summary>

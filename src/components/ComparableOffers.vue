@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { addressLink, areaLabel, portalName, rentLabel, sofiaDate, type AddressOffer, type Portal } from '@/api/adresLocations'
-import { fetchMarketPage, key, type MarketPage } from '@/api/monitor'
+import { fetchMarketPage, key, sameComparison, type MarketPage } from '@/api/monitor'
 import MapLoader from '@/components/ui/MapLoader.vue'
 
-const props = defineProps<{ offer: AddressOffer; sale: boolean }>()
+const props = defineProps<{ offer: AddressOffer; sale: boolean; publication?: string }>()
 const portals: Portal[] = ['address', 'bgproperties', 'home2u', 'imoti', 'imot']
 const open = ref(false)
 const source = ref('')
@@ -24,6 +24,7 @@ function cancel() {
 async function load(more = false) {
   cancel()
   const previous = more ? page.value : undefined
+  if (more && !previous?.next_offer) return
   const params = new URLSearchParams({
     offer_source: props.offer.source ?? 'address', offer: String(props.offer.offer_id),
     band: band.value, source: source.value, limit: '10', ...previous?.next_offer,
@@ -35,9 +36,9 @@ async function load(more = false) {
   try {
     const next = await fetchMarketPage(props.sale, 'comparables', params,
       AbortSignal.any([task.signal, AbortSignal.timeout(8000)]))
-    if (task.signal.aborted) return
+    if (request !== task || task.signal.aborted) return
     if (previous) {
-      if (next.version !== previous.version) {
+      if (!sameComparison(previous, next)) {
         page.value = undefined
         return load()
       }
@@ -50,11 +51,11 @@ async function load(more = false) {
     if (request === task) loading.value = false
   }
 }
-watch([open, source, band, () => props.sale, () => key(props.offer), () => props.offer.scraped_at], () => {
+watch([open, source, band, () => props.publication, () => props.sale, () => key(props.offer), () => props.offer.scraped_at], () => {
   cancel()
   page.value = undefined
   if (open.value) void load()
-})
+}, { flush: 'sync' })
 onBeforeUnmount(cancel)
 
 function difference(rate: number, median: number) {

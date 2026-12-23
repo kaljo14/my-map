@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref, shallowRef, watch } from 'vue'
-import { fetchMarketPage, key } from '@/api/monitor'
+import { key } from '@/api/monitor'
+import { saleReviewDetail } from '@/api/saleChoice'
 import type { AddressOffer } from '@/api/adresLocations'
 import { getCadastralBuilding, type CadastralBuilding, type PropertyHit } from '@/api/cadastre'
 import MapLoader from '@/components/ui/MapLoader.vue'
@@ -36,11 +37,9 @@ async function load() {
   request = task
   loading.value = true
   try {
-    const params = new URLSearchParams({ cadastre: '1', offer_source: props.offer.source ?? 'address', offer: String(props.offer.offer_id) })
-    const page = await fetchMarketPage(true, 'detail', params, AbortSignal.any([task.signal, AbortSignal.timeout(8000)]))
+    const ad = await saleReviewDetail(props.offer, AbortSignal.any([task.signal, AbortSignal.timeout(8000)]))
     if (task.signal.aborted) return
-    const ad = page.offers.find(o => key(o) === key(props.offer))
-    if (!ad?.resolution || ad.lifecycle !== 'active') throw Error()
+    if (!ad) throw Error()
     if (props.begin) emit('inspect', ad)
     else detail.value = ad
   } catch {
@@ -48,6 +47,14 @@ async function load() {
   } finally {
     if (!task.signal.aborted) loading.value = false
   }
+}
+
+function beginChoice() {
+  request?.abort()
+  loading.value = false
+  error.value = ''
+  request = new AbortController()
+  return request
 }
 
 async function inspect(target: PropertyHit) {
@@ -60,6 +67,7 @@ async function inspect(target: PropertyHit) {
   try {
     const id = { building_id: target.building_id, version: detail.value!.resolution!.version }
     const result = await getCadastralBuilding(id, AbortSignal.any([task.signal, AbortSignal.timeout(8000)]))
+    if (result.building_id !== id.building_id || result.version !== id.version) throw Error()
     if (!task.signal.aborted) building.value = result
   } catch {
     if (!task.signal.aborted) error.value = 'Building details unavailable. Try another building.'
@@ -74,7 +82,7 @@ async function inspect(target: PropertyHit) {
     <button v-if="begin" class="inspect" :disabled="loading" @click="load">Review possible buildings →</button>
     <details v-else @toggle="open = ($event.target as HTMLDetailsElement).open">
       <summary>Review possible buildings</summary>
-      <RentalReview v-if="detail" sale inline :offer="detail" :building="building" @open="inspect" />
+      <RentalReview v-if="detail" :begin-choice="beginChoice" sale inline :offer="detail" :building="building" @open="inspect" />
       <p v-if="building">
         {{ building.address || building.building_id }} · {{ building.purpose || 'Building' }}
         <template v-if="building.floors"> · {{ building.floors }} floors</template>

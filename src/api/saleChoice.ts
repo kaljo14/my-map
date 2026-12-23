@@ -1,5 +1,5 @@
 import type { AddressOffer } from './adresLocations'
-import { key } from './monitor'
+import { fetchMarketPage, key } from './monitor'
 
 // A private bookmark is separate from the shared cadastral resolution.
 export function saleChoiceKey(account: string, offer: AddressOffer) {
@@ -8,8 +8,22 @@ export function saleChoiceKey(account: string, offer: AddressOffer) {
 
 export function saleChoice(offer: AddressOffer, raw: string | null) {
   const match = offer.resolution
-  if (!raw || !match || match.status === 'land' || offer.lifecycle !== 'active') return
-  const saved = JSON.parse(raw)
-  if (saved?.version === match.version && saved.fingerprint === match.fingerprint &&
-      typeof saved.id === 'string' && /^\d+(\.\d+){3}$/.test(saved.id)) return saved.id as string
+  if (!raw || !match?.version || !match.fingerprint || match.status === 'land' || offer.lifecycle !== 'active') return
+  try {
+    const saved = JSON.parse(raw)
+    if (saved?.version === match.version && saved.fingerprint === match.fingerprint &&
+        typeof saved.id === 'string' && /^\d+(\.\d+){3}$/.test(saved.id)) return saved.id as string
+  } catch {
+    // Let the owner replace or remove a malformed entry explicitly.
+  }
+}
+
+export async function saleReviewDetail(offer: AddressOffer, signal: AbortSignal) {
+  const params = new URLSearchParams({
+    cadastre: '1', offer_source: offer.source ?? 'address', offer: String(offer.offer_id),
+  })
+  const page = await fetchMarketPage(true, 'detail', params, signal)
+  const ad = page.offers.find(o => key(o) === key(offer))
+  if (!ad?.resolution?.version || !ad.resolution.fingerprint || ad.lifecycle !== 'active') return
+  return ad
 }

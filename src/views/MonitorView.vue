@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { accountId, isAuthenticated } from '@/services/auth'
 import { mapResults, type MapPick, type Bounds } from '@/api/mapResults'
 import OfferPhoto from '@/components/OfferPhoto.vue'
 import { computed, defineAsyncComponent, defineComponent, h, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
@@ -376,7 +377,7 @@ function clear() {
   clearEvent()
   focus.value = undefined
 }
-watch(sale, () => {
+watch([sale, accountId, isAuthenticated], () => {
   versionRequest?.abort()
   retryAlerts?.abort()
   data.value = undefined

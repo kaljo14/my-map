@@ -1,4 +1,4 @@
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 
 export const isLoaded = ref(false)
 export const isAuthenticated = ref(false)
@@ -9,6 +9,8 @@ export const userProfile = ref<{
   firstName: string
   lastName: string
 } | null>(null)
+
+export const accountId = computed(() => userProfile.value?.id || userProfile.value?.email || userProfile.value?.username || '')
 
 // Called by App.vue via useAuth() watch — keeps refs in sync with Clerk state
 export function syncAuthState(signedIn: boolean, user: any, loaded: boolean) {

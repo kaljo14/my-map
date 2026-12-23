@@ -192,6 +192,15 @@ export interface MarketPage extends Market {
   scan_days?: { day: string; completed: number; portals: number; baselines: number }[]
 }
 
+// Grouping edits can change the sample without advancing a portal clock.
+export function sameComparison(previous: MarketPage, next: MarketPage) {
+  const a = previous.comparison, b = next.comparison
+  return !!a && !!b && previous.version === next.version &&
+    a.district === b.district && a.category === b.category && a.area === b.area &&
+    a.vat === b.vat && a.rate === b.rate && a.sample === b.sample &&
+    a.median === b.median && a.latest === b.latest
+}
+
 export function priceRows(page?: MarketPage) {
   const offers = new Map(page?.offers.map(o => [key(o), o]))
   return page?.events.flatMap(event => {

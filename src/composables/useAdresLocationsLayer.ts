@@ -6,7 +6,7 @@ import { mapOffer, category, ListingsRequestError, type Portal, type AddressOffe
 import { useOfferHistories } from './useOfferHistories';
 import { fetchMarketPage, priceRows, key, marketFilters, defaults, type MarketPage } from '@/api/monitor';
 import { offerId, type MapPick } from '@/api/mapResults';
-import { isAuthenticated, userProfile } from '@/services/auth';
+import { accountId, isAuthenticated } from '@/services/auth';
 
 const PURPLE = '#7c3aed';
 const PURPLE_TRANSLUCENT = 'rgba(124, 58, 237, 0.3)';
@@ -34,7 +34,17 @@ export function useAdresLocationsLayer() {
     const filtered = computed(() => all.value);
     const listings = computed(() => all.value.map(mapOffer).filter((o): o is AdresLocation => !!o));
     const extra = shallowRef<Partial<Record<ExtraView, MarketPage>>>({});
-    const unplaced = computed(() => extra.value['no-pin']?.offers ?? []);
+    // The API sees the raw coordinates. Cards suppressed by our district
+    // polygon check still need to be reachable from the loaded viewport.
+    const hiddenPins = computed(() => all.value.filter(o => o.hiddenPin && !mapOffer(o)));
+    const unplaced = computed(() => {
+        const query = districtSearch.value.trim().toLowerCase();
+        const hidden = hiddenPins.value.filter(o => !query ||
+            [category(o), o.property_type, o.neighborhood, o.offer_id, o.address_text]
+                .join(' ').toLowerCase().includes(query));
+        const rows = [...hidden, ...(extra.value['no-pin']?.offers ?? [])];
+        return [...new Map(rows.map(o => [key(o), o])).values()];
+    });
     const archive = computed(() => extra.value.archive?.offers ?? []);
     const changes = computed(() => priceRows(extra.value.activity));
     const minimumCut = ref('');
@@ -58,7 +68,7 @@ export function useAdresLocationsLayer() {
     }
     const unplacedCount = computed(() => snapshot.value?.unplaced);
     const inventoryCount = computed(() => snapshot.value?.active ?? 0);
-    const matchInventory = computed(() => [...all.value, ...unplaced.value]);
+    const matchInventory = computed(() => [...all.value, ...(extra.value['no-pin']?.offers ?? [])]);
     const request = shallowRef<{source?:Portal; id:number; candidate?:string; saleOffer?:AddressOffer}>();
     const currentOffer = computed(() => showAdresLocations.value && request.value
         ? request.value.saleOffer ?? filtered.value.find(o=>o.offer_id===request.value!.id && o.source===request.value!.source) : undefined);
@@ -70,6 +80,7 @@ export function useAdresLocationsLayer() {
     const loading = ref(false);
     const hasSnapshot = ref(false);
     const snapshot = shallowRef<MarketPage>();
+    const publication = computed(() => snapshot.value?.version);
     const { offerHistories, historyLoading, historyError, loadHistory, cancelHistory, clearHistory } =
         useOfferHistories(sale, handleAccessError);
     type ExtraView = 'archive' | 'activity' | 'no-pin';
@@ -256,11 +267,15 @@ export function useAdresLocationsLayer() {
     }
     watch(minimumCut, () => invalidateExtra('activity'));
     watch(districtSearch, () => invalidateExtra('no-pin'));
-    watch(filters, () => {
+    function clearExtraPages() {
         extraRequest?.abort();
         extraRequest = undefined;
         extraLoading.value = undefined;
+        extraFailed.value = undefined;
         extra.value = {};
+    }
+    watch(filters, () => {
+        clearExtraPages();
         scheduleViewport();
     });
 
@@ -295,7 +310,7 @@ export function useAdresLocationsLayer() {
         }
     }
 
-    watch([isAuthenticated, () => userProfile.value?.email], () => {
+    watch([isAuthenticated, accountId], () => {
         clearListings();
         if (currentMap && isAuthenticated.value && showAdresLocations.value) void refresh(currentMap);
     });
@@ -351,8 +366,12 @@ export function useAdresLocationsLayer() {
             const next = await fetchMarketPage(sale.value, 'viewport', params, controller.signal);
             if (mapRequest !== controller || controller.signal.aborted) return;
             if (snapshot.value?.version !== next.version) {
+                // A cached viewport must not resurrect data from an older publication.
+                for (const [k, item] of snapshots) {
+                    if (k.startsWith(String(sale.value) + ':') && item.snapshot.version !== next.version) snapshots.delete(k);
+                }
                 if (request.value?.saleOffer) inspect();
-                extra.value = {};
+                clearExtraPages();
                 clearHistory();
             }
             if (snapshots.size >= 24) snapshots.delete(snapshots.keys().next().value!);
@@ -477,7 +496,7 @@ export function useAdresLocationsLayer() {
 
     return {
         request, currentOffer, inspect, filtered, filters, clocks, scanStatus, kinds, loadKinds, observedAt,
-        unplaced, archive, changes, minimumCut, districtSearch, failed, picked, pickOffer, clusters,
+        unplaced, hiddenPins, publication, archive, changes, minimumCut, districtSearch, failed, picked, pickOffer, clusters,
         sale, showAdresLocations, listings, matchInventory, loading, hasSnapshot, inventoryCount,
         unplacedCount, extra, extraLoading, extraFailed, loadExtra, offerHistories, historyError, historyLoading, loadHistory,
         morePins, hasMorePins: computed(() => !!snapshot.value?.next_offer),
