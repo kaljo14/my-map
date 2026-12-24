@@ -24,7 +24,7 @@
       <ToggleRow :label="tr('Property Prices')" variant="sidebar" :model-value="store.sofiaPlan.showPropertyPrices" @toggle="store.togglePropertyPrices()">
         <template #icon><span class="material-symbols-outlined">real_estate_agent</span></template>
       </ToggleRow>
-      <ToggleRow :label="tr('Metro Catchments')" variant="sidebar" :model-value="store.sofiaPlan.showMetroCatchments" @toggle="store.toggleMetroCatchments()">
+      <ToggleRow :label="tr('Historical metro zones')" variant="sidebar" :model-value="store.sofiaPlan.showMetroCatchments" @toggle="store.toggleMetroCatchments()">
         <template #icon><span class="material-symbols-outlined">train</span></template>
       </ToggleRow>
       <ToggleRow :label="tr('Pedestrian Syntax')" variant="sidebar" :model-value="store.sofiaPlan.showPedestrianSyntax" @toggle="store.togglePedestrianSyntax()">

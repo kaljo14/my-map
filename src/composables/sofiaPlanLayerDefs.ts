@@ -4,7 +4,7 @@ import TilesAPI from '@/api/tiles';
 import { gradientBar } from './mapLayerUtils';
 
 export type ChoroplethLayerKey =
-    | 'income' | 'propertyPrices' | 'metroCatchments' | 'sofiaPlanPopulation'
+    | 'income' | 'propertyPrices' | 'sofiaPlanPopulation'
     | 'businessTurnover' | 'developmentPotential' | 'zoningParams'
     | 'demographicForecast' | 'demographicForecastGe' | 'populationPotential'
     | 'residentialLoad' | 'healthServiceConcentration' | 'healthInfrastructureConcentration'
@@ -72,27 +72,6 @@ export const CHOROPLETH_LAYERS: SofiaPlanChoroplethDef[] = [
                 ${label ? `<div style="font-size:12px;color:#64748b;margin-bottom:6px">${label}</div>` : ''}
                 <div style="font-size:24px;font-weight:700;color:#fd8d3c">${score.toLocaleString()}<span style="font-size:13px;color:#64748b;font-weight:400"> BGN/m\u00B2</span></div>
                 ${gradientBar('linear-gradient(to right,#ffffcc,#fed976,#fd8d3c,#bd0026)', ['100', '1,300', '2,500'])}`,
-        },
-    },
-    // ── 3. METRO CATCHMENTS ────────────────────────────────────────────────
-    {
-        key: 'metroCatchments',
-        sourceId: 'sofiaplan-metro-catchments',
-        tileUrl: TilesAPI.getSofiaPlanMetroCatchmentsTileUrlTemplate(),
-        sourceLayer: 'sofiaplan_metro_catchments_tiles',
-        fillLayerId: 'sofiaplan-metro-catchments-fill',
-        outlineLayerId: 'sofiaplan-metro-catchments-outline',
-        colorExpr: ['interpolate', ['linear'], ['to-number', ['get', 'score'], 400],
-            400, '#f7fbff', 800, '#9ecae1', 1200, '#3182bd', 1600, '#08519c', 2000, '#08306b'],
-        fillOpacity: 0.45,
-        popup: {
-            icon: 'train',
-            title: 'Metro Catchment',
-            scoreHtml: (score, label) => `
-                ${label ? `<div style="font-size:12px;color:#64748b;margin-bottom:6px">${label}</div>` : ''}
-                <div style="font-size:28px;font-weight:700;color:#3182bd">${score.toLocaleString()}<span style="font-size:14px;color:#64748b;font-weight:400">${tr(' m')}</span></div>
-                <div style="font-size:11px;color:#94a3b8;margin-top:4px">${tr('Catchment radius')}</div>
-                ${gradientBar('linear-gradient(to right,#f7fbff,#9ecae1,#3182bd,#08306b)', ['400 m', '1,200 m', '2,000 m'])}`,
         },
     },
     // ── 4. POPULATION GRID ─────────────────────────────────────────────────

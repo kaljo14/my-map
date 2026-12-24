@@ -1,3 +1,4 @@
+import { metroZoneToggle } from './metroZones'
 import { tr } from '@/language'
 import { ref, computed } from 'vue';
 import maplibregl, { type Map as MapLibreMap } from 'maplibre-gl';
@@ -8,8 +9,6 @@ import { CHORO_LAYERS, LINE_LAYERS, type TransportChoroLayerDef, type TransportL
 // ── Mode colors (used by custom layers only) ─────────────────────────────────
 const COLOR = {
     railway:         '#F57F17',
-    metro800:        '#6A1B9A',
-    metro1200:       '#1565C0',
     cycling:         '#1B5E20',
     cyclingAlt:      '#66BB6A',
     cyclingPlanned:  '#FF8F00',
@@ -223,113 +222,8 @@ export function useTransportLayers() {
         ensureTransitAccessGe,
     );
 
-    // ── 2. Metro Access 800 m (solid fill, no score interpolation) ──────────
-    const showMetroAccess800m = ref(false);
-
-    function ensureMetroAccess800m(map: MapLibreMap) {
-        if (map.getSource('transport-metro-access-800m')) return;
-
-        map.addSource('transport-metro-access-800m', {
-            type: 'vector',
-            tiles: [TilesAPI.getSofiaPlanMetroAccess800mTileUrlTemplate()],
-            maxzoom: 14,
-        });
-
-        map.addLayer({
-            id: 'transport-metro-access-800m-fill',
-            type: 'fill',
-            source: 'transport-metro-access-800m',
-            'source-layer': 'sofiaplan_metro_access_800m_tiles',
-            layout: { visibility: 'none' },
-            paint: { 'fill-color': COLOR.metro800, 'fill-opacity': 0.35 },
-        });
-
-        map.addLayer({
-            id: 'transport-metro-access-800m-outline',
-            type: 'line',
-            source: 'transport-metro-access-800m',
-            'source-layer': 'sofiaplan_metro_access_800m_tiles',
-            layout: { visibility: 'none' },
-            paint: { 'line-color': COLOR.metro800, 'line-width': 1.5, 'line-opacity': 0.7 },
-        });
-
-        map.on('click', 'transport-metro-access-800m-fill', (e) => {
-            const props = e.features?.[0]?.properties ?? {};
-            const station = props.label || '';
-            activePopup?.remove();
-            activePopup = new maplibregl.Popup({ maxWidth: '220px' })
-                .setLngLat(e.lngLat)
-                .setHTML(popupWrap(`
-                    ${popupHeader('train', 'Metro Access — 800 m')}
-                    ${station ? `<div style="font-size:13px;color:#475569;margin-bottom:4px">${station}</div>` : ''}
-                    <div style="font-size:13px;font-weight:600;color:${COLOR.metro800}">${tr('Within 800 m of metro')}</div>
-                `))
-                .addTo(map);
-        });
-
-        map.on('mouseenter', 'transport-metro-access-800m-fill', () => { map.getCanvas().style.cursor = 'pointer'; });
-        map.on('mouseleave', 'transport-metro-access-800m-fill', () => { map.getCanvas().style.cursor = ''; });
-    }
-
-    const toggleMetroAccess800m = createLayerToggle(
-        showMetroAccess800m,
-        ['transport-metro-access-800m-fill', 'transport-metro-access-800m-outline'],
-        ensureMetroAccess800m,
-    );
-
-    // ── 3. Metro Access 1200 m+ (solid fill, no score interpolation) ────────
-    const showMetroAccess1200m = ref(false);
-
-    function ensureMetroAccess1200m(map: MapLibreMap) {
-        if (map.getSource('transport-metro-access-1200m')) return;
-
-        map.addSource('transport-metro-access-1200m', {
-            type: 'vector',
-            tiles: [TilesAPI.getSofiaPlanMetroAccess1200mTileUrlTemplate()],
-            maxzoom: 14,
-        });
-
-        map.addLayer({
-            id: 'transport-metro-access-1200m-fill',
-            type: 'fill',
-            source: 'transport-metro-access-1200m',
-            'source-layer': 'sofiaplan_metro_access_1200m_tiles',
-            layout: { visibility: 'none' },
-            paint: { 'fill-color': COLOR.metro1200, 'fill-opacity': 0.25 },
-        });
-
-        map.addLayer({
-            id: 'transport-metro-access-1200m-outline',
-            type: 'line',
-            source: 'transport-metro-access-1200m',
-            'source-layer': 'sofiaplan_metro_access_1200m_tiles',
-            layout: { visibility: 'none' },
-            paint: { 'line-color': COLOR.metro1200, 'line-width': 1.5, 'line-opacity': 0.6 },
-        });
-
-        map.on('click', 'transport-metro-access-1200m-fill', (e) => {
-            const props = e.features?.[0]?.properties ?? {};
-            const station = props.label || '';
-            activePopup?.remove();
-            activePopup = new maplibregl.Popup({ maxWidth: '220px' })
-                .setLngLat(e.lngLat)
-                .setHTML(popupWrap(`
-                    ${popupHeader('train', 'Metro Access — 1200 m+')}
-                    ${station ? `<div style="font-size:13px;color:#475569;margin-bottom:4px">${station}</div>` : ''}
-                    <div style="font-size:13px;font-weight:600;color:${COLOR.metro1200}">${tr('Within 1200 m+ of metro')}</div>
-                `))
-                .addTo(map);
-        });
-
-        map.on('mouseenter', 'transport-metro-access-1200m-fill', () => { map.getCanvas().style.cursor = 'pointer'; });
-        map.on('mouseleave', 'transport-metro-access-1200m-fill', () => { map.getCanvas().style.cursor = ''; });
-    }
-
-    const toggleMetroAccess1200m = createLayerToggle(
-        showMetroAccess1200m,
-        ['transport-metro-access-1200m-fill', 'transport-metro-access-1200m-outline'],
-        ensureMetroAccess1200m,
-    );
+    const { show: showMetroAccess800m, toggle: toggleMetroAccess800m } = metroZoneToggle(800);
+    const { show: showMetroAccess1200m, toggle: toggleMetroAccess1200m } = metroZoneToggle(1200);
 
     // ── 4. Railway Stations (circle layer, custom popup with annual passengers) ──
     const showRailwayStations = ref(false);

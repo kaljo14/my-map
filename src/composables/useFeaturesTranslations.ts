@@ -238,7 +238,7 @@ const translations: Record<'en' | 'bg', FeaturesTranslations> = {
           {
             icon: 'train',
             title: 'Metro catchment zones',
-            desc: 'Explore metro coverage at 800 m and 1,200 m. Check entrances, crossings and walking routes separately.',
+            desc: 'Explore historical SofiaPlan metro zones at 800 m and 1,200 m. Check entrances, crossings and walking routes separately.',
           },
           {
             icon: 'route',
@@ -613,7 +613,7 @@ const translations: Record<'en' | 'bg', FeaturesTranslations> = {
           {
             icon: 'train',
             title: '\u0417\u043e\u043d\u0438 \u043d\u0430 \u043c\u0435\u0442\u0440\u043e \u043e\u0431\u0445\u0432\u0430\u0442',
-            desc: 'Вижте обхвата на метрото при 800 м и 1200 м. Проверете входовете, пресичанията и пешеходните маршрути отделно.',
+            desc: 'Вижте архивните зони на метрото от Софияплан при 800 м и 1200 м. Проверете входовете, пресичанията и пешеходните маршрути отделно.',
           },
           {
             icon: 'route',

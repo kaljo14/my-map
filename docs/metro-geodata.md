@@ -31,3 +31,18 @@ Use these points for orientation. A straight-line estimate to an area can differ
 | Business Park | M1_0, M1_1 | Southern limit of Business Park tracks |
 
 When plans change, keep stable IDs. Review the coordinates, station order, shared hub, branch point and language labels together. Hide any marker that loses supporting evidence. Only a verified start of passenger service and matching active trips should move an area into the current network.
+
+## Historical SofiaPlan zones
+
+The Transport 800 m and 1,200 m toggles and the combined historical view all use `sofiaplan_metro_catchments_tiles`. The 24 December local audit found 48 modeled locations, with cumulative polygons starting at zero and ending at 400, 800, 1,200 or 2,000 metres. The three views share the dataset used for location context. The combined popup reports the smallest visible threshold at a point. These modelled areas cannot establish today's walking distance or future access.
+
+The old `_access_800m_tiles` source included three distances. The old `_access_1200m_tiles` source contained only two merged polygons ending at 400 and 800 m. The existing map link keys still resolve. Recheck the score distribution after any SofiaPlan refresh.
+
+```sql
+SELECT frombreak, score, count(*) AS polygons, count(DISTINCT facilityid) AS locations
+FROM sofiaplan_metro_catchments_tiles
+GROUP BY frombreak, score
+ORDER BY score;
+```
+
+Local Martin tiles encoded these numeric fields as decimal strings such as `1200.0`. Run `node --experimental-test-module-mocks --test tests/metro-zones.test.mjs` to validate MapLibre filters, the combined view and popup selection.

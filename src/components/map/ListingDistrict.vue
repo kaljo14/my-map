@@ -164,7 +164,7 @@ watch(
         :aria-pressed="store.sofiaPlan.showMetroCatchments"
         @click="store.toggleMetroCatchments()"
       >
-        {{ tr('Metro access') }}
+        {{ tr('Historical metro zones') }}
       </button>
       <button
         :aria-pressed="store.sofiaPlan.showZoning"

@@ -1,3 +1,4 @@
+import { metroZoneToggle } from './metroZones'
 import { tr } from '@/language'
 import { ref, computed, type Ref } from 'vue';
 import maplibregl, { type Map as MapLibreMap } from 'maplibre-gl';
@@ -768,8 +769,9 @@ export function useSofiaPlanLayers() {
     // ══════════════════════════════════════════════════════════════════════
     // COMPUTED
     // ══════════════════════════════════════════════════════════════════════
+    const { show: showMetroCatchments, toggle: toggleMetroCatchments } = metroZoneToggle('all');
     const showAnySofiaPlan = computed(() =>
-        showZoning.value || showPedestrianSyntax.value || showNeighborhoods.value ||
+        showMetroCatchments.value || showZoning.value || showPedestrianSyntax.value || showNeighborhoods.value ||
         showCensusAddresses.value || showResidentialTypologyGe.value || showUrbanMorphologyGe.value ||
         CHOROPLETH_LAYERS.some(def => layerState[def.key].show.value)
     );
@@ -781,6 +783,7 @@ export function useSofiaPlanLayers() {
         const target = forceState ?? !showAnySofiaPlan.value;
         // Custom layers
         toggleZoning(map, target);
+        toggleMetroCatchments(map, target);
         togglePedestrianSyntax(map, target);
         toggleNeighborhoods(map, target);
         toggleCensusAddresses(map, target);
@@ -804,7 +807,7 @@ export function useSofiaPlanLayers() {
         })),
         showIncome: layerState.income.show, toggleIncome: layerState.income.toggle,
         showPropertyPrices: layerState.propertyPrices.show, togglePropertyPrices: layerState.propertyPrices.toggle,
-        showMetroCatchments: layerState.metroCatchments.show, toggleMetroCatchments: layerState.metroCatchments.toggle,
+        showMetroCatchments, toggleMetroCatchments,
         showPedestrianSyntax, togglePedestrianSyntax,
         pedestrianSyntaxThreshold, setPedestrianSyntaxThreshold,
         neighborhoodNames,

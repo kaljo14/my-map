@@ -16,10 +16,10 @@
       <ToggleRow :label="tr('PT Access (by District)')" variant="sidebar" :model-value="store.transport.showTransitAccessDistrict" @toggle="store.toggleTransitAccessDistrict()">
         <template #icon><span class="material-symbols-outlined">map</span></template>
       </ToggleRow>
-      <ToggleRow :label="tr('Metro Access 800 m')" variant="sidebar" :model-value="store.transport.showMetroAccess800m" @toggle="store.toggleMetroAccess800m()">
+      <ToggleRow :label="tr('Metro · 800 m (historical)')" variant="sidebar" :model-value="store.transport.showMetroAccess800m" @toggle="store.toggleMetroAccess800m()">
         <template #icon><span class="material-symbols-outlined">train</span></template>
       </ToggleRow>
-      <ToggleRow :label="tr('Metro Access 1200 m+')" variant="sidebar" :model-value="store.transport.showMetroAccess1200m" @toggle="store.toggleMetroAccess1200m()">
+      <ToggleRow :label="tr('Metro · 1,200 m (historical)')" variant="sidebar" :model-value="store.transport.showMetroAccess1200m" @toggle="store.toggleMetroAccess1200m()">
         <template #icon><span class="material-symbols-outlined">train</span></template>
       </ToggleRow>
       <ToggleRow :label="tr('Bus Lines')" variant="sidebar" :model-value="store.transport.showBusLines" @toggle="store.toggleBusLines()">
