@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { tr, regionalLocale } from '@/language'
+import { lang, tr, regionalLocale } from '@/language'
 import AppSelect from '@/components/ui/AppSelect.vue'
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import type { ExpressionSpecification, Map as LibreMap } from 'maplibre-gl'
@@ -21,7 +21,8 @@ const id = useId()
 const unit = computed(() => props.sale ? tr('€/m²') : tr('€/m²/month'))
 const number = computed(() => new Intl.NumberFormat(regionalLocale.value, { maximumFractionDigits: 2 }))
 const format = (value: number | null | undefined) => value == null ? '—' : number.value.format(value)
-const districts = computed(() => props.market.districts ?? [])
+const districts = computed(() => (props.market.districts ?? []).map(row =>
+  row.n >= minMapSample ? row : { ...row, median: null, total_median: null }))
 const byName = computed(() => new Map(districts.value.map(row => [row.name, row])))
 const boundaries = computed(() => listingDistricts([...byName.value.keys()]))
 const mappedNames = computed(() => new Set(boundaries.value.values()))
@@ -73,10 +74,14 @@ watch(selected, names => { if (!names.length) onlySelected.value = false })
 const mapOpen = ref(false)
 const canvas = ref<HTMLElement>()
 const mapStatus = ref<'loading' | 'ready' | 'failed'>('loading')
-const metric = ref<Metric>('median')
+const metric = ref<Metric>('count')
 const scale = computed(() => neighborhoodScale(boundaries.value, byName.value, metric.value))
 const hovered = ref('')
 const hoverRow = computed(() => byName.value.get(hovered.value))
+const askingLink = computed(() => '/map?' + new URLSearchParams({
+  layers: 'AskingPrices', market: 'off', pricing: props.sale ? 'sale' : 'rent', panel: 'layers',
+  kind: props.historyQuery?.get('type') || '', terms: props.historyQuery?.get('vat') || '',
+}))
 const source = 'sofiaplan_neighborhoods_tiles'
 const fill = 'neighborhood-value'
 const highlight = 'neighborhood-selected'
@@ -195,11 +200,16 @@ onBeforeUnmount(stopMap)
   <section class="neighborhoods" :aria-labelledby="`${id}-title`">
     <h2 :id="`${id}-title`">{{ tr('Neighborhood intelligence') }}</h2>
     <p>
-      {{ tr('Active listings and asking prices use the latest inventory. First seen, withdrawn and cut counts use the selected period. Median asking rates (') }}{{ tr(unit) }}{{ tr(') use the priced sample, excluding price ranges, starting prices and unknown areas. These are advertised prices, not transactions; VAT and property mix may differ.') }}
+      {{ lang === 'bg'
+        ? 'Броят включва всички активни обяви. Медианите изискват поне 10 сравними оферти с фиксирана цена от последните редовни проверки. Изберете един вид имот и една група по ДДС. Показаните цени са офертни.'
+        : 'Counts include all active listings. Median asks require at least 10 comparable fixed prices from current scans. Choose one property type and VAT group. Final transaction prices can differ.' }}
     </p>
     <p v-if="!districts.length" role="status">{{ tr('No neighborhood data for these filters.') }}</p>
     <template v-else>
       <div class="tools">
+        <a :href="askingLink">
+          {{ lang === 'bg' ? 'Карта на офертните цени ↗' : 'Explore neighborhood asking prices ↗' }}
+        </a>
         <button type="button" :aria-expanded="mapOpen" :aria-controls="`${id}-map`" @click="mapOpen = !mapOpen">
           {{ mapOpen ? tr('Hide neighborhood map') : tr('Show neighborhood map') }}
         </button>
@@ -273,7 +283,7 @@ onBeforeUnmount(stopMap)
               <th v-for="column in extended ? [...columns, ...extraColumns] : columns" :key="column.key" scope="col"
                 :aria-sort="sortColumn === column.key ? (ascending ? 'ascending' : 'descending') : undefined">
                 <button type="button" @click="sort(column.key)">
-                  {{ tr(column.label) }}
+                  {{ column.key === 'median' ? tr('Median') + ' ' + unit : tr(column.label) }}
                   <span aria-hidden="true">{{ sortColumn === column.key ? (ascending ? '↑' : '↓') : '↕' }}</span>
                 </button>
               </th>

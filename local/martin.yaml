@@ -1,0 +1,144 @@
+worker_processes: 2
+cache:
+  size_mb: 32
+postgres:
+  connection_string: ${DATABASE_URL}
+  pool_size: 6
+  auto_publish: false
+  auto_bounds: skip
+  functions:
+    metro_network:
+      schema: public
+      function: metro_network
+      minzoom: 0
+      maxzoom: 14
+  tables:
+    places:
+      schema: public
+      geometry_column: location
+      minzoom: 0
+      maxzoom: 22
+      table: places
+      srid: 4326
+      properties:
+        category: text
+        name: text
+        place_id: text
+        rating: float8
+        user_ratings_total: int4
+    sofia_pois_20261219:
+      schema: public
+      geometry_column: geom
+      minzoom: 12
+      maxzoom: 22
+      table: sofia_pois_20261219
+      srid: 4326
+      properties:
+        amenity: text
+        category: text
+        lat: float8
+        leisure: text
+        lng: float8
+        name: text
+        osm_id: int8
+        shop: text
+        tourism: text
+    metro_line_M1:
+      schema: public
+      geometry_column: geometry
+      minzoom: 0
+      maxzoom: 22
+      table: metro_line_M1
+      srid: 4326
+      properties:
+        color: text
+        shape_id: text
+        weight: int8
+        shared: bool
+    metro_line_M2:
+      schema: public
+      geometry_column: geometry
+      minzoom: 0
+      maxzoom: 22
+      table: metro_line_M2
+      srid: 4326
+      properties:
+        color: text
+        shape_id: text
+        weight: int8
+        shared: bool
+    metro_line_M3:
+      schema: public
+      geometry_column: geometry
+      minzoom: 0
+      maxzoom: 22
+      table: metro_line_M3
+      srid: 4326
+      properties:
+        color: text
+        shape_id: text
+        weight: int8
+        shared: bool
+    metro_line_M4:
+      schema: public
+      geometry_column: geometry
+      minzoom: 0
+      maxzoom: 22
+      table: metro_line_M4
+      srid: 4326
+      properties:
+        color: text
+        shape_id: text
+        weight: int8
+        shared: bool
+    retail_listings:
+      schema: public
+      geometry_column: location
+      minzoom: 12
+      maxzoom: 22
+      table: retail_listings
+      srid: 4326
+      properties:
+        id: uuid
+        price_eur: float8
+        size_sqm: float8
+        title: text
+    adres_locations:
+      schema: public
+      geometry_column: location
+      minzoom: 12
+      maxzoom: 22
+      table: adres_locations
+      srid: 4326
+      properties:
+        area_sqm: numeric
+        neighborhood: text
+        offer_id: int8
+        price_eur: numeric
+        property_type: text
+    sofiaplan_neighborhoods_tiles:
+      schema: public
+      geometry_column: geom
+      minzoom: 8
+      maxzoom: 22
+      table: sofiaplan_neighborhoods_tiles
+      srid: 4326
+      properties:
+        adm_kvid: numeric
+        id: int4
+        label: text
+        prefname: text
+        score: numeric
+    sofia_census_2021:
+      schema: public
+      geometry_column: geometry
+      minzoom: 8
+      maxzoom: 22
+      table: sofia_census_2021
+      srid: 4326
+      properties:
+        grid_id: text
+        population: int4
+        youth: int4
+        adult: int4
+        senior: int4

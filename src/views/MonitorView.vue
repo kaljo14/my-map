@@ -780,7 +780,7 @@ const health = computed(() =>
   portals.value.map((source) => {
     const clock = data.value?.clocks[source],
       status = data.value?.scan_status[source]
-    const stale = portalOverdue(clock, sale.value, now.value)
+    const stale = portalOverdue(clock, sale.value, now.value, source)
     return {
       source,
       clock,

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import OfferEvidence from '@/components/monitor/OfferEvidence.vue'
+import { portalOverdue, offerTerms } from '@/components/monitor/offerEvidence'
 import MetroNearby from '@/components/MetroNearby.vue'
 import { tr, regionalLocale } from '@/language'
 import AppSelect from '@/components/ui/AppSelect.vue'
@@ -6,7 +8,7 @@ import ListingDistrict from '../ListingDistrict.vue'
 import NeighborhoodPrices from '@/components/NeighborhoodPrices.vue'
 import MapLoader from '@/components/ui/MapLoader.vue'
 import OfferPhoto from '@/components/OfferPhoto.vue'
-import { toRef, computed, nextTick, ref, shallowRef, watch } from 'vue';
+import { onScopeDispose, toRef, computed, nextTick, ref, shallowRef, watch } from 'vue';
 import { useLayerStore } from '@/stores/layerStore';
 import { category, listingMatches, locationLabel, areaLabel, portalName, rentLabel, addressLink, sofiaDate, matchListings, type AddressOffer } from '@/api/adresLocations';
 
@@ -19,11 +21,18 @@ import { mapResults, offerId, type Bounds } from '@/api/mapResults';
 
 const store = useLayerStore();
 const layer = store.adresLocations;
+const now = ref(Date.now());
+const refreshClock = setInterval(() => { now.value = Date.now(); }, 60000);
+onScopeDispose(() => clearInterval(refreshClock));
 type Tab = 'inventory' | 'map' | 'unplaced' | 'archive' | 'changes';
 const tab = toRef(layer, 'tab');
 const extraView = computed(() => tab.value === 'map' ? undefined :
   tab.value === 'inventory' ? 'inventory' : tab.value === 'changes' ? 'activity' : tab.value === 'unplaced' ? 'no-pin' : 'archive');
 const extraPage = computed(() => extraView.value ? layer.extra[extraView.value] : undefined);
+const observed = computed(() => ({
+  clocks: extraPage.value?.clocks ?? layer.clocks,
+  scan_status: extraPage.value?.scan_status ?? layer.scanStatus,
+}));
 function loadExtra(more = false) {
   if (extraView.value) void layer.loadExtra(extraView.value, more);
 }
@@ -138,6 +147,7 @@ function locate(o: AddressOffer) {
         <span>{{ portalName(source) }}
           <small v-if="layer.scanStatus[source] === 'running'"> {{ tr('· Scanning') }}</small>
           <small v-if="layer.scanStatus[source] === 'failed'" class="up"> {{ tr('· Scan failed') }}</small>
+          <small v-else-if="portalOverdue(clock, layer.sale, now, source, layer.oblast)" class="up"> · {{ tr('Portal overdue') }}</small>
         </span><time>{{ stamp(clock) }}</time>
       </div>
     </template>
@@ -205,7 +215,7 @@ function locate(o: AddressOffer) {
         <div ref="rows" :key="tab + query + layer.districtSearch + JSON.stringify(layer.filters)" class="rows">
           <article v-for="o in visible" :class="{ picked: tab === 'map' && layer.picked?.ids.has(offerId(o)) }" :key="o.event?.id ?? offerId(o)">
             <OfferPhoto :offer="o" thumbnail interactive :sale="layer.sale" :oblast="layer.oblast" />
-            <small class="portal">{{ portalName(o.source) }}{{ o.vat && o.vat !== 'unknown' ? tr(' · VAT ') + tr(o.vat) : '' }}</small>
+            <small class="portal">{{ portalName(o.source) }}</small>
             <div>
               <b>{{ o.neighborhood || tr('Sofia') }}</b>
               <b>{{ o.event ? tr('Latest · ') : '' }}{{ rentLabel(o, layer.sale) }}</b>
@@ -216,14 +226,10 @@ function locate(o: AddressOffer) {
               <a v-if="addressLink(o.url, layer.oblast)" :href="addressLink(o.url, layer.oblast)" target="_blank" rel="noopener noreferrer">{{ tr('Original offer ↗') }}</a>
             </div>
             <small v-if="o.address_text">{{ o.address_text }}</small>
-            <div v-if="o.price_per_sqm != null || o.floor != null">
-              <span v-if="o.price_per_sqm != null">€{{ Number(o.price_per_sqm).toFixed(2) }}{{ tr('/m²') }}</span>
-              <span v-if="o.floor != null">{{ o.floor === 0 ? tr('Ground floor') : o.floor === -1 ? tr('Basement') : tr('Floor ') + o.floor }}</span>
-            </div>
-            <small v-if="(tab === 'map' || (tab === 'inventory' && o.lat != null)) && !o.resolution">{{ tr('Approximate location') }}</small>
-            <small v-if="tab === 'inventory' && o.lat == null">{{ tr('No coordinates') }}</small>
+            <OfferEvidence v-if="tab !== 'archive'" :offer="o" :market="observed" :sale="layer.sale"
+              :oblast="layer.oblast" :now="now" />
+            <small v-else>{{ offerTerms(o, layer.sale) }}</small>
             <small v-if="o.hiddenPin">{{ tr('Portal pin hidden ·') }} {{ tr(o.hiddenPin) }}</small>
-            <small v-if="o.missing_count && tab !== 'archive'">{{ tr('Missing from latest scan') }}</small>
             <small v-if="tab === 'archive'">{{ o.lifecycle === 'withdrawn' ? tr('Withdrawn') : tr('Historical only') }} {{ tr('· Last seen') }} {{ o.scraped_at && sofiaDate(o.scraped_at) }}</small>
             <template v-if="tab !== 'archive'">
               <template v-for="(link, i) in o.reposts" :key="link">

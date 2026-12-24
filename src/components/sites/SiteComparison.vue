@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue'
 import { sofiaDate } from '@/api/adresLocations'
-import { regionalLocale, tr } from '@/language'
+import { lang, regionalLocale, tr } from '@/language'
 import { evidenceOptions, nearbyCategories } from '../monitor/shopSite'
 import AppSelect from '../ui/AppSelect.vue'
 import { amount, fit, recurring, type SiteRow } from './site'
@@ -254,7 +254,7 @@ function download() {
               </td>
             </tr>
             <tr>
-              <th scope="row">{{ tr('Parking at pin') }}<small>{{ tr('Older SofiaPlan layer · check the current map') }}</small></th>
+              <th scope="row">{{ tr('Parking at pin') }}<small>{{ sample.parking.vintage }}</small></th>
               <td v-for="{ index, parking } in report.sites" :key="index">{{ parkingLabel(parking) }}</td>
             </tr>
           </tbody>
@@ -283,16 +283,14 @@ function download() {
         </ul>
         <p>
           GTFS · {{ number(sample.transit.records) }} · {{ range(sample.transit.feed_start, sample.transit.feed_end) }}.
-          {{ tr('Feed dates only. Separate platforms can serve the same stop. Check current service.') }}
+          {{ (lang==='bg'?'Наземен транспорт по разписание':'Scheduled surface platforms') + ' · ' + (sample.transit.service_date || tr('No data')) }}
         </p>
         <p>
           {{
-            tr(
-              'Population grid · area-weighted estimates assume even density within cells. Reference year unknown. Foot traffic is unmeasured.',
-            )
+            lang==='bg'?'Евростат · Преброяване 2021 · приблизителна оценка по площ. © ЕС 2026':'Eurostat · 2021 census · area weighted assuming even density. © EU 2026'
           }}
         </p>
-        <p>{{ tr('SofiaPlan · mapped zones only. Date unknown. Check parking rules and availability on site.') }}</p>
+        <p>{{ lang==='bg'?'ЦГМ · действащи зони. Проверете знаците на място.':'UMC · current zones only. Check local signs.' }}</p>
         <small v-if="sample.parking.records != null"
           >{{ tr('Labelled zone polygons') }} · {{ sample.parking.records }}</small
         >

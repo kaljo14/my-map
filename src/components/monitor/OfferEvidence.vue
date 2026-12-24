@@ -8,11 +8,12 @@ import { offerLocation, offerObservation, offerTerms } from './offerEvidence'
 const props = defineProps<{
   offer: AddressOffer
   sale: boolean
-  market: MarketPage
+  market: Pick<MarketPage, 'clocks' | 'scan_status'>
+  oblast?: boolean
   now: number
   detail?: boolean
 }>()
-const observation = computed(() => offerObservation(props.offer, props.market, props.sale, props.now))
+const observation = computed(() => offerObservation(props.offer, props.market, props.sale, props.now, props.oblast))
 </script>
 
 <template>
@@ -21,7 +22,7 @@ const observation = computed(() => offerObservation(props.offer, props.market, p
     <small>{{ offerLocation(offer) }}<template v-if="offer.lifecycle"> · {{ tr(offer.lifecycle) }}</template></small>
     <small>{{ tr('Last seen') }} · {{ observation.lastSeen ?? '—' }}{{ observation.lastSeen ? ' ' + tr('Sofia') : '' }}</small>
     <small v-if="observation.missing || observation.warning" class="bad">
-      {{ [observation.missing && tr('Missing from latest scan'), observation.warning].filter(Boolean).join(' · ') }}
+      {{ [observation.missing && tr('Missing from latest scan') + ' × ' + offer.missing_count, observation.warning].filter(Boolean).join(' · ') }}
     </small>
     <small v-if="detail && observation.clock">{{ tr('Last successful portal scan') }} · {{ sofiaDate(observation.clock) }} {{ tr('Sofia') }}</small>
   </span>

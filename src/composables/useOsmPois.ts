@@ -1,5 +1,9 @@
-import { tr } from '@/language'
-import { ref, watch } from 'vue';
+import { poiMinZoom, poiSource, poiCategory, poiCategories, poiCoverage, poiDetails, type PoiCategory } from './poiSnapshot';
+import { lang, tr } from '@/language'
+import { computed, createApp, ref, watch, onScopeDispose } from 'vue';
+import { offerHit } from './mapHits';
+import { wording } from './businessEvidence';
+import PoiCard from '@/components/map/PoiCard.vue';
 import maplibregl, { type Map as MapLibreMap } from 'maplibre-gl';
 import TilesAPI from '@/api/tiles';
 
@@ -13,40 +17,73 @@ function badgeSvg({ color, path }: Badge, size: number) {
     </svg>`;
 }
 
-const GROCERY_SHOP_TYPES = ['supermarket', 'convenience', 'grocery', 'greengrocer', 'deli'];
-
-const LEGEND_ENTRIES = [
-    { key: 'food',      label: 'Food & Drink' },
-    { key: 'retail',    label: 'Retail' },
-    { key: 'education', label: 'Education' },
-    { key: 'health',    label: 'Health' },
-    { key: 'finance',   label: 'Finance' },
-    { key: 'culture',   label: 'Culture' },
-    { key: 'leisure',   label: 'Leisure' },
-    { key: 'other',     label: 'Other' },
-] as const;
-
-function poiLabel(p: Record<string, any>): string {
-    return p.name
-        || p.amenity?.replace(/_/g, ' ')
-        || p.shop?.replace(/_/g, ' ')
-        || p.tourism?.replace(/_/g, ' ')
-        || p.leisure?.replace(/_/g, ' ')
-        || p.category || '—';
-}
+const legendKeys = Object.keys(poiCategories) as PoiCategory[];
 
 export function useOsmPois() {
     const showOsmPois = ref(false);
     const activeCategoryFilter = ref<string | null>(null);
     const areaPolygon = ref<[number, number][] | null>(null); // [lat, lng] pairs
 
+    const failed = ref(false);
+    const loading = ref(false);
+    const empty = ref(false);
+    const zoom = ref(0);
+    const needsZoom = computed(() => zoom.value < poiMinZoom);
+    const coverage = computed(poiCoverage);
+    const status = computed(() => {
+        if (needsZoom.value) return wording(`Zoom to level ${poiMinZoom} or closer.`, `Увеличете до ниво ${poiMinZoom} или повече.`);
+        if (failed.value) return wording('Some POI tiles failed to load.', 'Част от точките не се заредиха.');
+        if (loading.value) return tr('Loading…');
+        if (empty.value) return wording('No matching icons in view.', 'Няма видими точки в този изглед.');
+        return '';
+    });
+    const inArea = computed(() => !!areaPolygon.value?.length);
+    const filters = computed(() => legendKeys.map(key => ({ key, label: poiCategory(key) })));
+
     let activePopup: maplibregl.Popup | null = null;
     let legendContainer: HTMLElement | null = null;
     let mapRef: MapLibreMap | null = null;
 
+    function retry() {
+        if (!showOsmPois.value || !mapRef?.getSource('osm-pois')) return;
+        failed.value = false;
+        loading.value = true;
+        mapRef.refreshTiles('osm-pois');
+        mapRef.triggerRepaint();
+    }
+
+    function zoomIn() {
+        mapRef?.easeTo({ zoom: Math.max(14, mapRef.getZoom()) });
+    }
+
+    function setCategory(key: string) {
+        activeCategoryFilter.value = Object.hasOwn(poiCategories, key) ? key : null;
+    }
+
+    watch(activeCategoryFilter, () => {
+        activePopup?.remove();
+        if (mapRef) applyFilter(mapRef);
+        if (legendContainer) updateLegendState(legendContainer);
+    });
+    watch([status, inArea], () => {
+        if (legendContainer) updateLegendState(legendContainer);
+    });
+    watch(lang, () => {
+        if (!mapRef || !legendContainer) return;
+        legendContainer.remove();
+        legendContainer = null;
+        attachLegend(mapRef);
+    });
+    onScopeDispose(() => {
+        activePopup?.remove();
+        legendContainer?.remove();
+        mapRef = null;
+    });
+
     function applyFilter(map: MapLibreMap) {
         if (!map.getLayer('osm-pois-layer')) return;
 
+        loading.value = showOsmPois.value;
         const baseFilters: maplibregl.ExpressionSpecification[] = [];
         if (activeCategoryFilter.value) {
             baseFilters.push(['==', ['get', 'category'], activeCategoryFilter.value]);
@@ -66,6 +103,7 @@ export function useOsmPois() {
     }
 
     function setAreaPolygon(polygon: [number, number][] | null, map: MapLibreMap | null) {
+        activePopup?.remove();
         areaPolygon.value = polygon;
         const m = map ?? mapRef;
         if (m) applyFilter(m);
@@ -78,19 +116,27 @@ export function useOsmPois() {
         const div = document.createElement('div');
         div.className = 'poi-legend maplibregl-ctrl';
 
-        const rows = LEGEND_ENTRIES.map(e => `
-            <div class="poi-legend-row" data-key="${e.key}" title="${tr('Filter to')} ${tr(e.label)}">
+        const rows = filters.value.map(e => `
+            <button type="button" class="poi-legend-row" style="border:0;background:transparent;width:100%;min-height:36px" data-key="${e.key}" title="${tr('Filter to')} ${e.label}">
                 ${badgeSvg(categories[e.key], 20)}
-                <span class="poi-legend-label">${tr(e.label)}</span>
-            </div>
+                <span class="poi-legend-label" style="font-size:12px">${e.label}</span>
+            </button>
         `).join('');
 
         div.innerHTML = `
-            <div class="poi-legend-title">${tr('OSM POIs')}</div>
+            <details>
+            <summary class="poi-legend-title" style="cursor:pointer;margin:0;padding:4px 0">${tr('OSM POIs')}</summary>
+            <p style="font-size:12px;max-width:160px;color:#475569;margin:4px 0">${coverage.value}</p>
+            <p role="status" style="font-size:12px;max-width:160px;color:#713d15;margin:4px 0"></p>
+            <button type="button" class="poi-retry" style="border:1px solid #475569;background:white;border-radius:6px;color:#172033;cursor:pointer;padding:7px"></button>
             ${rows}
-            <div class="poi-legend-clear" style="display:none"><span class="material-symbols-outlined" style="font-size:14px;vertical-align:middle">close</span> ${tr('Show all')}</div>
+            <button type="button" class="poi-legend-clear" style="display:none"><span class="material-symbols-outlined" style="font-size:14px;vertical-align:middle">close</span> ${tr('Show all')}</button></details>
         `;
 
+        div.style.cssText = 'max-height:45%;overflow-y:auto;z-index:8;max-width:195px';
+        if (window.innerWidth < 768) div.style.bottom = '80px';
+        div.querySelector('.poi-retry')!.addEventListener('click', () => needsZoom.value ? zoomIn() : retry());
+        div.querySelector('details')!.open = window.innerWidth >= 768;
         div.querySelectorAll<HTMLElement>('.poi-legend-row').forEach(row => {
             row.addEventListener('click', e => {
                 e.stopPropagation();
@@ -111,9 +157,19 @@ export function useOsmPois() {
     }
 
     function updateLegendState(container: HTMLElement) {
+        const active = filters.value.find(entry => entry.key === activeCategoryFilter.value);
+        container.querySelector('summary')!.textContent = [
+            tr('OSM POIs'), active?.label, inArea.value && wording('Drawn area', 'В зоната'),
+            failed.value && !needsZoom.value && '⚠',
+        ].filter(Boolean).join(' · ');
+        container.querySelector('[role=status]')!.textContent = status.value;
+        const button = container.querySelector<HTMLButtonElement>('.poi-retry')!;
+        button.style.display = needsZoom.value || failed.value ? 'block' : 'none';
+        button.textContent = needsZoom.value ? wording('Zoom in', 'Приближи') : tr('Retry');
         const clearBtn = container.querySelector<HTMLElement>('.poi-legend-clear');
         container.querySelectorAll<HTMLElement>('.poi-legend-row').forEach(row => {
             const key = row.dataset.key;
+            row.setAttribute('aria-pressed', String(key === activeCategoryFilter.value));
             row.classList.toggle('dimmed', activeCategoryFilter.value !== null && key !== activeCategoryFilter.value);
         });
         if (clearBtn) clearBtn.style.display = activeCategoryFilter.value ? 'block' : 'none';
@@ -125,70 +181,70 @@ export function useOsmPois() {
         mapRef = map;
         if (map.getSource('osm-pois')) return;
 
+        // A missing tile is not evidence that no places exist. Keep failures
+        // visible until the user reloads, even if other tiles arrived normally.
+        map.on('error', event => {
+            if (showOsmPois.value && 'sourceId' in event && event.sourceId === 'osm-pois') {
+                failed.value = true;
+                loading.value = false;
+            }
+        });
+        map.on('sourcedataloading', event => {
+            if (showOsmPois.value && event.sourceId === 'osm-pois') loading.value = true;
+        });
+        map.on('moveend', () => { zoom.value = map.getZoom(); });
+        map.on('idle', () => {
+            if (!showOsmPois.value || !map.getLayer('osm-pois-layer')) return;
+            loading.value = false;
+            empty.value = !needsZoom.value && !map.queryRenderedFeatures({ layers: ['osm-pois-layer'] }).length;
+        });
         const tileUrl = TilesAPI.getOsmPoisTileUrlTemplate();
         map.addSource('osm-pois', {
             type: 'vector',
             tiles: [tileUrl],
-            minzoom: 10,
+            attribution: '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> · ODbL 1.0',
+            minzoom: poiMinZoom,
             maxzoom: 16,
         });
 
         map.addLayer({
             id: 'osm-pois-layer',
             type: 'symbol',
+            minzoom: poiMinZoom,
             source: 'osm-pois',
-            'source-layer': 'osm_pois',
+            'source-layer': poiSource,
             layout: badgeLayout(map, 'poi-', { ...categories, ...places }, poiKey),
         });
 
         map.on('click', 'osm-pois-layer', (e) => {
-            const p = e.features?.[0]?.properties ?? {};
-            if (GROCERY_SHOP_TYPES.includes(p.shop)) return;
-            const badge = poiBadge(p);
-            const label = poiLabel(p);
-            const cat = (p.category ?? 'other').replace(/_/g, ' ');
-
-            const tagEntries: Array<{ key: string; value: string }> = [];
-            for (const key of ['amenity', 'shop', 'tourism', 'leisure'] as const) {
-                if (p[key]) tagEntries.push({ key, value: p[key].replace(/_/g, ' ') });
+            const seen = new Set<string>();
+            for (const feature of e.features ?? []) {
+                if (feature.geometry.type !== 'Point') continue;
+                const p = feature.properties;
+                const [lng, lat] = feature.geometry.coordinates as [number, number];
+                const { name, tags, category, url } = poiDetails(p, lng, lat);
+                if (seen.has(url)) continue;
+                seen.add(url);
+                offerHit(map, e, 80, name + ' · OSM', () => {
+                    if (!showOsmPois.value) return;
+                    const el = document.createElement('div');
+                    const app = createApp(PoiCard, { ...poiBadge(p), category, name, tags, url });
+                    app.mount(el);
+                    activePopup?.remove();
+                    activePopup = new maplibregl.Popup({ maxWidth: 'min(266px, 86vw)', offset: 14 })
+                        .setLngLat([lng, lat]).setDOMContent(el).addTo(map);
+                    activePopup.once('close', () => app.unmount());
+                });
             }
-            const chips = tagEntries.map(({ key, value }) => `
-                <span style="display:inline-flex;align-items:center;gap:3px;background:#f1f5f9;border:1px solid #e2e8f0;border-radius:4px;padding:2px 6px;font-size:10px;color:#475569;white-space:nowrap">
-                    <span style="font-size:9px;color:#94a3b8;text-transform:uppercase;letter-spacing:.04em">${key}</span>
-                    <span style="color:#1e293b">${value}</span>
-                </span>
-            `).join('');
-
-            const osmUrl = `https://www.openstreetmap.org/?mlat=${e.lngLat.lat.toFixed(6)}&mlon=${e.lngLat.lng.toFixed(6)}&zoom=19`;
-
-            activePopup?.remove();
-            activePopup = new maplibregl.Popup({ maxWidth: '260px' })
-                .setLngLat(e.lngLat)
-                .setHTML(`
-                    <div style="font-family:system-ui,sans-serif;padding:2px 0;min-width:180px">
-                        <div style="margin-bottom:5px;line-height:1">${badgeSvg(badge, 30)}</div>
-                        <div style="font-weight:700;font-size:14px;margin-bottom:8px;color:#1a1a1a;line-height:1.3">${label}</div>
-                        ${chips ? `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px">${chips}</div>` : ''}
-                        <div style="display:flex;align-items:center;gap:5px;padding-top:7px;border-top:1px solid #e2e8f0">
-                            <span style="width:8px;height:8px;border-radius:50%;background:${badge.color};flex-shrink:0;display:inline-block"></span>
-                            <span style="font-size:11px;color:#64748b;text-transform:capitalize">${cat}</span>
-                            <a href="${osmUrl}" target="_blank" rel="noopener" style="margin-left:auto;font-size:10px;color:#3b82f6;text-decoration:none;white-space:nowrap">OSM ↗</a>
-                        </div>
-                    </div>
-                `)
-                .addTo(map);
         });
-
         map.on('mouseenter', 'osm-pois-layer', () => { map.getCanvas().style.cursor = 'pointer'; });
         map.on('mouseleave', 'osm-pois-layer', () => { map.getCanvas().style.cursor = ''; });
-
-        // Sync legend category filter + area polygon → MapLibre layer filter
-        watch(activeCategoryFilter, () => applyFilter(map));
     }
 
     function attachLegend(map: MapLibreMap) {
         if (legendContainer) return;
         legendContainer = buildLegendElement();
+        updateLegendState(legendContainer);
         // Position it in the bottom-right corner of the map container
         const mapEl = map.getContainer();
         mapEl.appendChild(legendContainer);
@@ -205,20 +261,34 @@ export function useOsmPois() {
         showOsmPois.value = !showOsmPois.value;
 
         if (showOsmPois.value) {
+            zoom.value = map.getZoom();
             ensureLayer(map);
+            if (failed.value) retry();
+            applyFilter(map);
             map.setLayoutProperty('osm-pois-layer', 'visibility', 'visible');
             attachLegend(map);
         } else {
             if (map.getLayer('osm-pois-layer')) {
                 map.setLayoutProperty('osm-pois-layer', 'visibility', 'none');
             }
+            activePopup?.remove();
             detachLegend();
         }
     };
 
     return {
         showOsmPois,
+        filters,
+        inArea,
+        status,
+        coverage,
+        failed,
+        retry,
+        zoomIn,
+        needsZoom,
         toggleOsmPois,
         setAreaPolygon,
+        activeCategoryFilter,
+        setCategory,
     };
 }

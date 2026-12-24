@@ -19,17 +19,17 @@ const translations = {
       area: 'Floor area',
       monthly: 'Asking rent',
       history: 'Rent history',
-      unit: 'Rent per m²',
+      unit: 'Monthly rent per m²',
     },
     showcase: {
       label: 'Map preview',
-      title: 'Two portals, one map',
-      sub: 'Explore listings from Address.bg and BulgarianProperties alongside nearby businesses. Offers without a map pin have their own list.',
+      title: 'Rental offers on one map',
+      sub: 'Compare listings across portals and see businesses nearby. Offers without a map pin have their own list.',
       alt: 'Sofia map with commercial rental filters and listings',
     },
     stats: {
-      sources: 'Listing portals',
-      filters: 'Search filters',
+      sources: 'Markets · rent and sale',
+      filters: 'Business categories',
       maps: 'Shared map',
       cityName: 'Sofia',
       cityLabel: 'City covered',
@@ -57,7 +57,7 @@ const translations = {
         {
           icon: 'history',
           title: 'Asking rent history',
-          body: 'See when a landlord raised or lowered the advertised rent and by how much.',
+          body: 'See when the advertised rent changed and by how much.',
         },
         {
           icon: 'inventory_2',
@@ -67,7 +67,7 @@ const translations = {
         {
           icon: 'map',
           title: 'Nearby businesses',
-          body: 'Explore the streets around a listing and see where gyms, grocers and other businesses cluster.',
+          body: 'Check nearby grocery stores, sports facilities, car washes and barbershops. Coverage varies by area.',
         },
       ],
     },
@@ -77,7 +77,7 @@ const translations = {
       steps: [
         {
           title: 'Set your filters',
-          body: 'Open Rentals in Map Layers. Choose a portal and property type, then set your budget and minimum area.',
+          body: 'Choose rentals under Listings. Choose a portal and property type, then set your budget and minimum area.',
         },
         {
           title: 'Check the location',
@@ -120,17 +120,17 @@ const translations = {
       area: 'Площ',
       monthly: 'Месечен наем',
       history: 'История на наема',
-      unit: 'Наем на м²',
+      unit: 'Месечен наем на м²',
     },
     showcase: {
       label: 'Преглед на картата',
-      title: 'Два портала, една карта',
-      sub: 'Разгледай обяви от Address.bg и BulgarianProperties заедно с бизнесите наоколо. Обявите без точка на картата са в отделен списък.',
+      title: 'Обяви за наем на една карта',
+      sub: 'Сравни обяви от различни портали и виж обектите наблизо. Обявите без точка на картата са в отделен списък.',
       alt: 'Карта на София с филтри и обяви за бизнес имоти под наем',
     },
     stats: {
-      sources: 'Портала за имоти',
-      filters: 'Филтъра за търсене',
+      sources: 'Пазара · наеми и продажби',
+      filters: 'Категории бизнеси',
       maps: 'Обща карта',
       cityName: 'София',
       cityLabel: 'Град',
@@ -168,7 +168,7 @@ const translations = {
         {
           icon: 'map',
           title: 'Бизнеси наблизо',
-          body: 'Разгледай улиците около имота и виж къде са разположени фитнеси, хранителни магазини и други обекти.',
+          body: 'Виж хранителни магазини, спортни обекти, автомивки и бръснарници наблизо. Покритието се различава по райони.',
         },
       ],
     },
@@ -178,7 +178,7 @@ const translations = {
       steps: [
         {
           title: 'Задай филтри',
-          body: 'Отвори „Наеми“ от слоевете на картата. Избери портал, вид имот, бюджет и минимална площ.',
+          body: 'Избери „Наеми“ в „Обяви“. Избери портал, вид имот, бюджет и минимална площ.',
         },
         {
           title: 'Разгледай района',

@@ -1,134 +1,352 @@
-import { mdiBus, mdiTram, mdiBusElectric } from '@mdi/js';
-import { badgeKey, badgeLayout } from './mapBadges';
-import { ref } from 'vue';
-import maplibregl, { type Map as MapLibreMap } from 'maplibre-gl';
-import MetroAPI from '@/api/metro';
-
-const TRANSIT_STOP_COLORS: Record<string, string> = {
-    bus: '#1565C0',
-    tram: '#E65100',
-    trolleybus: '#6A1B9A',
-    other: '#757575',
-};
+import { mdiBus, mdiTram, mdiBusElectric } from '@mdi/js'
+import { computed, nextTick, ref, shallowRef, watch } from 'vue'
+import maplibregl, { type Map as LibreMap, type GeoJSONSource, type LngLatLike } from 'maplibre-gl'
+import http from '@/api/httpClient'
+import { lang } from '@/language'
+import { badgeKey, badgeLayout } from './mapBadges'
+import { offerHit } from './mapHits'
+import {
+  colors,
+  modeName,
+  nameOf,
+  network,
+  sofiaDate,
+  TRANSIT_TYPES,
+  validDay,
+  type Pattern,
+  type SurfaceDay,
+} from './surfaceService'
 
 const badges = {
-    bus: { path: mdiBus, color: TRANSIT_STOP_COLORS.bus! },
-    tram: { path: mdiTram, color: TRANSIT_STOP_COLORS.tram! },
-    trolleybus: { path: mdiBusElectric, color: TRANSIT_STOP_COLORS.trolleybus! },
-    other: { path: mdiBus, color: TRANSIT_STOP_COLORS.other! },
-};
+  bus: { path: mdiBus, color: colors.bus },
+  tram: { path: mdiTram, color: colors.tram },
+  trolleybus: { path: mdiBusElectric, color: colors.trolleybus },
+}
+const stops = 'transit-stops'
+const lines = 'surface-lines'
+const icons = 'transit-stops-layer'
+const labels = 'transit-stop-labels'
+const paths = 'surface-routes'
+const hit = 'surface-routes-hit'
 
-const TRANSIT_STOP_LABELS: Record<string, string> = {
-    bus: 'Bus',
-    tram: 'Tram',
-    trolleybus: 'Trolleybus',
-    other: 'Other',
-};
-
-export const TRANSIT_TYPES = ['bus', 'tram', 'trolleybus'] as const;
+export interface SurfaceDetail {
+  target: HTMLElement
+  mobile: boolean
+  platform?: string
+  patterns: Pattern[]
+}
 
 export function useTransitStops() {
-    const showTransitStops = ref(false);
-    const activeTypes = ref<string[]>([...TRANSIT_TYPES]);
+  const showTransitStops = ref(false)
+  const showSurfaceLines = ref(false)
+  const activeTypes = ref<string[]>([...TRANSIT_TYPES])
+  const selectedRoute = ref('')
+  const day = shallowRef<SurfaceDay>()
+  const today = ref(sofiaDate(new Date()))
+  const visible = computed(() => showTransitStops.value || showSurfaceLines.value)
+  const selection = computed(() => day.value && network(day.value, activeTypes.value, selectedRoute.value))
+  const mapRef = shallowRef<LibreMap | null>(null)
+  const detail = shallowRef<SurfaceDetail>()
+  const loading = ref(false)
+  const failed = ref(false)
+  let popup: maplibregl.Popup | undefined
 
-    let activePopup: maplibregl.Popup | null = null;
-    let cachedGeoJSON: GeoJSON.FeatureCollection | null = null;
-
-    function filteredGeoJSON(): GeoJSON.FeatureCollection {
-        if (!cachedGeoJSON) return { type: 'FeatureCollection', features: [] };
-        return {
-            type: 'FeatureCollection',
-            features: cachedGeoJSON.features.filter(
-                f => activeTypes.value.includes(f.properties?.stop_type)
-            ),
-        };
+  async function load() {
+    if (loading.value) return
+    loading.value = true
+    try {
+      const response = await http.get('/api/metro/surface', AbortSignal.timeout(20000))
+      if (!response.ok) throw new Error('Surface schedule unavailable')
+      const data: SurfaceDay = await response.json()
+      if (!validDay(data)) throw new Error('Incomplete schedule')
+      if (day.value?.sha256 !== data.sha256 || day.value.service_date !== data.service_date) day.value = data
+      failed.value = false
+    } catch {
+      failed.value = true
+    } finally {
+      loading.value = false
     }
-
-    function updateSource(map: MapLibreMap) {
-        const source = map.getSource('transit-stops') as maplibregl.GeoJSONSource | undefined;
-        if (source) source.setData(filteredGeoJSON());
+  }
+  watch([mapRef, visible], ([map, on], _, cleanup) => {
+    if (!map || !on) return
+    let lastCheck = 0
+    function check() {
+      if (document.hidden) return
+      today.value = sofiaDate(new Date())
+      if (Date.now() - lastCheck < 15 * 60_000) return
+      lastCheck = Date.now()
+      void load()
     }
+    check()
+    const timer = setInterval(check, 60_000)
+    document.addEventListener('visibilitychange', check)
+    cleanup(() => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', check)
+    })
+  })
 
-    async function ensureLayer(map: MapLibreMap) {
-        if (!cachedGeoJSON) {
-            cachedGeoJSON = await MetroAPI.getTransitStops() as GeoJSON.FeatureCollection;
-        }
+  function close() {
+    popup?.remove()
+    popup = undefined
+    detail.value = undefined
+  }
 
-        if (!map.getSource('transit-stops')) {
-            map.addSource('transit-stops', {
-                type: 'geojson',
-                data: filteredGeoJSON(),
-            });
+  async function open(map: LibreMap, position: LngLatLike, patterns: Pattern[], platform?: string) {
+    if (map !== mapRef.value || !visible.value) return
+    close()
+    const target = document.createElement('div')
+    const mobile = window.matchMedia('(max-width: 767px), (pointer: coarse)').matches
+    detail.value = { mobile, target, patterns, platform }
+    await nextTick()
+    if (detail.value?.target !== target) return
+    const container = map.getContainer()
+    // Leave room for the header, other-feature chooser, and dock.
+    const available = mobile ? container.clientHeight * 0.42 : container.clientHeight / 2 - 120
+    target.style.setProperty('--surface-height', Math.max(130, Math.min(390, available)) + 'px')
+    const dock = container.closest('.content-wrapper')?.querySelector('.dock.open')
+    if (mobile) map.easeTo({ center: position, offset: [0, Math.min(170, container.clientHeight * 0.24)] })
+    popup = new maplibregl.Popup({
+      padding: { left: !mobile && dock ? dock.clientWidth + 24 : 0, top: mobile ? 65 : 135, bottom: 40 },
+      className: 'surface-popup',
+      maxWidth: 'min(320px, 85vw)',
+      offset: 14,
+      focusAfterOpen: false,
+    })
+      .setLngLat(position)
+      .setDOMContent(target)
+      .addTo(map)
+    popup.once('close', () => {
+      detail.value = undefined
+      popup = undefined
+    })
+  }
 
-            map.addLayer({
-                id: 'transit-stops-layer',
-                type: 'symbol',
-                source: 'transit-stops',
-                layout: badgeLayout(map, 'transit-', badges, badgeKey('stop_type', badges)),
-            });
-
-            map.on('click', 'transit-stops-layer', (e) => {
-                const props = e.features?.[0]?.properties ?? {};
-                const color = TRANSIT_STOP_COLORS[props.stop_type] || TRANSIT_STOP_COLORS.other;
-                const typeLabel = TRANSIT_STOP_LABELS[props.stop_type] || 'Stop';
-                activePopup?.remove();
-                activePopup = new maplibregl.Popup()
-                    .setLngLat(e.lngLat)
-                    .setHTML(`
-                        <div style="font-family:system-ui;min-width:180px">
-                            <h3 style="margin:0 0 4px 0;color:${color}">${typeLabel}</h3>
-                            <p style="margin:0;font-size:0.9rem;font-weight:600">${props.stop_name}</p>
-                            <small style="color:#718096">ID: ${props.stop_id}</small>
-                        </div>
-                    `)
-                    .addTo(map);
-            });
-            map.on('mouseenter', 'transit-stops-layer', () => { map.getCanvas().style.cursor = 'pointer'; });
-            map.on('mouseleave', 'transit-stops-layer', () => { map.getCanvas().style.cursor = ''; });
-        } else {
-            updateSource(map);
-        }
-    }
-
-    const toggleTransitStops = async (map: MapLibreMap | null) => {
-        if (!map) return;
-        showTransitStops.value = !showTransitStops.value;
-        try {
-            await ensureLayer(map);
-        } catch (e) {
-            showTransitStops.value = !showTransitStops.value;
-            console.error('[TransitStops] Failed to load stops:', e);
-            return;
-        }
-        const layer = map.getLayer('transit-stops-layer');
-        if (layer) {
-            map.setLayoutProperty('transit-stops-layer', 'visibility', showTransitStops.value ? 'visible' : 'none');
-        }
-    };
-
-    const toggleTransitType = async (typeId: string, map: MapLibreMap | null) => {
-        if (!map) return;
-        if (activeTypes.value.includes(typeId)) {
-            activeTypes.value = activeTypes.value.filter(id => id !== typeId);
-        } else {
-            activeTypes.value.push(typeId);
-        }
-        if (showTransitStops.value) {
-            try {
-                await ensureLayer(map);
-            } catch (e) {
-                console.error('[TransitStops] Failed to update type filter:', e);
+  watch([mapRef, day, visible], ([map, snapshot, on], _, cleanup) => {
+    if (!map || !snapshot || !on) return
+    const sync = () => {
+      const selected = selection.value
+      if (!selected) return
+      const update = (id: string, data: GeoJSON.FeatureCollection) => {
+        const source = map.getSource<GeoJSONSource>(id)
+        if (source) source.setData(data)
+        else map.addSource(id, { type: 'geojson', data })
+      }
+      const showLines = showSurfaceLines.value
+      const showStops = showTransitStops.value
+      if (showLines) {
+        update(lines, {
+          type: 'FeatureCollection',
+          features: [...selected.shapes].map(([id, patterns]) => ({
+            type: 'Feature',
+            properties: { id, color: colors[patterns[0]!.mode] },
+            geometry: { type: 'LineString', coordinates: snapshot.shapes[id]! },
+          })),
+        })
+        const before = map.getLayer(labels) ? labels : undefined
+        if (!map.getLayer(paths))
+          map.addLayer(
+            {
+              id: paths,
+              type: 'line',
+              source: lines,
+              paint: {
+                'line-color': ['get', 'color'],
+                'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.6, 15, 4],
+                'line-opacity': 0.78,
+              },
+              layout: { 'line-cap': 'round', 'line-join': 'round' },
+            },
+            before,
+          )
+        if (!map.getLayer(hit))
+          map.addLayer(
+            {
+              id: hit,
+              type: 'line',
+              source: lines,
+              paint: { 'line-width': 17, 'line-opacity': 0 },
+            },
+            before,
+          )
+      }
+      if (showStops) {
+        update(stops, {
+          type: 'FeatureCollection',
+          features: [...selected.platforms.keys()].map((id) => {
+            const s = snapshot.stops[id]!
+            return {
+              type: 'Feature',
+              properties: { id, mode: s.mode, name: nameOf(s, lang.value) },
+              geometry: { type: 'Point', coordinates: s.point },
             }
+          }),
+        })
+        // Recreate icon sprites after a base style replacement.
+        const layout = badgeLayout(map, 'transit-', badges, badgeKey('mode', badges))
+        if (!map.getLayer(icons))
+          map.addLayer({
+            id: icons,
+            type: 'symbol',
+            source: stops,
+            layout: {
+              ...layout,
+              visibility: 'visible',
+              'icon-allow-overlap': ['step', ['zoom'], false, 14, true],
+            },
+          })
+        if (!map.getLayer(labels))
+          map.addLayer(
+            {
+              id: labels,
+              type: 'symbol',
+              source: stops,
+              minzoom: 15,
+              layout: {
+                'text-field': ['get', 'name'],
+                'text-font': ['Noto Sans Bold'],
+                'text-size': 11,
+                'text-variable-anchor': ['top', 'bottom', 'right', 'left'],
+                'text-radial-offset': 1.1,
+                'text-max-width': 12,
+              },
+              paint: { 'text-color': '#172033', 'text-halo-color': '#fff', 'text-halo-width': 1.8 },
+            },
+            icons,
+          )
+      }
+      for (const id of [paths, hit, icons, labels]) {
+        if (map.getLayer(id))
+          map.setLayoutProperty(
+            id,
+            'visibility',
+            (id === paths || id === hit ? showLines : showStops) ? 'visible' : 'none',
+          )
+      }
+    }
+    sync()
+    const unwatch = watch([selection, showTransitStops, showSurfaceLines, lang], () => {
+      close()
+      sync()
+    })
+    const events = [
+      map.on('style.load', sync),
+      map.on('click', (event) => {
+        const current = selection.value
+        if (!current) return
+        const { point, lngLat } = event
+        if (showTransitStops.value && map.getLayer(icons)) {
+          const layers = [icons, labels]
+          let matches = map.queryRenderedFeatures(point, { layers })
+          if (!matches.length) {
+            const pad = window.matchMedia('(pointer: coarse)').matches ? 12 : 4
+            matches = map.queryRenderedFeatures(
+              [
+                [point.x - pad, point.y - pad],
+                [point.x + pad, point.y + pad],
+              ],
+              { layers: [icons] },
+            )
+          }
+          const ids = [...new Set(matches.map((f) => String(f.properties.id)))].filter((id) =>
+            current.platforms.has(id),
+          )
+          const distance = (id: string) => point.dist(map.project(snapshot.stops[id]!.point))
+          for (const id of ids.sort((a, b) => distance(a) - distance(b))) {
+            const stop = snapshot.stops[id]!
+            const name =
+              modeName(stop.mode, lang.value) + ' · ' + nameOf(stop, lang.value) + ' · ' + (stop.code || id)
+            offerHit(map, event, 90, name, () => void open(map, stop.point, current.platforms.get(id)!, id))
+          }
         }
-    };
+        if (showSurfaceLines.value && map.getLayer(hit)) {
+          const shapes = new Set(map.queryRenderedFeatures(point, { layers: [hit] }).map((f) => f.properties.id))
+          const patterns = current.visible.filter((p) => shapes.has(p.shape))
+          if (patterns.length)
+            offerHit(
+              map,
+              event,
+              50,
+              lang.value === 'bg' ? 'Маршрути' : 'Transit routes',
+              () => void open(map, lngLat, patterns),
+            )
+        }
+      }),
+      map.on('mouseenter', [icons, labels, hit], () => {
+        map.getCanvas().style.cursor = 'pointer'
+      }),
+      map.on('mouseleave', [icons, labels, hit], () => {
+        map.getCanvas().style.cursor = ''
+      }),
+    ]
+    cleanup(() => {
+      close()
+      unwatch()
+      events.forEach((event) => event.unsubscribe())
+      for (const id of [icons, labels, hit, paths]) if (map.getLayer(id)) map.removeLayer(id)
+      for (const id of [lines, stops]) if (map.getSource(id)) map.removeSource(id)
+    })
+  })
 
-    return {
-        showTransitStops,
-        activeTypes,
-        TRANSIT_TYPES,
-        TRANSIT_STOP_COLORS,
-        TRANSIT_STOP_LABELS,
-        toggleTransitStops,
-        toggleTransitType,
-    };
+  function attach(map: LibreMap | null) {
+    mapRef.value = map
+  }
+  function toggleTransitStops(map: LibreMap | null) {
+    attach(map)
+    showTransitStops.value = !showTransitStops.value
+  }
+  function toggleSurfaceLines(map: LibreMap | null) {
+    attach(map)
+    showSurfaceLines.value = !showSurfaceLines.value
+  }
+  function toggleTransitType(type: string, map: LibreMap | null) {
+    attach(map)
+    activeTypes.value = activeTypes.value.includes(type)
+      ? activeTypes.value.filter((t) => t !== type)
+      : [...activeTypes.value, type]
+    if (!selection.value?.visible.length) selectedRoute.value = ''
+  }
+  function chooseRoute(route: string) {
+    selectedRoute.value = route
+    if (route) {
+      showSurfaceLines.value = true
+      showTransitStops.value = true
+    }
+    close()
+  }
+  function viewStop(id: string) {
+    const map = mapRef.value
+    const stop = day.value?.stops[id]
+    if (!map || !stop) return
+    if (!selection.value?.platforms.has(id)) {
+      selectedRoute.value = ''
+      if (!activeTypes.value.includes(stop.mode)) activeTypes.value = [...activeTypes.value, stop.mode]
+    }
+    showTransitStops.value = true
+    const patterns = selection.value?.platforms.get(id)
+    if (!patterns) return
+    map.jumpTo({ center: stop.point, zoom: Math.max(map.getZoom(), 15) })
+    void nextTick(() => open(map, stop.point, patterns, id))
+  }
+  return {
+    day,
+    today,
+    selectedRoute,
+    showSurfaceLines,
+    showTransitStops,
+    activeTypes,
+    TRANSIT_TYPES,
+    visible,
+    loading,
+    failed,
+    selection,
+    detail,
+    attach,
+    load,
+    toggleTransitStops,
+    toggleSurfaceLines,
+    toggleTransitType,
+    chooseRoute,
+    viewStop,
+  }
 }

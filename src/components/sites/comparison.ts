@@ -238,7 +238,7 @@ export function comparisonCsv(report: Analysis, rates: Rate[], roles: Roles) {
       p.vintage,
       p.coverage_pct,
       p.reason,
-      'Uniform density within cells. Reference year unknown.',
+      'Eurostat Census 2021, © EU 2026. Area weighted with uniform density.',
     )
     add(
       'transit',
@@ -252,7 +252,7 @@ export function comparisonCsv(report: Analysis, rates: Rate[], roles: Roles) {
       t.feed_end,
       null,
       t.reason,
-      'Feed dates only. Service unverified.',
+      t.service_date ? 'Scheduled surface service '+t.service_date : 'Service unverified.',
     )
     for (const stop of t.stops)
       add(
@@ -281,7 +281,7 @@ export function comparisonCsv(report: Analysis, rates: Rate[], roles: Roles) {
       z.vintage,
       null,
       z.reason,
-      'Restrictions and date unverified.',
+      'Current parking polygons. Check posted restrictions.',
     )
     const r = rates[index - 1]
     if (!r || typeof r === 'string') {

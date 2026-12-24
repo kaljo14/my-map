@@ -1,16 +1,21 @@
 <template>
   <div class="area-panel">
-    <PanelHeader icon="hexagon" :title="tr('Area Analysis')" close-title="Clear selection" @close="$emit('clear')" />
+    <PanelHeader icon="hexagon" :title="tr('Area Analysis')" :close-title="tr('Clear Selection')" @close="$emit('clear')" />
 
-    <!-- Summary bar -->
-    <div class="summary-bar">
+    <p class="coverage">{{ wording('Visible businesses in this area, including active filters. OSM points are separate. Saved ratings have no date.',
+      'Видими обекти в зоната с текущите филтри. Точките от OSM са отделно. Оценките са без дата.') }}</p>
+    <p v-if="loading.length" role="status" class="coverage">{{ tr('Loading…') }} · {{ loading.join(', ') }}</p>
+    <p v-if="failed.length" role="status" class="coverage">
+      {{ wording('Counts unavailable', 'Броят е неизвестен') }} · {{ failed.join(', ') }}
+    </p>
+    <div v-if="complete" class="summary-bar">
       <StatItem class="summary-stat" :label="tr('places in area')">{{ totalCount }}</StatItem>
       <StatItem v-if="categoriesWithData.length > 0" class="summary-stat" :label="tr('categories')">{{ categoriesWithData.length }}</StatItem>
       <StatItem v-if="overallAvgRating > 0" class="summary-stat" :label="tr('avg rating')"><span class="material-symbols-outlined" style="font-size:12px;vertical-align:middle;line-height:1">star</span> {{ overallAvgRating.toFixed(1) }}</StatItem>
     </div>
 
     <!-- Empty state -->
-    <div v-if="totalCount === 0" class="empty-state">
+    <div v-if="complete && totalCount === 0" class="empty-state">
       <span class="material-symbols-outlined empty-icon">hexagon</span>
       <p>{{ tr('No visible places found in the selected area.') }}</p>
       <p class="empty-hint">{{ tr('Open Layers to show more places.') }}</p>
@@ -35,6 +40,7 @@
 
 <script setup lang="ts">
 import { tr } from '@/language'
+import { businessLabel, combinedRating, wording } from '@/composables/businessEvidence'
 import { computed } from 'vue';
 import type { Place } from '@/api/places';
 import CategoryCard from './CategoryCard.vue';
@@ -47,6 +53,9 @@ interface CategoryStat {
   label: string;
   count: number;
   avgRating: number;
+  ratedCount: number;
+  error: boolean;
+  loading: boolean;
   topPlaces: Place[];
 }
 
@@ -58,15 +67,12 @@ defineEmits<{
   (e: 'clear'): void;
 }>();
 
-const categoriesWithData = computed(() => props.stats.filter(s => s.count > 0));
-
-const totalCount = computed(() => props.stats.reduce((sum, s) => sum + s.count, 0));
-
-const overallAvgRating = computed(() => {
-  const withRatings = props.stats.filter(s => s.avgRating > 0);
-  if (!withRatings.length) return 0;
-  return withRatings.reduce((sum, s) => sum + s.avgRating, 0) / withRatings.length;
-});
+const loading = computed(() => props.stats.filter(s => s.loading).map(s => businessLabel(s.category)));
+const failed = computed(() => props.stats.filter(s => s.error).map(s => businessLabel(s.category)));
+const complete = computed(() => !loading.value.length && !failed.value.length);
+const categoriesWithData = computed(() => props.stats.filter(s => !s.loading && !s.error && s.count > 0));
+const totalCount = computed(() => categoriesWithData.value.reduce((sum, s) => sum + s.count, 0));
+const overallAvgRating = computed(() => combinedRating(categoriesWithData.value));
 </script>
 
 <style scoped>
@@ -75,7 +81,7 @@ const overallAvgRating = computed(() => {
   top: 16px;
   right: 16px;
   bottom: 16px;
-  width: 300px;
+  width: min(300px, calc(100% - 32px));
   z-index: 1500;
   background: #08090c;
   border: 1px solid rgba(245, 240, 232, 0.1);
@@ -87,7 +93,12 @@ const overallAvgRating = computed(() => {
   overflow: hidden;
 }
 
-/* Summary bar */
+.coverage { font-size: 12px; color: #d3cdc6; margin: 0; padding: 8px 12px; line-height: 1.4; }
+@media (max-width: 720px) {
+  .area-panel { top: auto; max-height: 45%; bottom: 60px; right: 8px; width: calc(100% - 16px); }
+  .area-panel .panel-footer { display: none; }
+}
+
 .summary-bar {
   display: flex;
   gap: 0;
@@ -99,7 +110,7 @@ const overallAvgRating = computed(() => {
   --stat-value-size: 1rem;
   --stat-value-color: #d97757;
   --stat-label-size: 0.62rem;
-  --stat-label-color: #5a5048;
+  --stat-label-color: #b6aaa1;
   --stat-label-transform: uppercase;
   --stat-label-spacing: 0.5px;
   --stat-label-gap: 3px;
@@ -129,19 +140,19 @@ const overallAvgRating = computed(() => {
 
 .empty-icon {
   font-size: 2rem;
-  color: #5a5048;
+  color: #b6aaa1;
   margin-bottom: 4px;
 }
 
 .empty-state p {
   font-size: 0.8rem;
-  color: #8a7e72;
+  color: #c4b8ae;
   margin: 0;
   line-height: 1.4;
 }
 
 .empty-hint {
-  color: #5a5048 !important;
+  color: #b6aaa1 !important;
   font-size: 0.72rem !important;
 }
 

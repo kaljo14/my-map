@@ -31,8 +31,35 @@ export function propertyLabels(f: Filters) {
     .map(key => ({ key, label: labels[key] }))
 }
 
-export function portalOverdue(clock: string | null | undefined, sale: boolean, now: number) {
-  return !!clock && now - Date.parse(clock) > (sale ? 4 : 24) * 3600000
+const hour = 3600_000
+const sofiaHour = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Sofia', hour: '2-digit', hourCycle: 'h23' })
+
+// Rentals run on weekdays at 09, 12 and 15 Sofia time. Compare local calendar
+// hours, so a weekend or a clock change cannot create a missed-publication alert.
+function localHour(at: number) {
+  return Date.parse(localDay(at)) + Number(sofiaHour.format(at)) * hour
+}
+
+export function portalOverdue(clock: string | null | undefined, sale: boolean, now: number, source?: Portal, oblast = false) {
+  const seen = Date.parse(clock ?? '')
+  if (!Number.isFinite(seen) || !Number.isFinite(now)) return false
+  const due = now - hour // Allow the collector one hour to complete.
+  if (sale) {
+    // Sales schedules are UTC, and Imot.bg publishes in a separate slot.
+    const start = oblast ? (source === 'imot' ? 1 : 2) : (source === 'imot' ? 2 : 0)
+    const offset = start * hour + (oblast ? 5 : 20) * 60_000
+    const period = (oblast ? 6 : 3) * hour
+    return seen < Math.floor((due - offset) / period) * period + offset
+  }
+  if (source === 'imoti') return false // No scheduled Imoti.bg rental collector.
+  const at = localHour(due)
+  let date = new Date(at)
+  let slot = date.getUTCHours()
+  if (slot < 9 || [0, 6].includes(date.getUTCDay())) {
+    do { date.setUTCDate(date.getUTCDate() - 1) } while ([0, 6].includes(date.getUTCDay()))
+    slot = 15
+  }
+  return localHour(seen) < date.setUTCHours(slot >= 15 ? 15 : slot >= 12 ? 12 : 9)
 }
 
 export function offerLocation(offer: AddressOffer) {
@@ -94,7 +121,7 @@ export function askingChange(offer: AddressOffer, sale: boolean) {
 
 // The collection clock belongs to the portal. A missed ad retains its older
 // last-seen timestamp even while that portal continues publishing new scans.
-export function offerObservation(offer: AddressOffer, market: Pick<MarketPage, 'clocks' | 'scan_status'>, sale: boolean, now: number) {
+export function offerObservation(offer: AddressOffer, market: Pick<MarketPage, 'clocks' | 'scan_status'>, sale: boolean, now: number, oblast = false) {
   const source = offer.source
   const clock = source && market.clocks[source]
   const status = source && market.scan_status[source]
@@ -103,6 +130,6 @@ export function offerObservation(offer: AddressOffer, market: Pick<MarketPage, '
   const missing = offer.lifecycle === 'active' && (offer.missing_count ?? 0) > 0
   const warning = status === 'failed' ? tr('Portal scan failed')
     : !clock || !Number.isFinite(Date.parse(clock)) ? tr('No completed scan')
-    : portalOverdue(clock, sale, now) ? tr('Portal overdue') : ''
+    : portalOverdue(clock, sale, now, source, oblast) ? tr('Portal overdue') : ''
   return { lastSeen, missing, warning, clock: clock && Number.isFinite(Date.parse(clock)) ? clock : null }
 }

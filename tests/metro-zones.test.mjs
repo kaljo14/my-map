@@ -12,8 +12,7 @@ class Popup {
   remove() {}
 }
 mock.module('maplibre-gl', { defaultExport: { Popup } })
-const { useTransportLayers } = await import('../src/composables/useTransportLayers.ts')
-const { useSofiaPlanLayers } = await import('../src/composables/useSofiaPlanLayers.ts')
+const { metroZoneToggle } = await import('../src/composables/metroZones.ts')
 const { lang } = await import('../src/language.ts')
 
 class ZoneMap {
@@ -38,17 +37,18 @@ class ZoneMap {
 
 test('historical metro toggles select actual cumulative bands for fills and outlines', () => {
   const map = new ZoneMap()
-  const transport = useTransportLayers()
-  const planning = useSofiaPlanLayers()
-  transport.toggleMetroAccess1200m(map)
-  assert.equal(transport.showAnyTransport.value, true)
-  assert.equal(planning.showAnySofiaPlan.value, false)
+  const twelve = metroZoneToggle(1200)
+  const eight = metroZoneToggle(800)
+  const planning = metroZoneToggle('all')
+  twelve.toggle(map)
+  assert.equal(twelve.show.value || eight.show.value, true)
+  assert.equal(planning.show.value, false)
   assert.deepEqual(map.layers.filter(l => l.layout.visibility === 'visible').map(l => l.id), [
     'transport-metro-access-1200m-fill', 'transport-metro-access-1200m-outline',
   ])
-  transport.toggleMetroAccess800m(map)
-  planning.toggleMetroCatchments(map)
-  assert.equal(planning.showAnySofiaPlan.value, true)
+  eight.toggle(map)
+  planning.toggle(map)
+  assert.equal(planning.show.value, true)
   assert.equal(Object.keys(map.sources).length, 1)
   assert.equal(map.layers.length, 6)
   assert.deepEqual(validateStyleMin({ version: 8, sources: map.sources, layers: map.layers }), [])
@@ -62,16 +62,16 @@ test('historical metro toggles select actual cumulative bands for fills and outl
     assert.deepEqual(selected, layer.id.includes('1200m') ? ['1200.0']
       : layer.id.includes('800m') ? [800] : ['400', 800, '1200.0', 2000])
   }
-  transport.toggleMetroAccess1200m(map)
-  transport.toggleMetroAccess800m(map)
-  assert.equal(transport.showAnyTransport.value, false)
-  assert.equal(planning.showAnySofiaPlan.value, true)
+  twelve.toggle(map)
+  eight.toggle(map)
+  assert.equal(twelve.show.value || eight.show.value, false)
+  assert.equal(planning.show.value, true)
   assert.equal(map.layers.filter(l => l.layout.visibility === 'visible').length, 2)
 })
 
 test('overlapping metro polygons report the smallest visible modelled zone in both languages', () => {
   const map = new ZoneMap()
-  useSofiaPlanLayers().toggleMetroCatchments(map)
+  metroZoneToggle('all').toggle(map)
   lang.value = 'en'
   assert.match(map.click(2000, '800', 1200), /Historical metro zones.*0–800 m.*walking routes/s)
   lang.value = 'bg'

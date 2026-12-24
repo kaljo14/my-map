@@ -187,10 +187,12 @@ test('shared plans restore allowlisted filters, leaving old links and other laye
     const plans = scope.run(() => reactive(useMetroPlans(shallowRef(map))))
     const hidden = new Proxy({}, { get: () => false })
     const store = new Proxy({
+      reference: { entries: [], enabled: {}, types: [] },
+      osmPois: { showOsmPois: false, setCategory() {} },
       metroPlans: plans,
       mapInstance: map,
       adresLocations: { filters: {}, showAdresLocations: false },
-      parking: { showBlueZone: true, showGreenZone: true, showParkingZones: false },
+      parking: { showBlueZone: true, showGreenZone: true, showParkingZones: false, showParkingPlans: false },
     }, { get: (obj, key) => obj[key] ?? hidden })
     try {
       const link = scope.run(() => useMapLink(store, shallowRef(false), [], () => {}, shallowRef(true), shallowRef({})))

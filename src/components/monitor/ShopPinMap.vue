@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { LngLat, LngLatBounds, Map as LibreMap, Marker, NavigationControl } from 'maplibre-gl'
+import { observationDate, wording } from '@/composables/businessEvidence'
 import { tr } from '@/language'
 import { districtBounds } from '@/api/listingDistricts'
 import type { Location } from '@/composables/buildingPicker'
@@ -11,6 +12,7 @@ const emit = defineEmits<{ place: [point: Location] }>()
 const canvas = ref<HTMLDivElement>()
 const failed = ref(false)
 const loaded = ref(false)
+const selected = ref<NearbyBusiness>()
 let map: LibreMap | undefined
 let resize: ResizeObserver | undefined
 let marker: Marker | undefined
@@ -42,6 +44,7 @@ function drawRadius() {
 }
 
 function render() {
+  selected.value = undefined
   if (!map) return
   marker?.remove()
   for (const dot of dots) dot.remove()
@@ -51,11 +54,23 @@ function render() {
   marker = new Marker({ color: '#cf5527', scale: 0.8 }).setLngLat(point).addTo(map)
   if (!map.getBounds().contains(point)) map.jumpTo({ center: point, zoom: 14.5 })
   for (const place of props.nearby) {
-    const dot = document.createElement('span')
+    const dot = document.createElement('button')
+    dot.type = 'button'
     dot.title = place.name
+    dot.setAttribute('aria-label', place.name)
+    dot.addEventListener('click', event => {
+      event.stopPropagation()
+      selected.value = place
+    })
     dot.className = 'nearby-dot'
     dots.push(new Marker({ element: dot }).setLngLat(place).addTo(map))
   }
+}
+
+function closeDetails(event: KeyboardEvent) {
+  if (!selected.value) return
+  event.stopPropagation()
+  selected.value = undefined
 }
 
 function chooseCenter() {
@@ -73,7 +88,11 @@ onMounted(() => {
     const bounds = districtBounds(props.district)
     if (!props.point && bounds) map.fitBounds(bounds, { padding: 16, duration: 0, maxZoom: 15 })
     map.addControl(new NavigationControl({showCompass: false}))
-    map.on('click', event => emit('place', event.lngLat))
+    map.on('click', event => {
+      if ((event.originalEvent.target as HTMLElement)?.closest('.nearby-dot')) return
+      selected.value = undefined
+      emit('place', event.lngLat)
+    })
     deadline = setTimeout(() => { if (!loaded.value) failed.value = true }, 15000)
     map.on('load', () => { loaded.value = true; failed.value = false; clearTimeout(deadline) })
     resize = new ResizeObserver(() => map?.resize())
@@ -94,8 +113,16 @@ onBeforeUnmount(() => {
 })
 </script>
 <template>
-  <div class="picker">
+  <div class="picker" @keydown.esc="closeDetails">
     <div ref="canvas" class="site-map" :aria-label="tr('Choose a shop location')" />
+    <aside v-if="selected" role="status">
+      <div>
+        <strong>{{ selected.name }}</strong>
+        <span>{{ Math.round(selected.metres) }} {{ tr('m') }} · {{ wording('straight line', 'по права линия') }}</span>
+        <span>Lonctus · {{ wording('Last seen', 'Последно засечен') }} {{ observationDate(selected.seen) }}</span>
+      </div>
+      <button type="button" :aria-label="tr('Close')" @click="selected = undefined">×</button>
+    </aside>
     <small v-if="failed" role="status">{{ tr('Map unavailable. You can still enter coordinates below.') }}</small>
     <button v-else type="button" class="center" :disabled="!loaded" @click="chooseCenter">{{ tr('Use map center') }}</button>
   </div>
@@ -104,6 +131,10 @@ onBeforeUnmount(() => {
 .picker { position: relative; }
 .site-map { height: 230px; border-radius: 9px; background: #383433; overflow: hidden; }
 .site-map :deep(.maplibregl-canvas) { cursor: crosshair; }
-.site-map :deep(.nearby-dot) { width: 13px; height: 13px; background: #176f65; border: 2px solid white; box-shadow: 0 1px 5px #0005; border-radius: 50%; }
+.site-map :deep(button.nearby-dot) { padding: 5px; min-height: 26px; width: 26px; height: 26px; background: transparent; border: 0; cursor: pointer; }
+.site-map :deep(.nearby-dot::before) { display: block; content: ''; width: 16px; height: 16px; background: #176f65; border: 2px solid white; box-shadow: 0 1px 5px #0005; border-radius: 50%; }
+aside { display: flex; justify-content: space-between; align-items: center; padding: 8px; border-radius: 6px; background: #e8f4f2; color: #172033; font-size: 13px; overflow-wrap: anywhere; }
+aside span { display: block; }
+aside button { min-height: 44px; min-width: 44px; cursor: pointer; color: #172033; font-size: 20px; background: transparent; border: 0; }
 .monitor button.center { position: absolute; top: 8px; left: 8px; font-size: 12px; }
 </style>

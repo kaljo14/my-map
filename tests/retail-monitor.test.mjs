@@ -68,7 +68,8 @@ test('last seen remains distinct from source health, portal timestamps, and a mi
   assert.equal(observation.clock, market.clocks.address)
   assert.equal(observation.warning, '')
   assert.equal(offerObservation(offer, market, true, now).warning, 'Portal overdue')
-  assert.equal(offerObservation(offer, market, false, now + 86400000).warning, 'Portal overdue')
+  assert.equal(offerObservation(offer, market, false, now + 86400000).warning, '', 'the weekend has no scheduled rental scan')
+  assert.equal(offerObservation(offer, market, false, now + 2 * 86400000).warning, 'Portal overdue')
   market.scan_status.address = 'failed'
   assert.equal(offerObservation(offer, market, true, now).warning, 'Portal scan failed')
   const unknown = offerObservation({ source: 'imot', scraped_at: 'invalid' }, market, true, now)

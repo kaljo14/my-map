@@ -1,7 +1,9 @@
 import { retailPreview } from '@/retailPreview'
 import { tr } from '@/language'
 import { pickingBuilding } from './buildingPicker';
-import { ref } from 'vue';
+import { ref, getCurrentScope, onScopeDispose } from 'vue';
+import { offerHit } from './mapHits';
+import { hasCoordinates, needsReview, observationDate, wording, webLink } from './businessEvidence';
 import maplibregl, { type Map as MapLibreMap } from 'maplibre-gl';
 import RetailListingsAPI, { type RetailListing } from '@/api/retailListings';
 
@@ -14,7 +16,13 @@ export function useRetailListingsLayer() {
     const listings = ref<RetailListing[]>([]);
 
     let activePopup: maplibregl.Popup | null = null;
-    let cachedGeoJSON: GeoJSON.FeatureCollection | null = null;
+    const loading = ref(false);
+    const failed = ref(false);
+    let request = 0;
+    if (getCurrentScope()) onScopeDispose(() => {
+        request++;
+        activePopup?.remove();
+    });
 
     function buildGeoJSON(data: RetailListing[]): GeoJSON.FeatureCollection {
         return {
@@ -25,19 +33,7 @@ export function useRetailListingsLayer() {
                     type: 'Point' as const,
                     coordinates: [l.lng, l.lat],
                 },
-                properties: {
-                    id: l.id,
-                    title: l.title,
-                    address: l.address ?? '',
-                    lat: l.lat,
-                    lng: l.lng,
-                    size_sqm: l.size_sqm ?? null,
-                    price_eur: l.price_eur ?? null,
-                    listing_url: l.listing_url ?? '',
-                    google_maps_url: l.google_maps_url ?? '',
-                    is_exact: l.is_exact,
-                    created_by: l.created_by ?? '',
-                },
+                properties: { id: l.id, is_exact: l.is_exact },
             })),
         };
     }
@@ -54,7 +50,7 @@ export function useRetailListingsLayer() {
 
     function buildPopup(item: RetailListing) {
         const box = document.createElement('div');
-        box.style.cssText = 'font-family:system-ui;min-width:200px;max-width:300px;color:#4a4030;overflow-wrap:anywhere';
+        box.style.cssText = 'font:13px/1.45 system-ui;width:min(238px,64vw);max-height:45vh;overflow-y:auto;color:#172033;overflow-wrap:anywhere';
         function line(text: string, type = 'p') {
             const row = document.createElement(type);
             row.style.margin = '5px 0';
@@ -62,16 +58,25 @@ export function useRetailListingsLayer() {
             box.append(row);
             return row;
         }
-        line(item.title, 'h3');
+        line(tr('Manual retail'), 'small');
+        line(item.title, 'h3').style.cssText = 'font-size:16px;font-weight:700;margin:4px 0';
+        line(wording('Availability unverified', 'Наличността не е потвърдена')).style.color = '#904000';
+        line(wording('Entered', 'Добавен') + ' · ' + observationDate(item.created_at));
+        line(wording('Last edit', 'Последна промяна') + ' · ' + observationDate(item.updated_at));
+        line(wording('Verification and expiry dates unknown', 'Неизвестни дати на проверка и изтичане'), 'small');
+        if (needsReview(item.updated_at ?? item.created_at, 30))
+            line(wording('Review overdue · check with advertiser', 'Нужна е проверка при обявителя')).style.color = '#904000';
+
         line(tr(item.is_exact ? 'Exact' : 'Approximate'), 'small').style.color = item.is_exact ? TEAL : '#a35904';
         if (item.address) line(tr('Address:') + ' ' + item.address);
         if (item.size_sqm) line(tr('Size:') + ' ' + formatSize(item.size_sqm));
         if (item.price_eur) line(tr('Price:') + ' ' + formatPrice(item.price_eur));
         function link(url: string | undefined, text: string) {
-            if (!url || !/^https?:[/][/]/i.test(url)) return;
+            const href = webLink(url);
+            if (!href) return;
             const a = document.createElement('a');
             a.textContent = text;
-            a.href = url;
+            a.href = href;
             a.rel = 'noopener noreferrer';
             a.target = '_blank';
             a.style.cssText = 'display:block;color:#0d746d;margin:6px 0';
@@ -84,21 +89,17 @@ export function useRetailListingsLayer() {
         button.type = 'button';
         button.style.cssText = 'background:#0d746d;color:white;border:0;border-radius:6px;padding:8px 12px;cursor:pointer;margin-top:8px';
         button.textContent = tr('Save as site');
-        button.onclick = () => { siteRequest.value = item; };
+        button.onclick = () => { activePopup?.remove(); siteRequest.value = item; };
         box.append(button);
         return box;
     }
 
-    async function ensureLayers(map: MapLibreMap) {
-        if (!cachedGeoJSON) {
-            listings.value = await RetailListingsAPI.getListings();
-            cachedGeoJSON = buildGeoJSON(listings.value);
-        }
-
+    function ensureLayers(map: MapLibreMap) {
+        const data = buildGeoJSON(listings.value);
         if (!map.getSource('retail-listings')) {
             map.addSource('retail-listings', {
                 type: 'geojson',
-                data: cachedGeoJSON,
+                data,
             });
 
             // Exact locations: smaller, solid teal circles
@@ -133,63 +134,73 @@ export function useRetailListingsLayer() {
                 },
             });
 
-            // Click handler for both layers
-            for (const layerId of ['retail-listings-exact', 'retail-listings-approx']) {
-                map.on('click', layerId, (e) => {
-                    const feature = e.features?.[0];
-                    if (!feature || pickingBuilding(map)) return;
-                    const item = listings.value.find(row => String(row.id) === String(feature.properties.id));
-                    if (!item) return;
-                    activePopup?.remove();
-                    activePopup = new maplibregl.Popup({ offset: 12 })
-                        .setLngLat(e.lngLat)
-                        .setDOMContent(buildPopup(item))
-                        .addTo(map);
-                });
+            const layers = ['retail-listings-exact', 'retail-listings-approx'];
+            map.on('click', layers, (e) => {
+                if (pickingBuilding(map)) return;
+                const hits = new Set(e.features?.map(f => String(f.properties.id)));
+                for (const item of listings.value.filter(row => hits.has(String(row.id)))) {
+                    offerHit(map, e, 95, item.title + ' · ' + tr('Manual retail'), () => {
+                        if (!showRetailListings.value || !listings.value.includes(item)) return;
+                        activePopup?.remove();
+                        activePopup = new maplibregl.Popup({ offset: 12, maxWidth: 'min(285px, 85vw)' })
+                            .setLngLat([item.lng, item.lat])
+                            .setDOMContent(buildPopup(item))
+                            .addTo(map);
+                    });
+                }
+            });
+            for (const layerId of layers) {
                 map.on('mouseenter', layerId, () => { map.getCanvas().style.cursor = 'pointer'; });
                 map.on('mouseleave', layerId, () => { map.getCanvas().style.cursor = ''; });
             }
         } else {
             // Source exists — just update data
             const source = map.getSource('retail-listings') as maplibregl.GeoJSONSource | undefined;
-            if (source) source.setData(cachedGeoJSON);
+            if (source) source.setData(data);
         }
     }
+
+    function visible(map: MapLibreMap, show: boolean) {
+        for (const id of ['retail-listings-exact', 'retail-listings-approx']) {
+            if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', show ? 'visible' : 'none');
+        }
+    }
+
+    const refresh = async (map: MapLibreMap | null) => {
+        if (!map || !showRetailListings.value) return;
+        const generation = ++request;
+        loading.value = true;
+        failed.value = false;
+        activePopup?.remove();
+        visible(map, false);
+        listings.value = [];
+        try {
+            const rows = await RetailListingsAPI.getListings();
+            if (request !== generation) return;
+            listings.value = rows.filter(hasCoordinates);
+            ensureLayers(map);
+            visible(map, true);
+        } catch {
+            if (request === generation) failed.value = true;
+        } finally {
+            if (request === generation) loading.value = false;
+        }
+    };
 
     const toggleRetailListings = async (map: MapLibreMap | null) => {
         if (!map) return;
         showRetailListings.value = !showRetailListings.value;
-        if (!showRetailListings.value) {
-            activePopup?.remove();
-            activePopup = null;
-        }
-        try {
-            await ensureLayers(map);
-        } catch (e) {
-            showRetailListings.value = !showRetailListings.value;
-            console.error('[RetailListings] Failed to load listings:', e);
-            return;
-        }
-        const vis = showRetailListings.value ? 'visible' : 'none';
-        if (map.getLayer('retail-listings-exact')) {
-            map.setLayoutProperty('retail-listings-exact', 'visibility', vis);
-        }
-        if (map.getLayer('retail-listings-approx')) {
-            map.setLayoutProperty('retail-listings-approx', 'visibility', vis);
-        }
-    };
-
-    const refresh = async (map: MapLibreMap | null) => {
-        if (!map) return;
-        cachedGeoJSON = null;
-        listings.value = await RetailListingsAPI.getListings();
-        cachedGeoJSON = buildGeoJSON(listings.value);
-        const source = map.getSource('retail-listings') as maplibregl.GeoJSONSource | undefined;
-        if (source) source.setData(cachedGeoJSON);
+        if (showRetailListings.value) return refresh(map);
+        request++;
+        activePopup?.remove();
+        loading.value = failed.value = false;
+        visible(map, false);
     };
 
     return {
         siteRequest,
+        loading,
+        failed,
         showRetailListings,
         listings,
         toggleRetailListings,

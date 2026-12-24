@@ -1,4 +1,5 @@
 import { tr } from '@/language'
+import { wording, observationDate } from './businessEvidence'
 import { watch, createApp, onBeforeUnmount } from 'vue';
 import maplibregl from 'maplibre-gl';
 import type { Map as MapLibreMap } from 'maplibre-gl';
@@ -6,6 +7,7 @@ import type { Ref } from 'vue';
 
 import i18n from '@/i18n';
 import auth from '@/services/auth';
+import type { PlaceInstance } from './usePlacesDeckLayer';
 import type { Place } from '@/api/places';
 import type { ComparisonPin } from '@/composables/useLocationComparison';
 import type { ShopLocation } from '@/composables/useShopManagement';
@@ -20,8 +22,6 @@ export function useMapMarkers(
     newShopPin: Ref<{ lat: number; lng: number } | null>;
     comparisonPins: Ref<ComparisonPin[]>;
     removeComparisonPin: (id: string) => void;
-    togglePinMode: () => void;
-    editBarbershop: (shop: Place) => void;
     confirmDelete: (shop: Place) => void;
   },
 ) {
@@ -38,37 +38,48 @@ export function useMapMarkers(
   function openShopPopup(
     place: Place,
     lngLat: maplibregl.LngLat,
-    inst: { config: { category: string }; [key: string]: unknown },
+    inst: PlaceInstance,
   ) {
     const el = document.createElement('div');
     const app = createApp(ShopPopup, {
       shop: place,
-      isAuthenticated: isAuthenticated.value,
-      onEdit: (s: Place) => inst.config.category === 'barbershop' ? opts.editBarbershop(s) : null,
-      onDelete: (s: Place) => inst.config.category === 'barbershop' ? opts.confirmDelete(s) : null,
+      category: inst.config.category,
+      canDelete: isAuthenticated.value && inst.config.category === 'barbershop' && !!place.place_id,
+      onDelete: (s: Place) => {
+        if (inst.config.category === 'barbershop') {
+          activeShopPopup?.remove();
+          opts.confirmDelete(s);
+        }
+      },
     });
     app.use(i18n);
     app.mount(el);
     activeShopPopup?.remove();
-    activeShopPopup = new maplibregl.Popup({ maxWidth: '400px', closeButton: true })
+    activeShopPopup = new maplibregl.Popup({ maxWidth: 'min(315px, 87vw)', offset: 16, closeButton: true })
       .setLngLat(lngLat)
       .setDOMContent(el)
       .addTo(mapInstance.value!);
-    activeShopPopup.once('close', () => app.unmount());
+    const popup = activeShopPopup;
+    const stop = watch(() => inst.visible && inst.filteredPlaces.includes(place), shown => {
+      if (!shown) popup.remove();
+    });
+    popup.once('close', () => { stop(); app.unmount(); });
   }
 
   // ── User-added shops sync ───────────────────────────────────────────────
 
   function syncUserAddedShops(map: MapLibreMap) {
-    const current = new Set(opts.userAddedShops.value.map(s => `${s.lat},${s.lng}`));
+    const current = new Set(opts.userAddedShops.value.map(s => s.place_id));
 
     // Add new
     for (const shop of opts.userAddedShops.value) {
-      const key = `${shop.lat},${shop.lng}`;
+      const key = shop.place_id;
       if (userShopMarkerCache.has(key)) continue;
-      const el = document.createElement('div');
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.title = shop.name;
       el.className = 'shop-marker-wrapper saved-shop-marker';
-      el.style.cssText = 'cursor:pointer;transform:translate(-50%,-100%)';
+      el.style.cssText = 'cursor:pointer;transform:translate(-50%,-100%);background:transparent;padding:0;border:0';
       el.innerHTML = '<div class="shop-pin-marker"><div class="shop-pin-head"><span class="material-symbols-outlined">content_cut</span></div></div>';
       const marker = new maplibregl.Marker({ element: el, anchor: 'bottom' })
         .setLngLat([shop.lng, shop.lat])
@@ -76,9 +87,16 @@ export function useMapMarkers(
       el.addEventListener('click', (e) => {
         e.stopPropagation();
         activeShopPopup?.remove();
+        const card = document.createElement('div');
+        card.style.cssText = 'color:#172033;overflow-wrap:anywhere';
+        const title = document.createElement('strong');
+        title.textContent = shop.name;
+        const source = document.createElement('p');
+        source.textContent = wording('Added manually', 'Добавен ръчно') + ' · ' + observationDate(new Date(shop.timestamp).toString());
+        card.append(title, source);
         activeShopPopup = new maplibregl.Popup()
           .setLngLat([shop.lng, shop.lat])
-          .setHTML(`<div class="popup-content"><h3 class="popup-title">${shop.name}</h3><div class="popup-info"><div class="info-row"><strong>${tr('Added:')}</strong> ${new Date(shop.timestamp).toLocaleDateString()}</div></div></div>`)
+          .setDOMContent(card)
           .addTo(map);
       });
       userShopMarkerCache.set(key, marker);

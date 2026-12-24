@@ -168,7 +168,11 @@ services:
       interval: 3s
       timeout: 3s
       retries: 30
-    command: ["postgres://postgres:local-only@database:5432/geopulse?sslmode=disable"]
+    command: ["--config", "/config/martin.yaml"]
+    volumes:
+      - ./martin.yaml:/config/martin.yaml:ro
+    environment:
+      DATABASE_URL: "postgres://postgres:local-only@database:5432/geopulse?sslmode=disable"
     depends_on:
       api:
         condition: service_healthy

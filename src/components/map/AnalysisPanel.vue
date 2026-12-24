@@ -23,11 +23,9 @@
           @toggleClustering="$emit('toggleClustering')"
           @toggleGroceryTagFilter="$emit('toggleGroceryTagFilter', $event)"
         />
-        <MapLayersSection />
-        <FoodAccessSection />
-        <SofiaPlanSection />
-        <PedestrianNetworkSection />
-        <TransportSection />
+        <AskingPrices />
+        <SurfaceTransit />
+        <ReferenceLayers />
         <InfrastructureSection />
       </LayerBrowser>
     </div>
@@ -64,11 +62,9 @@ import ToggleRow from '../ui/ToggleRow.vue';
 import MapStyleSwitcher from './MapStyleSwitcher.vue';
 import DataLayersSection from './sidebar/DataLayersSection.vue';
 import RetailListingsSection from './sidebar/RetailListingsSection.vue';
-import MapLayersSection from './sidebar/MapLayersSection.vue';
-import FoodAccessSection from './sidebar/FoodAccessSection.vue';
-import SofiaPlanSection from './sidebar/SofiaPlanSection.vue';
-import PedestrianNetworkSection from './sidebar/PedestrianNetworkSection.vue';
-import TransportSection from './sidebar/TransportSection.vue';
+import AskingPrices from './sidebar/AskingPrices.vue'
+import SurfaceTransit from './sidebar/SurfaceTransit.vue'
+import ReferenceLayers from './sidebar/ReferenceLayers.vue'
 import InfrastructureSection from './sidebar/InfrastructureSection.vue';
 import SpatialToolsSection from './sidebar/SpatialToolsSection.vue';
 import type { ComparisonPin } from '@/composables/useLocationComparison';

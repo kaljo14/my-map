@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ref, onScopeDispose } from 'vue'
+import OfferEvidence from './OfferEvidence.vue'
 import { tr } from '@/language'
 import AppSelect from '@/components/ui/AppSelect.vue'
 import OfferPhoto from '@/components/OfferPhoto.vue'
@@ -6,6 +8,9 @@ import { addressLink, areaLabel, category, portalName, rentLabel } from '@/api/a
 import { key } from '@/api/monitor'
 import { useRegionalSales } from './useRegionalSales'
 
+const now = ref(Date.now())
+const clock = setInterval(() => { now.value = Date.now() }, 60000)
+onScopeDispose(() => clearInterval(clock))
 const area = defineModel<string>('area', { default: '' })
 const props = defineProps<{ housesOnly?: boolean }>()
 const { type, settlement, settlements, page, loading, failed, facetsFailed, loadMore, refresh } =
@@ -43,6 +48,7 @@ const { type, settlement, settlements, page, loading, failed, facetsFailed, load
         <OfferPhoto :offer="offer" sale oblast thumbnail interactive />
         <b>{{ offer.neighborhood || tr('Sofia Oblast') }} · {{ rentLabel(offer, true) }}</b>
         <div>{{ tr(category(offer)) }} <template v-if="areaLabel(offer)">· {{ areaLabel(offer) }}</template></div>
+        <OfferEvidence v-if="page" :offer="offer" :market="page" sale oblast :now="now" />
         <a v-if="addressLink(offer.url, true)" :href="addressLink(offer.url, true)"
           target="_blank" rel="noopener noreferrer">{{ tr('View on') }} {{ portalName(offer.source) }} ↗</a>
         <small v-else>{{ portalName(offer.source) }} #{{ offer.offer_id }}</small>

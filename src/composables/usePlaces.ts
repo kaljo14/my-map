@@ -1,4 +1,5 @@
 import { ref, computed } from 'vue';
+import { chainFor, matchesBusiness, sourceTypes } from './businessEvidence';
 import PlacesAPI, { type Place as ApiPlace } from '@/api/places';
 
 export type Place = ApiPlace;
@@ -12,22 +13,12 @@ const TYPE_EXCLUSIONS: Record<string, string[]> = {
 const DEFAULT_EXCLUSIONS = ['point_of_interest', 'establishment'];
 
 function parsePlaceData(raw: any, category: string): Place {
-    const tryParse = (value: any, field: string) => {
-        if (value && typeof value === 'string') {
-            try { return JSON.parse(value); }
-            catch { console.warn(`Failed to parse ${field} for`, raw.name); }
-        }
-        return null;
-    };
-
-    const parsedOpeningHours = tryParse(raw.opening_hours, 'opening_hours');
-    const parsedPhotos = tryParse(raw.photos, 'photos');
-    const parsedTypes = tryParse(raw.types, 'types');
-    const parsedReviews = tryParse(raw.reviews, 'reviews');
-
-    const photoUrl = parsedPhotos?.[0]?.photo_reference
-        ? `https://maps.googleapis.com/maps/api/place/photo?maxwidth=400&photo_reference=${parsedPhotos[0].photo_reference}&key=${import.meta.env.VITE_GOOGLE_MAPS_KEY}`
-        : null;
+    const parsedTypes = sourceTypes(raw.types);
+    const parsedTags = sourceTypes(raw.tags);
+    if (category === 'grocery store') {
+        const chain = chainFor(raw.name ?? '', parsedTags);
+        if (chain && !parsedTags.includes(chain)) parsedTags.push(chain);
+    }
 
     const exclusions = TYPE_EXCLUSIONS[category] ?? DEFAULT_EXCLUSIONS;
     const services = parsedTypes
@@ -35,20 +26,12 @@ function parsePlaceData(raw: any, category: string): Place {
         .map((t: string) => t.replace(/_/g, ' ').replace(/\b\w/g, (l: string) => l.toUpperCase()))
         ?? [];
 
-    const parsedTags = raw.tags
-        ? (typeof raw.tags === 'string' ? raw.tags.split(',').map((t: string) => t.trim()).filter(Boolean) : raw.tags)
-        : [];
-
     return {
         ...raw,
         id: raw.place_id || raw.id,
-        rating: raw.rating || 0,
+        rating: Number.isFinite(raw.rating) && raw.rating > 0 && raw.rating <= 5 ? raw.rating : 0,
         user_ratings_total: raw.user_ratings_total || 0,
         price_level: raw.price_level || 0,
-        photo_url: photoUrl,
-        opening_hours_text: parsedOpeningHours?.weekday_text?.join('\n') ?? null,
-        is_open_now: parsedOpeningHours?.open_now ?? null,
-        parsed_reviews: parsedReviews,
         price: raw.price_level || raw.price || 0,
         reviews: raw.user_ratings_total || raw.reviews || 0,
         services: services.length > 0 ? services : (raw.services || []),
@@ -71,7 +54,10 @@ export function usePlaces(category: string) {
 
     const selectedTagFilters = ref<string[]>([]);
 
+    let loadingRequest = false;
     const fetchPlaces = async () => {
+        if (loadingRequest) return;
+        loadingRequest = true;
         try {
             isLoading.value = true;
             error.value = null;
@@ -81,6 +67,7 @@ export function usePlaces(category: string) {
             console.error(`Failed to fetch ${category}s:`, err);
             error.value = `Failed to load ${category}s. Please try again later.`;
         } finally {
+            loadingRequest = false;
             isLoading.value = false;
         }
     };
@@ -92,17 +79,9 @@ export function usePlaces(category: string) {
     });
 
     const filteredPlaces = computed(() => {
+        if (isLoading.value || error.value) return [];
         return places.value.filter(p => {
-            if (selectedTagFilters.value.length > 0) {
-                const placeTags: string[] = p.tags ?? [];
-                if (selectedTagFilters.value.includes('big-chains')) {
-                    // big-chains = any tagged place
-                    if (placeTags.length === 0) return false;
-                } else {
-                    // specific chains: place must have at least one matching tag
-                    if (!selectedTagFilters.value.some(t => placeTags.includes(t))) return false;
-                }
-            }
+            if (!matchesBusiness(p, category, selectedTagFilters.value)) return false;
             if ((p.rating || 0) < filters.value.minRating) return false;
             if ((p.user_ratings_total || 0) < filters.value.minReviews) return false;
             if (filters.value.minPrice !== null && (p.price || 0) < filters.value.minPrice) return false;
@@ -116,8 +95,8 @@ export function usePlaces(category: string) {
     });
 
     const averageRating = computed(() => {
-        if (!filteredPlaces.value.length) return 0;
-        return filteredPlaces.value.reduce((acc, p) => acc + (p.rating || 0), 0) / filteredPlaces.value.length;
+        const rated = filteredPlaces.value.filter(p => (p.rating ?? 0) > 0);
+        return rated.length ? rated.reduce((acc, p) => acc + (p.rating ?? 0), 0) / rated.length : 0;
     });
 
     const resetFilters = () => {

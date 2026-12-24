@@ -1,3 +1,4 @@
+import { offerHit } from './mapHits'
 import { mdiSubwayVariant } from '@mdi/js'
 import { ref, watch, type ShallowRef } from 'vue'
 import type { GeoJSONSource, Map as LibreMap } from 'maplibre-gl'
@@ -65,7 +66,8 @@ export function useMetroStops(mapRef: ShallowRef<LibreMap | null>) {
       map.on('click', event => {
         const id = stationAt(map, event.point)
         const station = stations.find(s => s.id === id)
-        if (station) void popup.show(map, station.coordinates, snapshot, station.lines, station)
+        if (station) offerHit(map, event, 100, stationName(station.name, lang.value),
+          () => void popup.show(map, station.coordinates, snapshot, station.lines, station))
       }),
       map.on('mouseenter', [layer, stationLabels], () => { map.getCanvas().style.cursor = 'pointer' }),
       map.on('mouseleave', [layer, stationLabels], () => { map.getCanvas().style.cursor = '' }),

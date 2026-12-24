@@ -29,6 +29,8 @@ test('comparison uses full place records and preserves source dates, regardless 
   await map.fetchAll()
   const layer = map.instances[0]
   assert.equal(layer.visible, false)
+  assert.equal(layer.filteredPlaces.length, 3, 'all operating businesses with a valid pin are visible by default')
+  map.toggleGroceryTagFilter('lidl')
   assert.equal(layer.filteredPlaces.length, 1)
   map.activePolygon.value = [[42, 23], [42.1, 23], [42, 23.1]]
   assert.equal(layer.filteredPlaces.length, 0)
@@ -77,7 +79,7 @@ test('restored pins, numbering and removal keep the map and comparison aligned',
   comparison.clearPins()
 })
 
-test('both feature pages describe the 500 m comparison, visible polygon layers and dated sensor sample', async () => {
+test('both feature pages describe the 500 m comparison, visible polygon layers and current reference sources', async () => {
   const { useFeaturesTranslations } = await import('../src/composables/useFeaturesTranslations.ts')
   const { lang } = await import('../src/language.ts')
   const { t } = useFeaturesTranslations()
@@ -86,6 +88,11 @@ test('both feature pages describe the 500 m comparison, visible polygon layers a
     const section = icon => t.value.sections.find(s => s.icon === icon)
     assert.match(section('compare_arrows').description, /500/)
     assert.match(section('draw').description, /слоеве|layers/)
-    assert.match(section('transfer_within_a_station').capabilities[0].desc, /2024/)
+    assert.equal(section('transfer_within_a_station'), undefined)
+    assert.match(section('group').description, /2021/)
+    assert.match(JSON.stringify(section('group')), /OpenStreetMap/)
+    assert.match(JSON.stringify(section('storefront')), /Minimart/)
+    assert.match(JSON.stringify(section('real_estate_agent')), /€\/[мm]²\//)
+    assert.match(JSON.stringify(section('directions_transit')), /[МM]1–[МM]4/)
   }
 })

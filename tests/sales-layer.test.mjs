@@ -483,6 +483,36 @@ test('manual retail starts hidden and toggles both exact and approximate pins', 
     assert.equal(get.mock.callCount(), 1);
 });
 
+test('manual retail ignores hidden responses and retries failed refreshes without stale pins', async t => {
+    const { useRetailListingsLayer } = await import('../src/composables/useRetailListingsLayer.ts');
+    const map = stubMap();
+    const retail = useRetailListingsLayer();
+    const item = { id: 'later', lat: 42.7, lng: 23.3, is_exact: true };
+    const pending = [];
+    t.mock.method(http, 'get', () => new Promise(resolve => pending.push(resolve)));
+    const older = retail.toggleRetailListings(map);
+    assert.equal(retail.loading.value, true);
+    await retail.toggleRetailListings(map);
+    const newer = retail.toggleRetailListings(map);
+    pending[1](Response.json([item, { ...item, lng: null }]));
+    await newer;
+    pending[0](Response.json([{ ...item, id: 'older' }]));
+    await older;
+    assert.deepEqual(retail.listings.value, [item]);
+    const failed = retail.refresh(map);
+    assert.equal(map.visibility.get('retail-listings-exact'), 'none');
+    pending[2](new Response(null, { status: 503 }));
+    await failed;
+    assert.equal(retail.failed.value, true);
+    assert.equal(retail.loading.value, false);
+    assert.deepEqual(retail.listings.value, []);
+    const retry = retail.refresh(map);
+    pending[3](Response.json([]));
+    await retry;
+    assert.equal(retail.failed.value, false);
+    assert.equal(map.getSource('retail-listings').data.features.length, 0);
+});
+
 test('overview regional sales filter in place, keep unpinned offers and page within the settlement', async t => {
     const { effectScope, nextTick } = await import('vue');
     const { useRegionalSales } = await import('../src/components/monitor/useRegionalSales.ts');

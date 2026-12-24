@@ -30,28 +30,6 @@
       </small>
       <MetroPlans />
 
-      <ToggleRow :label="tr('Transit Stops')" variant="sidebar" :model-value="store.transitStops.showTransitStops" @toggle="store.toggleTransitStops()">
-        <template #icon>
-          <span class="material-symbols-outlined">directions_bus</span>
-        </template>
-      </ToggleRow>
-      <CheckboxGroup
-        v-if="store.transitStops.showTransitStops"
-        :items="transitTypeItems"
-        :checked-items="store.transitStops.activeTypes"
-        @change="store.toggleTransitType($event)"
-      />
-
-      <ToggleRow :label="tr('Walk Score Network')" variant="sidebar" :model-value="store.pedestrian.showPedestrianNetwork" @toggle="store.togglePedestrianNetwork()">
-        <template #icon>
-          <span class="material-symbols-outlined">directions_walk</span>
-        </template>
-      </ToggleRow>
-      <ToggleRow :label="tr('OSM POIs')" variant="sidebar" :model-value="store.osmPois.showOsmPois" @toggle="store.toggleOsmPois()">
-        <template #icon>
-          <span class="material-symbols-outlined">pin_drop</span>
-        </template>
-      </ToggleRow>
       <ParkingLayers />
     </div>
   </SidebarSection>
@@ -80,13 +58,6 @@ const metroLineItems = computed(() =>
   }))
 );
 
-const transitTypeItems = computed(() =>
-  [...store.transitStops.TRANSIT_TYPES].map(type => ({
-    value: type,
-    label: store.transitStops.TRANSIT_STOP_LABELS[type] ?? type,
-    color: store.transitStops.TRANSIT_STOP_COLORS[type] ?? '#757575',
-  }))
-);
 </script>
 
 <style scoped>

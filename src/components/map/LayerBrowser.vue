@@ -23,6 +23,7 @@
 
 <script setup lang="ts">
 import { tr } from '@/language'
+import { businessLabel } from '@/composables/businessEvidence'
 import { computed, provide, ref, shallowReactive } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { layerIndex, type LayerEntry } from './layerIndex'
@@ -36,7 +37,7 @@ const query = ref('')
 const term = computed(() => query.value.trim().toLocaleLowerCase())
 const entries = computed<LayerEntry[]>(() => [
   ...props.places.map(place => ({
-    label: t('analysis.settings.' + place.labelKey),
+    label: businessLabel(place.category),
     group: t('analysis.settings.title'),
     active: place.visible,
     toggle: () => emit('toggle', place.category),

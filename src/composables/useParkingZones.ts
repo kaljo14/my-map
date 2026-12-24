@@ -1,3 +1,4 @@
+import { offerHit } from './mapHits'
 import { computed, nextTick, ref, shallowRef, watch, type ShallowRef } from 'vue'
 import maplibregl, { type GeoJSONSource, type LayerSpecification, type Map as LibreMap } from 'maplibre-gl'
 import { lang } from '@/language'
@@ -198,15 +199,12 @@ export function useParkingZones(mapRef: ShallowRef<LibreMap | null>) {
         map.on('style.load', sync),
         map.on('click', interactive, e => {
           if (pickingBuilding(map) || stationAt(map, e.point)) return
-          // Let markers and transit routes above the polygons take the click.
-          if (map.queryRenderedFeatures(e.point).some(({ layer }) =>
-            /^(metro-plans-|metro-line-|transit-stops-layer|osm-pois-layer|adres-locations-circle)/.test(layer.id))) return
           // Symbols fade after a camera jump. A label from the previous
           // viewport must never select a different street or polygon.
           const shape = e.features?.find(f => f.layer.id !== 'parking-labels')
           const id = (shape ?? e.features?.[0])?.properties.id
           const area = areas.value?.find(a => a.id === id)
-          if (area) void inspect(map, area, e.lngLat)
+          if (area) offerHit(map, e, 40, area[lang.value], () => void inspect(map, area, e.lngLat))
         }),
         map.on('mouseenter', interactive, () => { hovering = true; map.getCanvas().style.cursor = 'pointer' }),
         map.on('mouseleave', interactive, () => { hovering = false; map.getCanvas().style.cursor = '' }),

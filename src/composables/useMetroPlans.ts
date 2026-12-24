@@ -1,3 +1,4 @@
+import { offerHit } from './mapHits'
 import { computed, nextTick, ref, shallowRef, watch, type ShallowRef } from 'vue'
 import maplibregl, { type GeoJSONSource, type LayerSpecification, type Map as LibreMap } from 'maplibre-gl'
 import { stationAt, stationLayer } from './metroPopup'
@@ -136,7 +137,8 @@ export function useMetroPlans(mapRef: ShallowRef<LibreMap | null>) {
           const project = selected.value.find(p => p.id === props?.project)
           if (!project) return
           const station = project.stops.find(s => (s.hub ?? s.id) === props?.id)
-          void inspect(project, [e.lngLat.lng, e.lngLat.lat], station)
+          offerHit(map, e, station ? 85 : 55, project.title[lang.value],
+            () => void inspect(project, [e.lngLat.lng, e.lngLat.lat], station))
         }),
         map.on('mouseenter', layerIds, () => { hovering = true; map.getCanvas().style.cursor = 'pointer' }),
         map.on('mouseleave', layerIds, () => { hovering = false; map.getCanvas().style.cursor = '' }),

@@ -68,7 +68,12 @@ for (const market of ['rental', 'sale']) {
   }
 }
 const { tiles } = await read(martin, '/catalog')
-for (const source of ['sofiaplan_income_tiles', 'sofiaplan_zoning_tiles']) {
+for (const retired of ['sofiaplan_census_addresses_tiles','sofiaplan_property_prices_tiles']) {
+  assert(!tiles?.[retired], 'Retired Martin source ' + retired)
+  const direct = await fetch(martin + '/' + retired + '/12/2313/1509')
+  assert.equal(direct.status, 404, 'Retired tiles must be unreachable')
+}
+for (const source of ['sofiaplan_neighborhoods_tiles','sofia_census_2021','sofia_pois_20261219']) {
   assert(tiles?.[source], 'Missing Martin source ' + source)
   // Tile covering central Sofia at zoom 12.
   const tile = await fetch(`${martin}/${source}/12/2313/1509`)

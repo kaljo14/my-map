@@ -94,6 +94,7 @@ watch(
           id: id + '-name',
           type: 'symbol',
           layout: {
+            'text-font': ['Noto Sans Regular'],
             'text-field': ['get', 'label'],
             'text-size': 12,
           },
@@ -157,38 +158,10 @@ watch(
   <p v-if="warning || picking" role="status">
     {{ warning || tr('Click inside a neighborhood to filter listings.') }}
   </p>
-  <details v-if="selected && layer.sale">
-    <summary>{{ tr('Explore access, zoning and flood risk') }}</summary>
-    <div class="overlays">
-      <button
-        :aria-pressed="store.sofiaPlan.showMetroCatchments"
-        @click="store.toggleMetroCatchments()"
-      >
-        {{ tr('Historical metro zones') }}
-      </button>
-      <button
-        :aria-pressed="store.sofiaPlan.showZoning"
-        @click="store.toggleZoning()"
-      >
-        {{ tr('Zoning') }}
-      </button>
-      <button
-        :aria-pressed="store.sofiaPlan.showDevelopmentPotential"
-        @click="store.toggleDevelopmentPotential()"
-      >
-        {{ tr('Development potential') }}
-      </button>
-      <button
-        :aria-pressed="store.sofiaPlan.showFloodRiskHigh"
-        @click="store.toggleFloodRiskHigh()"
-      >
-        {{ tr('High probability flooding') }}
-      </button>
-    </div>
-    <small
-      >{{ tr('SofiaPlan layers cover the map. A blank area can mean missing data. Check the exact building before drawing conclusions.') }}</small
-    >
-  </details>
+  <div v-if="selected" class="overlays">
+    <button :aria-pressed="store.metroStops.showMetroStops" @click="store.toggleMetroStops()">{{ tr('Metro Stops') }}</button>
+    <button :aria-pressed="store.parking.showParkingZones" @click="store.toggleParkingZones()">{{ tr('Parking Zones') }}</button>
+  </div>
 </template>
 <style scoped>
 details {

@@ -1,0 +1,238 @@
+<script setup lang="ts">
+import { lang, tr } from '@/language'
+import { useLayerStore } from '@/stores/layerStore'
+import { reviewDue } from '@/composables/layerCatalog'
+import { censusRamp } from '@/composables/useReferenceLayers'
+import PoiStatus from '../PoiStatus.vue'
+import SidebarSection from '../SidebarSection.vue'
+import ToggleRow from '../../ui/ToggleRow.vue'
+const store = useLayerStore()
+const r = store.reference
+const text = (en: string, bg: string) => (lang.value === 'bg' ? bg : en)
+</script>
+<template>
+  <SidebarSection
+    :title="text('City and access', 'Град и достъп')"
+    icon="location_city"
+    :default-open="false"
+  >
+    <template v-for="e in r.entries" :key="e.key">
+      <ToggleRow
+        variant="sidebar"
+        :label="e[lang]"
+        :model-value="r.enabled[e.key]"
+        @toggle="r.toggle(e.key)"
+      >
+        <template #icon
+          ><span class="material-symbols-outlined">{{ e.icon }}</span></template
+        >
+      </ToggleRow>
+      <section v-if="r.enabled[e.key]">
+        <small><i :style="{ background: e.color }"></i>{{ e.source }}</small>
+        <p v-if="reviewDue(e.review)" role="status">
+          {{ text('Source review overdue', 'Необходима е нова проверка') }}
+        </p>
+        <div v-if="r.errors.has(e.key)" role="alert">
+          {{ text('Data unavailable', 'Липсват данни') }}
+          <button @click="r.retry(e.key)">{{ tr('Retry') }}</button>
+        </div>
+        <div v-else-if="r.pending.has(e.key)" role="status">
+          {{ text('Loading…', 'Зареждане…') }}
+        </div>
+        <button
+          v-else-if="r.outside"
+          @click="
+            store.mapInstance?.easeTo({ center: [23.321, 42.696], zoom: 13 })
+          "
+        >
+          {{ text('Return to Sofia', 'Към София') }}
+        </button>
+        <button
+          v-else-if="
+            (e.key === 'HealthFacilities' && r.zoom < 12) || r.zoom < 8
+          "
+          @click="store.mapInstance?.easeTo({ zoom: 13 })"
+        >
+          {{
+            text('Zoom in to see details', 'Увеличете картата за подробности')
+          }}
+        </button>
+        <div v-else-if="r.missing.has(e.key)" role="status">
+          {{
+            text(
+              'No matching features in this view.',
+              'Няма съвпадения в този изглед.',
+            )
+          }}
+        </div>
+        <template v-if="e.key === 'Census2021'">
+          <label
+            >{{ text('Minimum residents per cell', 'Минимум жители в клетка') }}
+            <select v-model.number="r.threshold">
+              <option
+                v-for="(n, j) in [0, 1000, 5000, 10000, 15000]"
+                :key="n"
+                :value="n"
+              >
+                {{ j ? n + '+' : text('All', 'Всички') }}
+              </option>
+            </select>
+          </label>
+          <div class="ramp">
+            <span v-for="(c, j) in censusRamp" :key="c"
+              ><i :style="{ background: c }"></i
+              >{{ ['0', '1k', '5k', '10k', '15k'][j] }}+</span
+            >
+          </div>
+          {{ text('Counts from the 2021 census.', 'Преброяване през 2021 г.') }}
+          <a
+            href="https://ec.europa.eu/eurostat/web/gisco/geodata/population-distribution/population-grids"
+            target="_blank"
+            rel="noopener"
+            >© EU 2026 ·
+            {{
+              text('cropped and reprojected', 'изрязани и препроектирани данни')
+            }}
+            ↗</a
+          >
+        </template>
+        <select
+          v-if="e.key === 'HealthFacilities'"
+          v-model="r.facility"
+          :aria-label="e[lang]"
+        >
+          <option value="">{{ text('All types', 'Всички видове') }}</option>
+          <option v-for="t in r.types" :key="t.value" :value="t.value">
+            {{ t.label }}
+          </option>
+        </select>
+        <p v-if="['HealthFacilities', 'Cycleways'].includes(e.key)">
+          {{
+            text(
+              'Partial coverage · © OpenStreetMap contributors',
+              'Частично покритие · © OpenStreetMap',
+            )
+          }}
+        </p>
+        <p v-if="e.key === 'RailwayStations'">
+          {{
+            text(
+              'Timetable sample · locations from SofiaPlan',
+              'Извадка от разписанието · местоположение по Софияплан',
+            )
+          }}
+        </p>
+      </section>
+    </template>
+    <ToggleRow
+      :label="tr('OSM POIs')"
+      variant="sidebar"
+      :model-value="store.osmPois.showOsmPois"
+      @toggle="store.toggleOsmPois()"
+    >
+      <template #icon
+        ><span class="material-symbols-outlined">pin_drop</span></template
+      >
+    </ToggleRow>
+    <PoiStatus v-if="store.osmPois.showOsmPois" />
+    <details>
+      <summary>
+        {{ text('Planning and official maps', 'Планове и официални карти') }}
+      </summary>
+      <a
+        target="_blank"
+        rel="noopener"
+        href="https://sofiaplan.bg/portfolio/oup-sofia/"
+        >{{ text('Master plan and amendments', 'ОУП и изменения') }} ↗</a
+      >
+      <a
+        target="_blank"
+        rel="noopener"
+        href="https://www.bd-dunav.bg/content/upravlenie-na-vodite/plan-za-upravlenie-na-riska-ot-navodneniia-2022-2027/karti-na-zaplahata-i-riska-ot-navodneniiaF/karti-porechie-r-iskarF/"
+        >{{
+          text('Iskar flood maps · 2022–2027', 'Наводнения · Искър · 2022–2027')
+        }}
+        ↗</a
+      >
+      <a target="_blank" rel="noopener" href="https://www.sofia.bg/en/w/7791869"
+        >{{ text('City cycling projects', 'Общински велопроекти') }} ↗</a
+      >
+    </details>
+  </SidebarSection>
+</template>
+<style scoped>
+section,
+details {
+  color: #ced3df;
+  font-size: 12px;
+  line-height: 1.55;
+  padding: 6px 12px 10px;
+}
+small {
+  font-size: 12px;
+}
+summary {
+  cursor: pointer;
+}
+select,
+button {
+  background: #242730;
+  color: white;
+  border: 1px solid #676d78;
+  border-radius: 6px;
+  padding: 7px;
+  margin: 5px 0;
+  width: 100%;
+}
+i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  margin-right: 5px;
+}
+a {
+  display: block;
+  color: #ffbe8e;
+  padding-top: 5px;
+}
+.ramp {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+}
+:global(.maplibregl-popup-content) {
+  color: #172033;
+}
+:global(.context-card) {
+  font: 13px/1.45 system-ui;
+  color: #172033;
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  max-height: 42vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+:global(.context-card strong) {
+  font-size: 17px;
+}
+:global(.context-card small) {
+  padding-right: 29px;
+  font-size: 12px;
+}
+:global(.context-popup .maplibregl-popup-close-button) {
+  width: 42px;
+  height: 42px;
+  font-size: 22px;
+}
+:global(.context-popup .maplibregl-popup-content) {
+  color: #172033;
+  background: white;
+  border-radius: 12px;
+}
+:global(.context-card a) {
+  color: #215ea9;
+  font-weight: 600;
+}
+</style>

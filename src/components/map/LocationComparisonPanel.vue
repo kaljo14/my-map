@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { businessLabel } from '@/composables/businessEvidence'
 import { retailPreview } from '@/retailPreview'
 import MetroNearby from '@/components/MetroNearby.vue'
 import { computed } from 'vue'
@@ -10,11 +11,8 @@ import PanelHeader from '@/components/ui/PanelHeader.vue'
 const props = defineProps<{ pins: ComparisonPin[]; categories: ComparisonCategory[] }>()
 defineEmits<{ saveSite: [pin: ComparisonPin]; close: []; retry: [] }>()
 
-const labels: Record<string, string> = {
-  'grocery store': 'Grocery stores', barbershop: 'Barbershops', gym: 'Gyms', carwash: 'Car washes',
-}
 const rows = computed(() => props.categories.map(category => ({
-  label: labels[category.config.category] ?? category.config.category,
+  label: businessLabel(category.config.category),
   ...compareCategory(category, props.pins),
 })))
 const calendar = computed(() => new Intl.DateTimeFormat(regionalLocale.value, {

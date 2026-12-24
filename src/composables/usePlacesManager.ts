@@ -50,9 +50,6 @@ export function usePlacesManager(types: PlaceTypeConfig[] = PLACE_TYPES) {
             resetFilters: places.resetFilters,
             selectedTagFilters: places.selectedTagFilters,
         });
-        if (config.category === 'grocery store') {
-            inst.selectedTagFilters = ['big-chains'];
-        }
         return inst;
     });
 
@@ -71,13 +68,15 @@ export function usePlacesManager(types: PlaceTypeConfig[] = PLACE_TYPES) {
     const groceryInst = instances.find(i => i.config.category === 'grocery store');
     const groceryTagFilters = groceryInst
         ? toRef(groceryInst as Record<string, any>, 'selectedTagFilters')
-        : toRef({ selectedTagFilters: ['big-chains'] as string[] }, 'selectedTagFilters');
+        : toRef({ selectedTagFilters: [] as string[] }, 'selectedTagFilters');
 
     const toggleGroceryTagFilter = (tag: string) => {
         if (!groceryInst) return;
         groceryInst.selectedByUser = true;
         const current: string[] = groceryInst.selectedTagFilters;
-        if (tag === 'big-chains') {
+        if (tag === 'all') {
+            groceryInst.selectedTagFilters = [];
+        } else if (tag === 'big-chains') {
             // big-chains is single-select: always replace
             groceryInst.selectedTagFilters = ['big-chains'];
         } else {
@@ -89,14 +88,12 @@ export function usePlacesManager(types: PlaceTypeConfig[] = PLACE_TYPES) {
             } else {
                 withoutBigChains.splice(idx, 1);
             }
-            // if nothing selected fall back to big-chains
-            groceryInst.selectedTagFilters = withoutBigChains.length > 0 ? withoutBigChains : ['big-chains'];
+            groceryInst.selectedTagFilters = withoutBigChains;
         }
     };
 
     const resetFilters = () => {
-        primary.resetFilters();
-        if (groceryInst) groceryInst.selectedTagFilters = ['big-chains'];
+        instances.forEach(inst => inst.resetFilters());
         polygonFilter.clearPolygon();
     };
 

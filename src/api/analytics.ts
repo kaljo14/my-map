@@ -91,7 +91,7 @@ export function snapshotFields(row?: SnapshotDay, status: HistoryStatus = 'ready
     return { snapshot, active: null, median: null, n: null, observed_at: null, reused: null }
   }
   return {
-    snapshot, active: row.active, median: row.median, n: row.n ?? null,
+    snapshot, active: row.active, median: (row.n ?? 0) >= 10 ? row.median : null, n: row.n ?? null,
     observed_at: sofiaSnapshotTime(row.observed_at), reused: row.reused ?? null,
   }
 }
@@ -148,5 +148,7 @@ export function analyticsCsv(rows: AnalyticsRow[], sale: boolean, source?: strin
   const header = ['Sofia date', 'Completed scans', 'Portals', source ? `Historical active (${source})` : 'Historical active',
     sale ? 'EUR/m²' : 'EUR/m²/month', ...activityKeys, 'Snapshot status', 'Priced sample',
     'Latest scan (Europe/Sofia)', 'Reused within active', 'Baseline scans', 'Activity coverage']
-  return [header.join(','), ...rows.map(row => columns.map(key => row[key]).join(','))].join('\r\n')
+  return [header.join(','), ...rows.map(row => columns.map(key =>
+    key === 'median' && (row.n ?? 0) < 10 ? null : row[key],
+  ).join(','))].join('\r\n')
 }

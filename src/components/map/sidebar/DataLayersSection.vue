@@ -9,27 +9,48 @@
         @click="$emit('togglePlaceType', pt.category)"
       >
         <span class="material-symbols-outlined layer-card-emoji">{{ pt.emoji }}</span>
-        <span class="layer-card-label">{{ $t(`analysis.settings.${pt.labelKey}`) || pt.category }}
-          <span v-if="pt.rating !== undefined" class="category-rating">
-            <span aria-hidden="true">★</span> {{ $t('stats.avgRating') }} {{ pt.rating.toFixed(1) }}
+        <span class="layer-card-label">{{ businessLabel(pt.category) }}
+          <span v-if="pt.visible" class="category-rating">
+            <template v-if="pt.loading">{{ tr('Loading…') }}</template>
+            <template v-else-if="pt.error">{{ tr('Failed') }}</template>
+            <template v-else>{{ pt.count }} {{ wording('mapped', 'на картата') }}</template>
           </span>
         </span>
       </button>
     </div>
 
-    <!-- Grocery Chain Filter -->
+    <p v-if="placeTypes.some(pt => pt.visible)" class="record-note">
+      {{ wording('Records marked operational. Open a pin to check its date. Coverage may be incomplete.',
+        'Записи с отбелязан работещ обект. Отворете точка за датата. Покритието може да е непълно.') }}
+    </p>
+    <button v-for="pt in placeTypes.filter(pt => pt.visible && pt.error)" :key="pt.category" type="button"
+      class="tag-btn" @click="pt.retry?.()">{{ tr('Retry') }} · {{ businessLabel(pt.category) }}</button>
     <div v-if="isGroceryVisible" class="filter-group grocery-chain-filter">
       <label>{{ $t('analysis.filters.groceryChain') }}</label>
       <div class="tag-buttons">
         <button
           v-for="tag in groceryTags"
           :key="tag.value"
-          :aria-pressed="groceryTagFilters.includes(tag.value)"
-          :class="['tag-btn', { active: groceryTagFilters.includes(tag.value) }]"
+          type="button"
+          :aria-pressed="active(tag.value)"
+          :class="['tag-btn', { active: active(tag.value) }]"
           @click="$emit('toggleGroceryTagFilter', tag.value)"
         >
           {{ tag.label }}
         </button>
+      </div>
+      <p v-if="groceryTagFilters.length" class="record-note">
+        {{ wording('Only the selected brands are shown. Independent stores are hidden.',
+          'Виждате само избраните вериги. Независимите магазини са скрити.') }}
+      </p>
+    </div>
+    <div v-if="sport?.visible && sport.setSport" class="filter-group">
+      <label>{{ wording('Source classification', 'Категория в източника') }}</label>
+      <div class="tag-buttons">
+        <button v-for="choice in sports" type="button" class="tag-btn" :key="choice.value"
+          :class="{ active: (sport.selectedTagFilters?.[0] ?? '') === choice.value }"
+          :aria-pressed="(sport.selectedTagFilters?.[0] ?? '') === choice.value"
+          @click="sport.setSport(choice.value)">{{ choice.label }}</button>
       </div>
     </div>
     <div class="toggle-row-group">
@@ -44,14 +65,17 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
-import { useI18n } from 'vue-i18n';
+import { tr } from '@/language';
+import { businessLabel, groceryChains, wording } from '@/composables/businessEvidence';
 import SidebarSection from '../SidebarSection.vue';
 import ToggleRow from '../../ui/ToggleRow.vue';
 
-const { t } = useI18n();
-
 const props = defineProps<{
-  placeTypes: Array<{ category: string; emoji: string; labelKey: string; visible: boolean; rating?: number }>;
+  placeTypes: Array<{
+    category: string; emoji: string; visible: boolean;
+    loading?: boolean; error?: boolean; retry?: () => Promise<void>; count?: number;
+    selectedTagFilters?: string[]; setSport?: (group: string) => void;
+  }>;
   enableClustering: boolean;
   groceryTagFilters: string[];
 }>();
@@ -66,12 +90,19 @@ const isGroceryVisible = computed(() =>
   props.placeTypes.some(pt => pt.category === 'grocery store' && pt.visible)
 );
 
+function active(key: string) {
+  return key === 'all' ? !props.groceryTagFilters.length : props.groceryTagFilters.includes(key);
+}
 const groceryTags = computed(() => [
-  { value: 'big-chains', label: t('analysis.filters.groceryBigChains') },
-  { value: 'lidl',       label: 'Lidl' },
-  { value: 'kaufland',   label: 'Kaufland' },
-  { value: 'billa',      label: 'Billa' },
-  { value: 'fantastiko', label: 'Fantastico' },
+  { value: 'all', label: wording('All groceries', 'Всички магазини') },
+  { value: 'big-chains', label: wording('Listed chains', 'Само веригите') },
+  ...Object.entries(groceryChains).map(([value, label]) => ({ value, label })),
+]);
+const sport = computed(() => props.placeTypes.find(pt => pt.category === 'gym'));
+const sports = computed(() => [
+  { value: '', label: wording('All', 'Всички') },
+  { value: 'fitness', label: wording('Gym tag', 'Фитнес') },
+  { value: 'other', label: wording('Other / unknown', 'Други / без данни') },
 ]);
 </script>
 
@@ -169,12 +200,12 @@ const groceryTags = computed(() => [
 
 .tag-buttons {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
 }
 
 .tag-btn {
-  grid-column: span 2;
+  min-height: 44px;
   padding: 10px 2px;
   border-radius: 20px;
   border: 1px solid rgba(245, 240, 232, 0.12);
@@ -186,7 +217,7 @@ const groceryTags = computed(() => [
   transition: all 0.2s;
 }
 
-.tag-btn:nth-child(-n+2) { grid-column: span 3; }
+.record-note { color: #c6c0b9; font-size: 12px; line-height: 1.5; margin: 8px 0; }
 
 .tag-btn:hover {
   border-color: rgba(217, 119, 87, 0.35);

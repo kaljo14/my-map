@@ -1,9 +1,11 @@
+import { offerHit } from './mapHits';
+import { businessLabel, wording } from './businessEvidence';
 import { pickingBuilding } from './buildingPicker';
 import { watch, onUnmounted, type Ref } from 'vue';
 import Supercluster from 'supercluster';
 import { ScatterplotLayer, TextLayer, IconLayer } from '@deck.gl/layers';
 import maplibregl, { type Map as MapLibreMap, type LngLat } from 'maplibre-gl';
-import { setDeckLayers, removeDeckLayers } from './useDeckOverlay';
+import { initDeckOverlay, setDeckLayers, removeDeckLayers } from './useDeckOverlay';
 import type { Place } from '@/api/places';
 import type { PlaceTypeConfig } from './usePlacesManager';
 
@@ -14,7 +16,8 @@ export interface PlaceInstance {
   [key: string]: unknown;
 }
 
-interface PointProperties { id: string; tags: string }
+const categories = new WeakMap<MapLibreMap, Map<string, PlaceInstance>>();
+interface PointProperties { id: string; tags: string; category: string }
 type PointFeature = GeoJSON.Feature<GeoJSON.Point, PointProperties>;
 
 const CATEGORY_ICONS: Record<string, string> = {
@@ -88,6 +91,7 @@ export function usePlacesDeckLayer(
       geometry: { type: 'Point' as const, coordinates: [p.lng, p.lat] },
       properties: {
         id: String(p.place_id || p.id),
+        category: inst.config.category,
         tags: Array.isArray(p.tags) ? JSON.stringify(p.tags) : (p.tags ?? '[]'),
       },
     }));
@@ -95,6 +99,30 @@ export function usePlacesDeckLayer(
     index = new Supercluster<PointProperties, PointProperties>({ radius: 60, maxZoom: 14 });
     index.load(features);
     updateLayers();
+  }
+
+  // The top deck.gl icon may mask another business, including another category.
+  // Offer each hit to the same selection menu used by MapLibre features.
+  function inspect({ object, x, y }: { object?: PointFeature; x: number; y: number }) {
+    const map = mapRef.value;
+    if (!map || !object || pickingBuilding(map)) return;
+    const others = initDeckOverlay(map).pickMultipleObjects({ x, y, depth: 8, radius: 2 });
+    const offered = new Set<string>();
+    for (const point of [object, ...others.map(hit => hit.object as PointFeature)]) {
+      const row = point?.properties;
+      if (!row?.id || !row.category) continue;
+      const owner = categories.get(map)?.get(row.category);
+      const key = row.category + '/' + row.id;
+      if (!owner?.visible || offered.has(key)) continue;
+      const place = owner.filteredPlaces.find(p => String(p.place_id || p.id) === row.id);
+      if (!place) continue;
+      offered.add(key);
+      const name = place.name || businessLabel(row.category);
+      offerHit(map, null, 95, name, () => {
+        if (map === mapRef.value && owner.visible && owner.filteredPlaces.includes(place))
+          openShopPopup(place, new maplibregl.LngLat(place.lng, place.lat), owner);
+      });
+    }
   }
 
   function updateLayers() {
@@ -138,9 +166,12 @@ export function usePlacesDeckLayer(
             if (!object || !index || pickingBuilding(map)) return;
             const clusterId = object.properties.cluster_id;
             const expansionZoom = index.getClusterExpansionZoom(clusterId);
-            map.easeTo({
-              center: object.geometry.coordinates as [number, number],
-              zoom: expansionZoom + 0.5,
+            const label = businessLabel(inst.config.category) + ' · ' + object.properties.point_count;
+            offerHit(map, null, 95, wording('Zoom in', 'Приближи') + ' · ' + label, () => {
+              if (map === mapRef.value && inst.visible) map.easeTo({
+                center: object.geometry.coordinates as [number, number],
+                zoom: expansionZoom + 0.5,
+              });
             });
           },
         }),
@@ -168,21 +199,7 @@ export function usePlacesDeckLayer(
           pickable: true,
           autoHighlight: true,
           highlightColor: [255, 255, 255, 80],
-          onClick: ({ object }: any) => {
-            if (!object || pickingBuilding(map)) return;
-            const id = String(object.properties.id);
-            const place = inst.filteredPlaces.find(
-              (p) => String(p.place_id || p.id) === id,
-            );
-            if (place) {
-              const coords = object.geometry.coordinates;
-              openShopPopup(
-                place,
-                new maplibregl.LngLat(coords[0], coords[1]),
-                inst,
-              );
-            }
-          },
+          onClick: inspect,
         }),
       ]);
     } else {
@@ -198,21 +215,7 @@ export function usePlacesDeckLayer(
           pickable: true,
           autoHighlight: true,
           highlightColor: [255, 255, 255, 80],
-          onClick: ({ object }: any) => {
-            if (!object || pickingBuilding(map)) return;
-            const id = String(object.properties.id);
-            const place = inst.filteredPlaces.find(
-              (p) => String(p.place_id || p.id) === id,
-            );
-            if (place) {
-              const coords = object.geometry.coordinates;
-              openShopPopup(
-                place,
-                new maplibregl.LngLat(coords[0], coords[1]),
-                inst,
-              );
-            }
-          },
+          onClick: inspect,
         }),
       ]);
     }
@@ -239,11 +242,14 @@ export function usePlacesDeckLayer(
 
   watch(mapRef, (map, oldMap) => {
     if (oldMap) {
+      categories.get(oldMap)?.delete(inst.config.category);
       oldMap.off('moveend', onMapUpdate);
       oldMap.off('zoomend', onMapUpdate);
       removeDeckLayers(oldMap, namespace);
     }
     if (map) {
+      if (!categories.has(map)) categories.set(map, new Map());
+      categories.get(map)!.set(inst.config.category, inst);
       map.on('moveend', onMapUpdate);
       map.on('zoomend', onMapUpdate);
       // Initial render if data already loaded
@@ -254,6 +260,7 @@ export function usePlacesDeckLayer(
   onUnmounted(() => {
     const map = mapRef.value;
     if (map) {
+      categories.get(map)?.delete(inst.config.category);
       map.off('moveend', onMapUpdate);
       map.off('zoomend', onMapUpdate);
       removeDeckLayers(map, namespace);

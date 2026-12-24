@@ -1,3 +1,4 @@
+import { offerHit } from './mapHits'
 import { ref, watch, type ShallowRef } from 'vue'
 import type { Map as LibreMap, ExpressionSpecification } from 'maplibre-gl'
 import { segmentLines, stationAt, stationLabels, stationLayer, useMetroPopup } from './metroPopup'
@@ -59,7 +60,8 @@ export function useMetroLines(mapRef: ShallowRef<LibreMap | null>) {
         const line = feature?.sourceLayer?.replace('metro_line_', '')
         if (!line || !feature) return
         const lines = segmentLines(line, feature.properties.shared === true, activeMetroLines.value)
-        if (lines.length) void popup.show(map, event.lngLat, snapshot, lines)
+        if (lines.length) offerHit(map, event, 60, lines.join(' / '),
+          () => void popup.show(map, event.lngLat, snapshot, lines))
       }),
       map.on('mouseenter', layers, () => { map.getCanvas().style.cursor = 'pointer' }),
       map.on('mouseleave', layers, () => { map.getCanvas().style.cursor = '' }),

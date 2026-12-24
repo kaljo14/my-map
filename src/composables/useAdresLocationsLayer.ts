@@ -1,3 +1,4 @@
+import { offerHit } from './mapHits'
 import { pickingBuilding } from './buildingPicker';
 import { computed, reactive, ref, shallowRef, watch } from 'vue';
 import type { ExpressionSpecification, GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
@@ -240,7 +241,7 @@ export function useAdresLocationsLayer() {
                 type: 'symbol',
                 source: 'adres-locations',
                 filter: ['any', ['==', ['get', 'aggregate'], true], ['>', ['get','count'], 1]],
-                layout: { visibility:'none', 'text-field':['to-string',['get','count']], 'text-size':13,
+                layout: { visibility:'none', 'text-font':['Noto Sans Bold'], 'text-field':['to-string',['get','count']], 'text-size':13,
                     'text-allow-overlap': true, 'text-ignore-placement':true },
                 paint: {'text-color':'#fff', 'text-halo-color':'#182c35','text-halo-width':1},
             });
@@ -251,11 +252,11 @@ export function useAdresLocationsLayer() {
                 if (!feature || pickingDistrict.value || pickingBuilding(map)) return;
                 if (feature.properties.aggregate) {
                     const point = feature.geometry;
-                    if (point.type === 'Point') map.easeTo({ center: [point.coordinates[0]!, point.coordinates[1]!], zoom: map.getZoom() + 2 });
+                    if (point.type === 'Point') offerHit(map, e, 99, '+', () => map.easeTo({ center: [point.coordinates[0]!, point.coordinates[1]!], zoom: map.getZoom() + 2 }));
                     return;
                 }
                 const offer = listings.value.find(row => row.offer_id === feature.properties.offer_id && (row.source ?? "address") === feature.properties.portal);
-                if (offer) pickOffer(offer);
+                if (offer) offerHit(map, e, 99, offer.property_type || String(offer.offer_id), () => pickOffer(offer));
             });
 
             map.on('mouseenter', 'adres-locations-circle', () => {

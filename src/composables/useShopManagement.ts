@@ -1,8 +1,10 @@
+import { wording } from './businessEvidence'
 import { tr } from '@/language'
 import { ref } from 'vue';
 import PlacesAPI, { type Place } from '@/api/places';
 
 export interface ShopLocation {
+    place_id: string;
     lat: number;
     lng: number;
     name: string;
@@ -16,7 +18,6 @@ export function useShopManagement(fetchPlaces: () => Promise<void>) {
     const userAddedShops = ref<ShopLocation[]>([]);
     const isAddShopMode = ref(false);
 
-    const activeEditMenu = ref<string | null>(null);
     const showDeleteConfirm = ref(false);
     const shopToDelete = ref<Place | null>(null);
 
@@ -46,7 +47,7 @@ export function useShopManagement(fetchPlaces: () => Promise<void>) {
 
         try {
             const saved = await PlacesAPI.createPlace({
-                name: newShopName.value || "Untitled Barbershop",
+                name: newShopName.value.trim() || wording('Unnamed barbershop', 'Бръснарница без име'),
                 lat: newShopPin.value.lat,
                 lng: newShopPin.value.lng,
                 address: "",
@@ -55,7 +56,7 @@ export function useShopManagement(fetchPlaces: () => Promise<void>) {
                 category: "barbershop",
             });
 
-            userAddedShops.value.push({ ...saved, timestamp: Date.now() } as any);
+            userAddedShops.value.push({ ...saved, timestamp: Date.now() });
             await fetchPlaces();
         } catch (error) {
             console.error("Failed to save place:", error);
@@ -68,17 +69,7 @@ export function useShopManagement(fetchPlaces: () => Promise<void>) {
         isAddShopMode.value = false;
     };
 
-    const toggleEditMenu = (placeId: string) => {
-        activeEditMenu.value = activeEditMenu.value === placeId ? null : placeId;
-    };
-
-    const editBarbershop = (shop: Place) => {
-        activeEditMenu.value = null;
-        alert(`${tr('Edit functionality for')} ${shop.name} ${tr('will be implemented soon!')}`);
-    };
-
     const confirmDelete = (shop: Place) => {
-        activeEditMenu.value = null;
         shopToDelete.value = shop;
         showDeleteConfirm.value = true;
     };
@@ -92,7 +83,9 @@ export function useShopManagement(fetchPlaces: () => Promise<void>) {
         if (!shopToDelete.value) return;
 
         try {
-            await PlacesAPI.deletePlace(shopToDelete.value.place_id);
+            const id = shopToDelete.value.place_id;
+            await PlacesAPI.deletePlace(id);
+            userAddedShops.value = userAddedShops.value.filter(shop => shop.place_id !== id);
             await fetchPlaces();
             showDeleteConfirm.value = false;
             shopToDelete.value = null;
@@ -108,15 +101,12 @@ export function useShopManagement(fetchPlaces: () => Promise<void>) {
         newShopName,
         userAddedShops,
         isAddShopMode,
-        activeEditMenu,
         showDeleteConfirm,
         shopToDelete,
         toggleAddShopMode,
         onMapClick,
         cancelAddShop,
         saveShop,
-        toggleEditMenu,
-        editBarbershop,
         confirmDelete,
         cancelDelete,
         deleteBarbershop,

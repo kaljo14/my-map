@@ -12,6 +12,9 @@ const parking = useLayerStore().parking
     @toggle="parking.toggleParkingZones()">
     <template #icon><span class="material-symbols-outlined">local_parking</span></template>
   </ToggleRow>
+  <p v-if="parking.showParkingZones && !parking.showGreenZone && !parking.showBlueZone" role="status">
+    {{ lang==='bg'?'Изберете цвят, за да видите зоните.':'Choose a color to show parking zones.' }}
+  </p>
   <div v-if="parking.showParkingZones" class="current">
     <button :aria-pressed="parking.showBlueZone" @click="parking.toggleBlueZone()">
       <i :style="{ background: colors.blue }"></i>{{ tr('Blue Zone') }}

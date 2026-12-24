@@ -40,6 +40,7 @@
         </AnalysisPanel>
       </MapDock>
 
+      <MapNotices v-if="readyMap && (!isMobile || !isSidebarOpen)" :class="{ shifted: isSidebarOpen }" @prices="panel='layers'; isSidebarOpen=true" />
       <ParkingPopup v-if="layerStore.parking.detail" :detail="layerStore.parking.detail" />
       <MetroServicePopup v-if="metroDetail" :detail="metroDetail" />
 
@@ -134,6 +135,9 @@
 </template>
 
 <script setup lang="ts">
+import MapNotices from './map/MapNotices.vue'
+import { setupHits } from '@/composables/mapHits'
+
 import { retailPreview } from '@/retailPreview'
 import { tr } from '@/language'
 import SiteWorkspace from './sites/SiteWorkspace.vue'
@@ -259,6 +263,9 @@ const placeTypesForPanel = computed(() =>
     emoji: inst.config.emoji,
     labelKey: inst.config.labelKey,
     visible: inst.visible,
+    loading: inst.isLoading, error: !!inst.error, retry: inst.fetchPlaces,
+    count: inst.filteredPlaces.length, selectedTagFilters: inst.selectedTagFilters,
+    setSport: (group: string) => { inst.selectedTagFilters = group ? [group] : [] },
     rating: inst.visible && inst.selectedByUser ? inst.averageRating : undefined,
   }))
 );
@@ -286,11 +293,10 @@ const {
   onMapClick,
   cancelAddShop,
   saveShop,
-  editBarbershop,
   confirmDelete,
   cancelDelete,
   deleteBarbershop,
-} = useShopManagement(placeInstances[0]!.fetchPlaces);
+} = useShopManagement(placeInstances.find(i => i.config.category === 'barbershop')!.fetchPlaces);
 
 const {
   isAddListingMode,
@@ -410,8 +416,6 @@ const { openShopPopup, addComparisonMarker, syncMarkers } = useMapMarkers(
     newShopPin,
     comparisonPins,
     removeComparisonPin,
-    togglePinMode,
-    editBarbershop,
     confirmDelete,
   },
 );
@@ -430,7 +434,7 @@ const areaStats = computed(() =>
         emoji: inst.config.emoji,
         label: inst.config.category.charAt(0).toUpperCase() + inst.config.category.slice(1) + 's',
         count: places.length,
-        avgRating,
+        avgRating, ratedCount: rated.length, loading: inst.isLoading, error: !!inst.error,
         topPlaces: [...places].sort((a: any, b: any) => (b.rating ?? 0) - (a.rating ?? 0)).slice(0, 4),
       };
     })
@@ -504,6 +508,8 @@ async function loadMap() {
     return;
   }
   if (disposed) return;
+  setupHits(map, () => isDrawingMode.value || isPinMode.value || isAddListingMode.value ||
+    picking.value || layerStore.adresLocations.pickingDistrict)
   layerStore.setMap(map);
 
   initDrawingLayers(map);

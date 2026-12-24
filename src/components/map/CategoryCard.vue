@@ -2,7 +2,7 @@
   <div class="category-card">
     <div class="category-header">
       <span class="material-symbols-outlined category-emoji">{{ category.emoji }}</span>
-      <span class="category-name">{{ category.label }}</span>
+      <span class="category-name">{{ businessLabel(category.category) }}</span>
       <span class="category-count">{{ category.count }}</span>
     </div>
 
@@ -15,7 +15,7 @@
 
     <div class="category-meta">
       <span v-if="category.avgRating > 0" class="meta-rating"><span class="material-symbols-outlined" style="font-size:10px;vertical-align:middle;line-height:1">star</span> {{ category.avgRating.toFixed(1) }} {{ tr('avg') }}</span>
-      <span class="meta-pct">{{ Math.round(category.count / totalCount * 100) }}{{ tr('% of area') }}</span>
+      <span class="meta-pct">{{ Math.round(category.count / totalCount * 100) }}{{ wording('% of shown records', '% от показаните записи') }}</span>
     </div>
 
     <div v-if="category.topPlaces.length > 0" class="top-places">
@@ -35,6 +35,7 @@
 </template>
 
 <script setup lang="ts">
+import { businessLabel, wording } from '@/composables/businessEvidence'
 import { tr } from '@/language'
 import type { Place } from '@/api/places';
 

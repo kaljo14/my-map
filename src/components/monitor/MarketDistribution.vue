@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { tr, regionalLocale } from '@/language'
+import { lang, tr, regionalLocale } from '@/language'
 import { computed, ref } from 'vue'
 import type { MarketPage } from '@/api/monitor'
 
@@ -19,7 +19,10 @@ const label = (b: typeof bins.value[number]) => `${format(b.low)} – ${format(b
 <template>
   <section class="distribution">
     <h2>{{ tr('Asking price distribution ·') }} {{ tr(unit) }}</h2>
-    <p>{{ tr('Latest active inventory ·') }} {{ format(market.pricing?.priced) }} {{ tr('fixed rates with a known area. VAT terms may differ.') }}</p>
+    <p>{{ tr('Latest active inventory ·') }} {{ format(market.pricing?.priced) }} {{ tr('fixed rates with a known area. VAT terms may differ.') }}
+      {{ lang === 'bg'
+        ? 'Скриваме цените при по-малко от 10 оферти от последните редовни проверки. Извадката зависи от избраните филтри.'
+        : 'Rates require at least 10 offers observed in current scans. Use the filters to compare the same property type and VAT terms.' }}</p>
     <dl>
       <div v-for="(n, i) in percentiles" :key="i">
         <dt>{{ [tr('10th'), tr('25th'), tr('Median'), tr('75th'), tr('90th')][i] }}</dt>
