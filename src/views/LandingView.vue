@@ -7,7 +7,6 @@
       :scrolled="scrolled"
       :lang="lang"
       :t="t"
-      @toggle-lang="toggleLang"
     />
 
     <HeroSection :t="t" :is-ready="isReady" :scrolled="scrolled" />
@@ -42,7 +41,7 @@ import QuoteSection from '@/components/landing/QuoteSection.vue'
 import MapAccess from '@/components/landing/MapAccess.vue'
 import LandingFooter from '@/components/landing/LandingFooter.vue'
 
-const { lang, t, toggleLang } = useLandingTranslations()
+const { lang, t } = useLandingTranslations()
 useRevealAnimations()
 
 const isReady = ref(false)

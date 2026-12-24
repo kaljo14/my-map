@@ -13,20 +13,24 @@
 
     <slot />
     <div class="header-right">
-      <button type="button" class="auth-btn map-help" @click="$emit('help')">{{ tr('Map help') }}</button>
-      <a v-if="localGuest" href="http://127.0.0.1:8891/" target="_blank" rel="noopener">{{ tr('Inspector ↗') }}</a>
-      <div v-if="localGuest">{{ tr('Local guest') }}</div>
-      <div v-else class="auth-controls">
-        <RouterLink v-if="!isSignedIn" to="/sign-in" class="auth-btn login">
-          {{ $t('common.login') }}
-        </RouterLink>
-        <UserButton v-else />
+      <div class="account-actions">
+        <button type="button" class="auth-btn map-help" @click="$emit('help')">{{ tr('Map help') }}</button>
+        <a v-if="localGuest" href="http://127.0.0.1:8891/" target="_blank" rel="noopener">{{ tr('Inspector ↗') }}</a>
+        <div v-if="localGuest">{{ tr('Local guest') }}</div>
+        <div v-else class="auth-controls">
+          <RouterLink v-if="!isSignedIn" to="/sign-in" class="auth-btn login">
+            {{ $t('common.login') }}
+          </RouterLink>
+          <UserButton v-else />
+        </div>
       </div>
+      <LanguageSwitcher />
     </div>
   </header>
 </template>
 
 <script setup lang="ts">
+import LanguageSwitcher from '../LanguageSwitcher.vue'
 import { tr } from '@/language'
 import { UserButton, useAuth } from '@clerk/vue'
 import { useRouter } from 'vue-router'
@@ -95,7 +99,7 @@ a.logo:focus-visible { outline: 2px solid #ffbc98; outline-offset: 3px; }
   margin: 0;
 }
 
-.header-right {
+.header-right, .account-actions {
   gap: 10px;
   display: flex;
   align-items: center;
@@ -146,7 +150,8 @@ a.logo:focus-visible { outline: 2px solid #ffbc98; outline-offset: 3px; }
     box-shadow: none;
     pointer-events: none;
   }
-  .header-right, .header-left:not(.has-overview), .logo-text { display: none; }
+  .header-right { pointer-events: auto; }
+  .account-actions, .header-left:not(.has-overview), .logo-text { display: none; }
   a.logo {
     width: 44px;
     justify-content: center;

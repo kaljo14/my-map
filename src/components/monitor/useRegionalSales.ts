@@ -1,8 +1,8 @@
 import { ref, shallowRef, watch } from 'vue'
 import { fetchMarketPage, key, type MarketPage } from '@/api/monitor'
 
-export function useRegionalSales() {
-  const type = ref('')
+export function useRegionalSales(initialType = '') {
+  const type = ref(initialType)
   const settlement = ref('')
   const settlements = shallowRef<NonNullable<MarketPage['areas']>>([])
   const page = shallowRef<MarketPage>()
@@ -53,7 +53,7 @@ export function useRegionalSales() {
     cleanup(() => controller.abort())
     facetsFailed.value = false
     try {
-      const result = await fetchMarketPage(true, 'facets', new URLSearchParams({ region: 'oblast' }),
+      const result = await fetchMarketPage(true, 'facets', new URLSearchParams({ region: 'oblast', ...(initialType ? { type: initialType } : {}) }),
         AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]))
       if (!controller.signal.aborted) settlements.value = result.areas ?? []
     } catch {

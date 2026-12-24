@@ -5,9 +5,7 @@
 
     <FeaturesNav
       :scrolled="scrolled"
-      :lang="lang"
       :t="t"
-      @toggle-lang="toggleLang"
     />
 
     <FeaturesHero :t="t" :ready="isReady" />
@@ -47,7 +45,7 @@ import FeatureSection from '@/components/features/FeatureSection.vue'
 import FeaturesCtaBand from '@/components/features/FeaturesCtaBand.vue'
 import FeaturesFooter from '@/components/features/FeaturesFooter.vue'
 
-const { lang, t, toggleLang } = useFeaturesTranslations()
+const { t } = useFeaturesTranslations()
 useRevealAnimations()
 
 const isReady = ref(false)

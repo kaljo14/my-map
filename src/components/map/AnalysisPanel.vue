@@ -51,7 +51,6 @@
     </div>
     <div v-show="!isMobile || tab === 'tools'" class="panel-footer">
       <MapStyleSwitcher @switch="$emit('switchBaseLayer', $event)" />
-      <LanguageSwitcher />
       <button v-if="isMobile" class="logout" @click="$emit('logout')">{{ $t('common.logout') }}</button>
     </div>
   </div>
@@ -61,7 +60,6 @@
 import LayerBrowser from './LayerBrowser.vue';
 import SidebarSection from './SidebarSection.vue';
 import ToggleRow from '../ui/ToggleRow.vue';
-import LanguageSwitcher from '../LanguageSwitcher.vue';
 import MapStyleSwitcher from './MapStyleSwitcher.vue';
 import DataLayersSection from './sidebar/DataLayersSection.vue';
 import RetailListingsSection from './sidebar/RetailListingsSection.vue';

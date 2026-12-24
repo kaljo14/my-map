@@ -19,16 +19,15 @@
             lang === 'en' ? 'All Features' : 'Всички функции'
           }}</RouterLink>
         </div>
-        <button class="lang-toggle" :aria-label="lang === 'bg' ? 'Switch to English' : 'Превключи на български'" @click="$emit('toggleLang')">
-          {{ lang === 'en' ? 'БГ' : 'EN' }}
-        </button>
         <RouterLink to="/monitor" class="nav-cta">{{ t.nav.cta }}</RouterLink>
+        <LanguageSwitcher />
       </div>
     </div>
   </nav>
 </template>
 
 <script setup lang="ts">
+import LanguageSwitcher from '../LanguageSwitcher.vue'
 import { tr } from '@/language'
 import { ref } from 'vue'
 import { RouterLink } from 'vue-router'
@@ -42,9 +41,6 @@ defineProps<{
   t: LandingTranslations
 }>()
 
-defineEmits<{
-  toggleLang: []
-}>()
 </script>
 
 <style scoped>
@@ -111,23 +107,6 @@ defineEmits<{
 .nav-links a:hover {
   color: var(--text);
 }
-.lang-toggle {
-  background: none;
-  border: 1px solid var(--border2);
-  color: var(--text-2);
-  font-family: 'DM Sans', sans-serif;
-  font-size: 0.8rem;
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  padding: 5px 12px;
-  border-radius: 4px;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-.lang-toggle:hover {
-  border-color: var(--orange);
-  color: var(--orange);
-}
 .nav-cta {
   background: var(--orange) !important;
   color: #08090c !important;
@@ -161,7 +140,7 @@ defineEmits<{
     box-shadow: 0 12px 20px #0003;
   }
   #landing-links a { display: flex; align-items: center; min-height: 48px; }
-  .nav-cta, .lang-toggle { min-height: 44px; display: inline-flex; align-items: center; padding: 0 12px; }
+  .nav-cta { min-height: 44px; display: inline-flex; align-items: center; padding: 0 12px; }
   .logo { gap: 5px; }
   .logo-img { height: 42px; }
   .logo-name { font-size: 1rem; }

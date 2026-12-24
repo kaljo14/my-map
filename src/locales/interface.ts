@@ -292,6 +292,7 @@ export const bulgarian: Readonly<Record<string, string>> = {
   "Historical price and inventory data are unavailable on this API version. Activity is shown below.": "Тази версия на интерфейса няма исторически данни за цени и наличности. Активността е показана по-долу.",
   "History": "История",
   "Houses": "Къщи",
+  "Houses around Sofia": "Къщи около София",
   "Houses and land": "Къщи и земя",
   "In line with Sofia": "На нивото на София",
   "In map view": "В обхвата на картата",

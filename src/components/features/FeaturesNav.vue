@@ -7,29 +7,24 @@
       </RouterLink>
       <div class="nav-links">
         <RouterLink to="/">{{ t.nav.home }}</RouterLink>
-        <button class="lang-toggle" :aria-label="lang === 'bg' ? 'Switch to English' : 'Превключи на български'" @click="$emit('toggleLang')">
-          {{ lang === 'en' ? 'БГ' : 'EN' }}
-        </button>
         <RouterLink to="/monitor" class="nav-cta">{{ t.nav.cta }}</RouterLink>
+        <LanguageSwitcher />
       </div>
     </div>
   </nav>
 </template>
 
 <script setup lang="ts">
+import LanguageSwitcher from '../LanguageSwitcher.vue'
 import { tr } from '@/language'
 import { RouterLink } from 'vue-router'
 import type { FeaturesTranslations } from '@/composables/useFeaturesTranslations'
 
 defineProps<{
   scrolled: boolean
-  lang: 'en' | 'bg'
   t: FeaturesTranslations
 }>()
 
-defineEmits<{
-  toggleLang: []
-}>()
 </script>
 
 <style scoped>
@@ -91,23 +86,6 @@ defineEmits<{
   transition: color 0.2s;
 }
 .nav-links a:hover { color: var(--text); }
-.lang-toggle {
-  background: none;
-  border: 1px solid var(--border2);
-  color: var(--text-2);
-  font-family: 'DM Sans', sans-serif;
-  font-size: 0.8rem;
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  padding: 5px 12px;
-  border-radius: 4px;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-.lang-toggle:hover {
-  border-color: var(--orange);
-  color: var(--orange);
-}
 .nav-cta {
   background: var(--orange) !important;
   color: #08090c !important;
@@ -124,6 +102,12 @@ defineEmits<{
 }
 
 @media (max-width: 900px) {
+  .nav { padding: 0 14px; height: 66px; }
+  .nav-links { gap: 8px; }
+  .nav-cta { padding: 0 12px; min-height: 44px; display: inline-flex; align-items: center; }
   .nav-links a:first-child { display: none; }
+}
+@media (max-width: 405px) {
+  .logo-name { display: none; }
 }
 </style>

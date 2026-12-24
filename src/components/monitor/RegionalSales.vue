@@ -6,13 +6,14 @@ import { addressLink, areaLabel, category, portalName, rentLabel } from '@/api/a
 import { key } from '@/api/monitor'
 import { useRegionalSales } from './useRegionalSales'
 
-const { type, settlement, settlements, page, loading, failed, facetsFailed, loadMore, refresh } = useRegionalSales()
+const props = defineProps<{ housesOnly?: boolean }>()
+const { type, settlement, settlements, page, loading, failed, facetsFailed, loadMore, refresh } = useRegionalSales(props.housesOnly ? 'Houses' : '')
 </script>
 
 <template>
-  <div class="regional">
+  <div class="regional" :class="{ standalone: housesOnly }">
     <div class="options">
-      <AppSelect v-model="type" :aria-label="tr('Regional property type')"
+      <AppSelect v-if="!housesOnly" v-model="type" :aria-label="tr('Regional property type')"
         :options="[
           { value: '', label: 'Houses and land' },
           { value: 'Houses', label: 'Houses' },
@@ -21,7 +22,7 @@ const { type, settlement, settlements, page, loading, failed, facetsFailed, load
       <AppSelect v-model="settlement" :aria-label="tr('Settlement')"
         :options="[{ value: '', label: 'All settlements' }, ...settlements.map(a => ({ value: a.neighborhood, label: a.neighborhood + ' (' + a.count + ')' }))]" />
     </div>
-    <small>{{ tr('These filters apply only to Sofia Oblast listings.') }}</small>
+    <small v-if="!housesOnly">{{ tr('These filters apply only to Sofia Oblast listings.') }}</small>
     <p v-if="facetsFailed" role="status">{{ tr('Settlements unavailable.') }} <button @click="refresh">{{ tr('Retry') }}</button></p>
     <div class="list">
       <article v-for="offer in page?.offers" :key="key(offer)">
@@ -45,6 +46,9 @@ const { type, settlement, settlements, page, loading, failed, facetsFailed, load
 .options { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); }
 .options .app-select { min-width: 0; width: 100%; }
 .list { max-height: 55vh; overflow-y: auto; }
+.standalone .list { max-height: none; overflow: visible; }
+.standalone .options { max-width: 420px; }
+.standalone article { font-size: 16px; }
 article { display: flow-root; padding: 12px 0; border-top: 1px solid var(--line); line-height: 1.65; }
 a { color: var(--accent); }
 </style>

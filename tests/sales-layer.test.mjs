@@ -521,3 +521,21 @@ test('overview regional sales filter in place, keep unpinned offers and page wit
     assert.equal(calls.at(-1).get('type'), 'Houses');
     assert.equal(calls.at(-1).has('after_offer'), false);
 });
+
+test('houses tab opens Sofia Oblast house sales without city filters', async t => {
+    const { effectScope } = await import('vue');
+    const { useRegionalSales } = await import('../src/components/monitor/useRegionalSales.ts');
+    const scope = effectScope();
+    t.after(() => scope.stop());
+    const calls = [];
+    t.mock.method(http, 'get', async path => {
+        const q = params(path);
+        calls.push(q);
+        return response(q.get('view'), q.get('view') === 'facets' ? { areas: [] } : snapshot([offer]));
+    });
+    const sales = scope.run(() => useRegionalSales('Houses'));
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(sales.page.value.offers, [offer]);
+    assert.deepEqual(calls.map(q => q.get('view')).sort(), ['facets', 'inventory']);
+    assert.ok(calls.every(q => q.get('region') === 'oblast' && q.get('type') === 'Houses' && !q.has('district')));
+});

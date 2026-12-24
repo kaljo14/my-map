@@ -1,6 +1,6 @@
 <template>
   <div class="signin-page">
-    <LanguageSwitcher style="position:fixed;top:12px;right:12px;z-index:10;color:white;background:#1c1e23" />
+    <LanguageSwitcher style="position:fixed;top:12px;right:12px;z-index:10" />
     <div class="brand-panel">
       <div class="brand-content">
         <div class="logo">

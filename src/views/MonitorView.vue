@@ -68,6 +68,7 @@ const localInspector = import.meta.env.VITE_LOCAL_GUEST === true
 
 const navigation = {
   overview: 'Overview',
+  houses: 'Houses around Sofia',
   activity: 'Activity',
   map: 'Map',
   watchlist: 'Watchlist',
@@ -238,8 +239,9 @@ function marketQuery() {
   if (unread.value) params.set('reviewed', JSON.stringify(prefs.value.reviewed.slice(-1000)))
   return params
 }
-function pageView(): MarketView {
+function pageView(): MarketView | undefined {
   switch (page.value) {
+    case 'houses': return undefined // RegionalSales loads its own inventory.
     case 'overview': return 'summary'
     case 'activity': return 'activity'
     case 'analytics': return 'analytics'
@@ -306,13 +308,13 @@ function more() {
 }
 async function loadMarket(cursor?: MarketCursor) {
   request?.abort()
-  if (invalidDates.value) {
+  const view = pageView()
+  if (!view || invalidDates.value) {
     busy.value = false
     return
   }
   const controller = (request = new AbortController())
   const params = cursor && loadedQuery ? new URLSearchParams(loadedQuery) : marketQuery()
-  const view = pageView()
   if (view === 'viewport' && bounds.value) {
     const [west, south, east, north] = bounds.value
     params.set('bounds', [Math.max(-180, west), Math.max(-90, south), Math.min(180, east), Math.min(90, north)].join(','))
@@ -799,6 +801,7 @@ function district(d: string) {
 }
 // Build links from live state so navigation and opening a tab in a new window agree.
 function queryFor(section: string, navigating = false) {
+  if (section === 'houses') return {} as Record<string, string>
   return monitorQuery({
     sale: sale.value, filters: filters.value, period: period.value, start: start.value, end: end.value,
     kind: kind.value, percent: percent.value, watched: watched.value, unread: unread.value,
@@ -887,13 +890,20 @@ const changeOptions = computed(() => [{ value: '', label: 'All changes' }, ...co
         >
         <a v-if="localInspector" href="http://127.0.0.1:8891/" target="_blank" rel="noopener">{{ tr('Inspector ↗') }}</a>
       </nav>
-      <LanguageSwitcher />
-      <RouterLink class="full-map-link" :to="{ name: 'map' }">
-        <span class="material-symbols-outlined" aria-hidden="true">layers</span>
-        {{ $t('workspace.fullMap') }}
-      </RouterLink>
+      <div class="header-actions">
+        <RouterLink class="full-map-link" :to="{ name: 'map' }" :aria-label="$t('workspace.fullMap')">
+          <span class="material-symbols-outlined" aria-hidden="true">layers</span>
+          <span class="map-link-text">{{ $t('workspace.fullMap') }}</span>
+        </RouterLink>
+        <LanguageSwitcher />
+      </div>
     </header>
-    <main>
+    <main v-if="page === 'houses'" class="houses-page">
+      <small>{{ tr('Sofia Oblast') }} · {{ tr('Properties for sale') }}</small>
+      <h1>{{ tr('Houses around Sofia') }}</h1>
+      <RegionalSales :key="accountId" houses-only />
+    </main>
+    <main v-else>
       <div class="heading">
         <div>
           <small>{{ tr(tr('SOFIA')) + ' / ' }} {{ sale ? tr('SALES') : tr('RENTALS') }}</small>
@@ -1440,6 +1450,15 @@ const changeOptions = computed(() => [{ value: '', label: 'All changes' }, ...co
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+.monitor .header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+@media (max-width: 400px) {
+  .monitor .map-link-text { display: none; }
+}
 .monitor header .full-map-link {
   display: inline-flex;
   align-items: center;
@@ -1454,8 +1473,12 @@ const changeOptions = computed(() => [{ value: '', label: 'All changes' }, ...co
 }
 .monitor .full-map-link:hover { background: var(--panel); }
 .monitor .full-map-link .material-symbols-outlined { color: var(--accent); font-size: 18px; }
+.monitor nav {
+  min-width: 0;
+  overflow-x: auto;
+}
 .monitor nav a {
-  padding: 21px 12px 18px;
+  padding: 21px 9px 18px;
   border-bottom: 3px solid transparent;
 }
 .monitor header a:hover,
@@ -1525,7 +1548,7 @@ const changeOptions = computed(() => [{ value: '', label: 'All changes' }, ...co
   gap: 8px;
   flex-wrap: wrap;
 }
-.monitor button:where(:not(.maplibregl-ctrl button, .pin, .select-trigger)),
+.monitor button:where(:not(.maplibregl-ctrl button, .pin, .select-trigger, .lang-btn)),
 .monitor input:not([type='checkbox']),
 .monitor textarea {
   color: var(--ink);
@@ -1637,6 +1660,11 @@ const changeOptions = computed(() => [{ value: '', label: 'All changes' }, ...co
   --tone: #efb875;
   --wash: #402e1e;
 }
+.monitor .houses-page {
+  max-width: 960px;
+  margin-inline: auto;
+}
+.monitor .houses-page h1 { margin-bottom: 20px; }
 .monitor .overview-region {
   display: flex;
   align-items: center;
