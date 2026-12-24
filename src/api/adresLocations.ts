@@ -160,7 +160,22 @@ export async function listingPhotos(offer: AddressOffer, sale: boolean, oblast: 
     return offerImages({ source: offer.source, image_urls: await response.json() });
 }
 
+export interface DuplicateShop {
+    source: Portal;
+    offer_id: number;
+    url: string;
+    area_sqm: number;
+    price_eur: number;
+    floor: number | null;
+    vat: 'included' | 'excluded' | 'unknown';
+    scraped_at: string;
+    evidence: 'same_terms' | 'same_floor' | 'nearby_pins';
+    distance_m: number | null;
+}
+
 export interface AdresLocation extends Terms {
+    street_clue?: {kind: 'ul' | 'bul' | 'pl'; name: string; source: 'imot_url'} | null;
+    possible_duplicates?: DuplicateShop[];
     reposts?: string[] | null;
     other_listings?: { source: Portal; url: string; offer_id: number }[] | null;
     image_url?: string | null;

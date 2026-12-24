@@ -227,6 +227,10 @@ export interface MarketPage extends Market {
   comparison?: {
     district: string; category: string; area: number; vat: string; rate: number
     sample: number; median: number | null; latest: string | null
+    oldest?: string | null; portal_count?: number
+    p25?: number | null; p75?: number | null; delta_pct?: number | null
+    median_monthly_eur?: number | null; monthly_delta_eur?: number | null
+    city_sample?: number; city_median?: number | null
   } | null
   observed_at?: string | null
   version?: string
@@ -288,7 +292,10 @@ export function sameComparison(previous: MarketPage, next: MarketPage) {
   return !!a && !!b && previous.version === next.version &&
     a.district === b.district && a.category === b.category && a.area === b.area &&
     a.vat === b.vat && a.rate === b.rate && a.sample === b.sample &&
-    a.median === b.median && a.latest === b.latest
+    a.median === b.median && a.latest === b.latest && a.oldest === b.oldest &&
+    a.p25 === b.p25 && a.p75 === b.p75 && a.portal_count === b.portal_count &&
+    a.city_sample === b.city_sample && a.city_median === b.city_median &&
+    a.median_monthly_eur === b.median_monthly_eur && a.monthly_delta_eur === b.monthly_delta_eur && a.delta_pct === b.delta_pct
 }
 
 export function priceRows(page?: MarketPage) {

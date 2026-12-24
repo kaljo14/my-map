@@ -56,6 +56,10 @@ import MarketStats from '@/components/monitor/MarketStats.vue'
 import { useReview } from '@/components/monitor/useReview'
 import FollowUpList from '@/components/monitor/FollowUpList.vue'
 import { useFollowUps } from '@/components/monitor/useFollowUps'
+import ShopSearch from '@/components/monitor/ShopSearch.vue'
+import ShopSiteList from '@/components/monitor/ShopSiteList.vue'
+import { useShopSites } from '@/components/monitor/useShopSites'
+import { siteFor } from '@/components/monitor/shopSite'
 
 const MarketMap = defineAsyncComponent({
   loader: () => import('@/components/monitor/MarketMap.vue'),
@@ -91,6 +95,7 @@ const portals = computed<Portal[]>(() => {
 const sale = ref(false)
 const { prefs, error: storageError, previous, toggle } = useReview(sale)
 const { queue, failed: followUpFailed, schedule, finish } = useFollowUps(sale)
+const { sites, siteSaveFailed, changeSite } = useShopSites()
 const data = shallowRef<MarketPage>()
 const analyticsRange = shallowRef<AnalyticsRange>()
 const priorMarket = shallowRef<AnalyticsActivity>()
@@ -571,6 +576,13 @@ function showInventory() {
   focus.value = undefined
   void navigate('inventory')
 }
+function findShop(next: ReturnType<typeof defaults>) {
+  clear()
+  filtersOpen.value = false
+  filters.value = next
+  selected.value = ''
+  showInventory()
+}
 function showChangedListings() {
   inventory.value = false
   void navigate('inventory')
@@ -978,6 +990,10 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
       </div>
       <p v-if="storageError" role="alert">{{ tr('Browser storage unavailable. Changes may not persist.') }}</p>
       <p v-if="followUpFailed" role="alert">{{ tr('Could not access follow-ups in this browser.') }}</p>
+      <template v-if="page === 'watchlist' && !sale">
+        <p v-if="siteSaveFailed" role="alert">{{ tr('Could not save your location changes in this browser.') }}</p>
+        <ShopSiteList :sites="sites" :can-open="!!data" @open="selected = $event" @remove="changeSite" />
+      </template>
       <FollowUpList v-if="page === 'watchlist'" :queue="queue" :today="today" :can-open="!!data"
         @open="selected = $event" @finish="finish" />
       <div v-if="page === 'overview' && !houseArea && dueCount" class="tools strip">
@@ -1032,6 +1048,7 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
               :aria-pressed="filters.type === item.type" @click="filters.type = filters.type === item.type ? '' : item.type">
               {{ tr(item.label) }}
             </button>
+            <ShopSearch v-if="!sale" :filters="filters" :districts="districts" @facets="loadFacets" @apply="findShop" />
           </template>
           <button v-for="chip in propertyChips" :key="chip.key" class="filter-chip"
             :aria-label="tr('Remove ') + chip.label" @click="filters[chip.key] = ''">
@@ -1381,6 +1398,7 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
                     <small>{{ portalName(o.source) }}<template v-if="areaLabel(o)"> · {{ areaLabel(o) }}</template></small>
                     <b>{{ rentLabel(o, sale) }}</b>
                     <OfferEvidence :offer="o" :market="data" :sale="sale" :now="now" />
+                    <small v-if="!sale && siteFor(sites, o)" class="saved-site">{{ tr('Saved shop pin') }}</small>
                     <small v-if="flags.has(key(o))">{{
                       tr(labels[flags.get(key(o)) as keyof typeof labels])
                     }}</small>
@@ -1434,6 +1452,9 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
             :starred="prefs.stars.includes(selected)"
             :follow-up="queue.find(item => item.id === selected)"
             :follow-up-failed="followUpFailed"
+            :sites="sites"
+            :site-save-failed="siteSaveFailed"
+            @change-site="changeSite"
             @schedule="schedule"
             @finish="finish"
             :similar="similar.get(selected) ?? []"
@@ -1653,6 +1674,7 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
   font-weight: 500;
   color: var(--accent);
 }
+.monitor .cardrow .saved-site { color: var(--accent); }
 .monitor .filters button[aria-expanded=true] { border-color: var(--accent); }
 .monitor .analytics-saved { margin:-10px 0 14px; }
 .monitor .analytics-saved .tools { margin:6px 0; overflow-wrap:anywhere; }

@@ -6,9 +6,9 @@ import { addressLink, areaLabel, portalName, rentLabel, sofiaDate, type AddressO
 import { fetchMarketPage, key, sameComparison, type MarketPage } from '@/api/monitor'
 import MapLoader from '@/components/ui/MapLoader.vue'
 
-const props = defineProps<{ offer: AddressOffer; sale: boolean; publication?: string }>()
+const props = defineProps<{ offer: AddressOffer; sale: boolean; publication?: string; expanded?: boolean }>()
 const portals: Portal[] = ['address', 'bgproperties', 'home2u', 'imoti', 'imot']
-const open = ref(false)
+const open = ref(props.expanded)
 const source = ref('')
 const band = ref('20')
 const page = shallowRef<MarketPage>()
@@ -57,13 +57,17 @@ watch([open, source, band, () => props.publication, () => props.sale, () => key(
   cancel()
   page.value = undefined
   if (open.value) void load()
-}, { flush: 'sync' })
+}, { flush: 'sync', immediate: true })
 onBeforeUnmount(cancel)
 
-function difference(rate: number, median: number) {
-  const change = 100 * (rate / median - 1)
+function difference(rate: number, median: number, delta?: number | null) {
+  const change = delta ?? 100 * (rate / median - 1)
   if (Math.abs(change) < 0.05) return tr('At median')
-  return Math.abs(change).toFixed(1) + '% ' + (change > 0 ? tr('above') : tr('below')) + tr(' median')
+  const pct = Math.abs(change).toLocaleString(regionalLocale.value, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+  return pct + '% ' + (change > 0 ? tr('above') : tr('below')) + tr(' median')
+}
+function monthly(n: number) {
+  return '€' + n.toLocaleString(regionalLocale.value, { maximumFractionDigits: 2 }) + tr('/mo')
 }
 function rate(n: number) {
   return '€' + n.toLocaleString(regionalLocale.value, { maximumFractionDigits: 2 }) + tr('/m²') + (props.sale ? '' : tr('/mo'))
@@ -71,8 +75,8 @@ function rate(n: number) {
 </script>
 
 <template>
-  <details class="comparables" @toggle="open = ($event.target as HTMLDetailsElement).open">
-    <summary>{{ tr('Compare asking prices per m²') }}</summary>
+  <details class="comparables" :class="{ shop: expanded }" :open="open" @toggle="open = ($event.target as HTMLDetailsElement).open">
+    <summary>{{ expanded ? tr('How does this rent compare?') : tr('Compare asking prices per m²') }}</summary>
     <div v-if="open" class="filters">
       <AppSelect v-model="band" :aria-label="tr('Comparable area range')"
         :options="[10, 20, 30].map(pct => ({ value: String(pct), label: tr('Area ±') + pct + '%' }))" />
@@ -83,11 +87,41 @@ function rate(n: number) {
       <p>{{ comparison.district }} · {{ tr(comparison.category) }} {{ tr('· VAT') }} {{ tr(comparison.vat || 'unknown') }}</p>
       <p>{{ tr('Fixed EUR asks ·') }} {{ comparison.area }} {{ tr('m² ±') }}{{ band }}% · {{ comparison.sample }} {{ tr('comparable offers') }}</p>
       <p>{{ tr('This offer ·') }} <b>{{ rate(comparison.rate) }}</b></p>
-      <p v-if="comparison.median != null">{{ tr('Median ·') }} <b>{{ rate(comparison.median) }}</b><br>
-        {{ difference(comparison.rate, comparison.median) }}</p>
-      <p v-else>{{ tr('At least 10 comparable offers are needed for a median.') }}</p>
-      <small v-if="comparison.latest">{{ tr('Latest observation ·') }} {{ sofiaDate(comparison.latest) }} {{ tr('Sofia') }}</small>
-      <ul v-if="page?.offers.length">
+      <div v-if="comparison.median != null" class="benchmark">
+        <b>{{ tr('Median ·') }} {{ rate(comparison.median) }}</b>
+        <strong>{{ difference(comparison.rate, comparison.median, comparison.delta_pct) }}</strong>
+        <template v-if="expanded && comparison.median_monthly_eur != null && comparison.monthly_delta_eur != null">
+          <div>{{ tr('At this size') }} · {{ monthly(comparison.median_monthly_eur) }}</div>
+          <div v-if="comparison.monthly_delta_eur !== 0" class="gap">
+            {{ monthly(Math.abs(comparison.monthly_delta_eur)) }}
+            {{ comparison.monthly_delta_eur < 0 ? tr('below the district reference') : tr('above the district reference') }}
+          </div>
+          <small v-if="comparison.p25 != null && comparison.p75 != null">
+            {{ tr('Middle 50%') }} · {{ rate(comparison.p25) }} – {{ rate(comparison.p75) }}
+          </small>
+        </template>
+      </div>
+      <template v-else>
+        <p>{{ tr('At least 10 comparable offers are needed for a median.') }}</p>
+        <div v-if="expanded && comparison.city_median != null" class="benchmark">
+          <b>{{ tr('Sofia-wide reference') }} · {{ rate(comparison.city_median) }}</b>
+          <small>{{ comparison.city_sample }} {{ tr('comparable offers') }} · {{ tr('Across districts with the same area and VAT filters.') }}</small>
+        </div>
+      </template>
+      <small v-if="comparison.latest">
+        <template v-if="expanded && comparison.portal_count">
+          {{ tr('District portals') }} · {{ comparison.portal_count }}<br>
+          <template v-if="comparison.oldest">{{ sofiaDate(comparison.oldest) }} – </template>
+        </template>
+        <template v-else>{{ tr('Latest observation ·') }} </template>
+        {{ sofiaDate(comparison.latest) }} {{ tr('Sofia') }}</small>
+      <small v-if="expanded" class="caveat">
+        {{ tr('Asking rents only. Confirmed groups count once. Unverified ads may overlap.') }}
+        {{ comparison.vat === 'unknown' ? tr('VAT treatment is unknown. Confirm it before comparing costs.') : '' }}
+      </small>
+      <details v-if="page?.offers.length" :open="!expanded">
+        <summary>{{ tr('View district listings') }} · {{ comparison.sample }}</summary>
+        <ul>
         <li v-for="peer in page.offers" :key="key(peer)">
           <a v-if="addressLink(peer.url)" :href="addressLink(peer.url)" target="_blank" rel="noopener noreferrer">
             {{ portalName(peer.source) }} #{{ peer.offer_id }} ↗
@@ -96,16 +130,25 @@ function rate(n: number) {
           <span>{{ areaLabel(peer) }} · {{ rentLabel(peer, sale) }} · {{ rate(peer.price_per_sqm!) }}</span>
           <small v-if="peer.scraped_at">{{ sofiaDate(peer.scraped_at) }} {{ tr('Sofia') }}</small>
         </li>
-      </ul>
+        </ul>
+        <button v-if="page?.next_offer && !loading && !error" @click="load(true)">{{ tr('Show more comparable offers') }}</button>
+      </details>
     </template>
     <p v-else-if="page">{{ tr('Comparison needs an active, recently observed offer with district, property type, fixed EUR ask and single area.') }}</p>
     <MapLoader v-if="loading" variant="inline" :label="$t('loading.listings')" />
     <p v-else-if="error" role="status">{{ tr('Comparison unavailable.') }} <button @click="load(!!page?.next_offer)">{{ tr('Retry') }}</button></p>
-    <button v-else-if="page?.next_offer" @click="load(true)">{{ tr('Show more comparable offers') }}</button>
   </details>
 </template>
 
 <style scoped>
+.shop { margin-top: 16px; }
+.shop > summary { font-size: 15px; }
+.shop .benchmark { display: grid; gap: 5px; background: #ffad8b0a; border: 1px solid var(--line); padding: 12px; border-radius: 10px; margin: 10px 0; }
+.shop .benchmark strong { font-size: 20px; font-variant-numeric: tabular-nums; color: var(--accent); }
+.shop .gap { font-weight: 600; }
+.shop .caveat { display: block; margin: 6px 0; }
+.shop .filters :deep(.app-select) { min-width: 0; }
+.benchmark > strong { display: block; font-size: inherit; letter-spacing: normal; }
 .comparables { padding: 4px 0; overflow-wrap: anywhere; }
 summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
 .filters { display: flex; gap: 6px; margin-bottom: 6px; }

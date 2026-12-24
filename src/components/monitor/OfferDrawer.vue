@@ -11,6 +11,8 @@ import PriceEvent from '@/components/PriceEvent.vue'
 import { useOfferHistories } from '@/composables/useOfferHistories'
 import { computed, onMounted, onUnmounted, ref, toRef, watch } from 'vue'
 import OfferEvidence from './OfferEvidence.vue'
+import ShopLocation from './ShopLocation.vue'
+import type { ShopSite } from './shopSite'
 import { askingChange, typeLabel } from './offerEvidence'
 import {
   addressLink,
@@ -38,14 +40,18 @@ const props = defineProps<{
   followUp?: FollowUp
   followUpFailed: boolean
   similar: AddressOffer[]
+  sites: ShopSite[]
+  siteSaveFailed: boolean
 }>()
 const { offerHistories, historyLoading, historyError, loadHistory, clearHistory } = useOfferHistories(toRef(props, 'sale'))
+const shop = computed(() => !props.sale && category(props.offer) === 'Shop' && props.offer.lifecycle === 'active')
 const comparison = computed(() => askingChange(props.offer, props.sale))
 watch([() => props.sale, () => props.offer.scraped_at], clearHistory)
 onUnmounted(clearHistory)
 const note = defineModel<string>()
 defineEmits<{
-  close: []; star: []; locate: []; select: [o: AddressOffer]
+  close: []; star: []; locate: []; select: [o: Pick<AddressOffer, 'source' | 'offer_id'>]
+  changeSite: [id: string, site?: ShopSite]
   schedule: [offer: AddressOffer, action: FollowUpAction, due: string]
   finish: [id: string]
 }>()
@@ -97,6 +103,20 @@ onMounted(() => {
           </a>
         </template>
       </div>
+      <template v-if="shop">
+        <aside v-for="other in offer.possible_duplicates" :key="key(other)" class="match">
+          <strong>{{ tr('Possible duplicate') }} · {{ portalName(other.source) }}</strong>
+          <small>{{ tr('Same district, area and monthly asking rent.') }}
+            {{ other.vat === 'unknown' ? tr('VAT unknown') : tr('Same VAT label') }}
+            <template v-if="other.evidence === 'nearby_pins'"> · {{ tr('Pins apart') }} {{ other.distance_m }} {{ tr('m') }}</template>
+            <template v-else-if="other.evidence === 'same_floor'"> · {{ tr('Same floor') }}</template>
+          </small>
+          <small>{{ tr('Unconfirmed. Each ad keeps its own location and price history.') }}</small>
+          <button @click="$emit('select', other)">{{ tr('Review other ad') }} · {{ areaLabel(other) }} · {{ rentLabel(other) }} →</button>
+        </aside>
+        <ComparableOffers :offer="offer" :sale="false" :publication="market.version" expanded />
+        <ShopLocation :offer="offer" :sites="sites" :save-failed="siteSaveFailed" @change="(id, site) => $emit('changeSite', id, site)" />
+      </template>
       <form v-if="offer.source" class="follow-up" @submit.prevent="$emit('schedule', offer, action, due)">
         <h3>{{ tr('Follow-up') }}</h3>
         <small>{{ tr('Saved in Watchlist on this browser. No reminders are sent.') }}</small>
@@ -112,14 +132,14 @@ onMounted(() => {
       </form>
       <h3>{{ tr('Notes on this device') }}</h3>
       <textarea v-model="note" :aria-label="tr('Notes')" rows="3"></textarea>
-      <template v-if="similar.length">
+      <template v-if="!shop && similar.length">
         <h3>{{ tr('Possible matches') }}</h3>
         <button v-for="o in similar" :key="o.source + ':' + o.offer_id" @click="$emit('select', o)">
           {{ portalName(o.source) }} · {{ rentLabel(o, sale) }}
         </button>
       </template>
       <SaleInspection v-if="sale" :offer="offer" />
-      <ComparableOffers v-if="offer.lifecycle === 'active'" :offer="offer" :sale="sale" />
+      <ComparableOffers v-if="!shop && offer.lifecycle === 'active'" :offer="offer" :sale="sale" />
       <h3>{{ tr('Asking history') }}</h3>
       <MapLoader v-if="detailsLoading" variant="inline" :label="$t('loading.history')" />
       <div v-if="comparison && offer.asking" class="asking-period">
@@ -191,6 +211,8 @@ article h3 {
 textarea {
   width: 100%;
 }
+.match { display: grid; gap: 6px; border-left: 2px solid var(--accent); margin: 14px 0; padding: 4px 0 4px 12px; }
+.match strong { font-size: 14px; letter-spacing: normal; color: var(--accent); }
 .asking-period {
   display: grid;
   gap: 5px;

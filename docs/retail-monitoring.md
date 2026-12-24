@@ -22,6 +22,55 @@ The second local pass included 119 frontend tests, the production build, Go test
 - **Reproducibility.** On a disposable copy, four simulated unchanged Imot.bg scans followed the real local snapshot. All five days returned 652 rental shops, 634 priced, median €14.88/m²/month, and 895 shops for sale, 883 priced, median €2,508.57/m². Browser CSV rows matched the API. Combining all portals left gaps on the four dates lacking other portal scans. The four added dates were test data only.
 - **Rollout.** The API and publisher require migration 62. The writer stores references only for unchanged records actually seen. Existing incomplete snapshots remain gaps. An authorized signed-in release check should compare a complete portal day, a sparse day and a filtered CSV against the corresponding scan data.
 
+### Shop search and site comparison
+
+This milestone was verified locally using the 19 December snapshot. The
+new workflow starts at **Rentals → Overview or Listings → Find a shop**.
+
+1. Choose a target area, exact size or ±10%, ±20% or ±30%, a maximum
+   monthly rent and optionally a neighborhood. This starts a fresh search
+   across portals. Standard inventory filters include unplaced ads, area
+   ranges overlapping the requested size and starting rents within budget.
+   Check the actual area, rent and VAT before shortlisting.
+2. Open a rental shop to see comparable fixed monthly EUR asks. The
+   default comparison includes shops within ±20% of the ad's area with
+   the same VAT label regardless of the budget. It uses the whole district
+   inventory and counts each confirmed group once. At ten or more peers
+   it shows the median, middle 50%, an equivalent rent for this size and
+   the difference from the ad. A sparse district can show a separate
+   Sofia-wide reference with at least ten qualifying ads.
+3. Use a street clue or review the possible duplicate on the other portal
+   to check the address. These hints never supply coordinates or combine
+   histories. Verify the entrance with the advertiser or during a visit.
+4. Choose **Check nearby businesses** and tap the map or enter coordinates.
+   A 500 m check counts operational records and shows up to ten nearest
+   names with dates per category. Changing a point clears the report and
+   resets the evidence to a possible location. The public listing stays
+   unchanged. A missing category and a measured zero are displayed separately.
+5. Save a pin with its evidence and asking terms. **Watchlist → Saved shop
+   locations** keeps a separate snapshot per source ad and account on this
+   browser. Clearing site data removes it. Reopen the ad to check current
+   terms. A price change keeps the pin. A changed address link, district,
+   area, floor or property type prevents automatic reuse on that ad.
+   Select two to five pins to compare on the full map. Pin numbers follow
+   selection order. The map URL includes the selected coordinates, with
+   no listing IDs, notes, prices or evidence labels.
+
+Chrome found seven 100 m² shops up to €2,000 monthly. One €1,000 ad in
+Център had 29 district peers and a median of €17.50/m²/month, equivalent
+to €1,750 for 100 m². Another district had two peers and used a separate
+€13.55/m²/month reference from 61 Sofia ads. The local sample produced
+229 street clues on 652 Imot.bg shop rentals and 12 possible cross-portal
+pairs. These are review leads only.
+
+All eight business counts from two example points agreed with the full map.
+The points were selected for testing and do not establish the shops' locations.
+Browser checks covered English desktop and 375 px Bulgarian mobile layouts,
+recovery from a failed nearby request, pin removal and evidence persistence.
+The local guest test used an empty basemap. Live tiles, signed-in operation
+and field validation remain release checks. The production build, 125
+frontend tests, 57 scraper tests and Go tests with disposable PostGIS passed.
+
 ## Open MVP work
 
 See the [December archive](completed-2026-12.md) for completed features and test results.
