@@ -1,5 +1,6 @@
 import { ref, watch, type ShallowRef } from 'vue'
-import maplibregl, { type Map as LibreMap, type ExpressionSpecification } from 'maplibre-gl'
+import type { Map as LibreMap, ExpressionSpecification } from 'maplibre-gl'
+import { segmentLines, stationAt, stationLabels, stationLayer, useMetroPopup } from './metroPopup'
 import TilesAPI from '@/api/tiles'
 import { METRO_COLORS, METRO_LINES, refreshWhileVisible, service, serviceLabel } from './metroService'
 export { METRO_LINES }
@@ -7,6 +8,7 @@ export { METRO_LINES }
 export function useMetroLines(mapRef: ShallowRef<LibreMap | null>) {
   const showMetroVector = ref(false)
   const activeMetroLines = ref([...METRO_LINES])
+  const popup = useMetroPopup()
   refreshWhileVisible(showMetroVector)
 
   watch([mapRef, showMetroVector, service], ([map, show, snapshot], _, cleanup) => {
@@ -14,12 +16,11 @@ export function useMetroLines(mapRef: ShallowRef<LibreMap | null>) {
     const version = snapshot.features[0]?.properties.revision || ''
     const layers = METRO_LINES.map(id => 'metro-line-' + id + '-layer')
     const sources = new Set<string>()
-    let popup: maplibregl.Popup | undefined
     function sync() {
       if (!map) return
       const active = activeMetroLines.value
       const both = active.includes('M1') && active.includes('M4')
-      const before = ['metro-stops-layer', 'metro-plans-building'].find(id => map.getLayer(id))
+      const before = [stationLabels, stationLayer, 'metro-plans-building'].find(id => map.getLayer(id))
       for (const line of [...METRO_LINES].reverse()) {
         const source = version ? 'metro-network' : 'metro-line-' + line
         const id = 'metro-line-' + line + '-layer'
@@ -49,24 +50,23 @@ export function useMetroLines(mapRef: ShallowRef<LibreMap | null>) {
       }
     }
     sync()
-    const unwatch = watch(activeMetroLines, () => { popup?.remove(); sync() })
+    const unwatch = watch(activeMetroLines, () => { popup.close(); sync() })
     const events = [
       map.on('style.load', sync),
       map.on('click', layers, event => {
-        if (map.getLayer('metro-stops-layer') &&
-          map.queryRenderedFeatures(event.point, { layers: ['metro-stops-layer'] }).length) return
-        const line = event.features?.[0]?.sourceLayer?.replace('metro_line_', '')
-        if (!line || !METRO_LINES.includes(line)) return
-        popup?.remove()
-        popup = new maplibregl.Popup().setLngLat(event.lngLat)
-          .setText(line + ' · ' + serviceLabel.value).addTo(map)
+        if (stationAt(map, event.point)) return
+        const feature = event.features?.[0]
+        const line = feature?.sourceLayer?.replace('metro_line_', '')
+        if (!line || !feature) return
+        const lines = segmentLines(line, feature.properties.shared === true, activeMetroLines.value)
+        if (lines.length) void popup.show(map, event.lngLat, snapshot, lines)
       }),
       map.on('mouseenter', layers, () => { map.getCanvas().style.cursor = 'pointer' }),
       map.on('mouseleave', layers, () => { map.getCanvas().style.cursor = '' }),
     ]
     cleanup(() => {
       unwatch()
-      popup?.remove()
+      popup.close()
       events.forEach(event => event.unsubscribe())
       for (const id of layers) if (map.getLayer(id)) map.removeLayer(id)
       for (const id of sources) if (map.getSource(id)) map.removeSource(id)
@@ -79,5 +79,5 @@ export function useMetroLines(mapRef: ShallowRef<LibreMap | null>) {
     activeMetroLines.value = lines.includes(line) ? lines.filter(l => l !== line) : [...lines, line]
   }
 
-  return { showMetroVector, toggleMetroVector, activeMetroLines, toggleMetroLine, METRO_LINES, METRO_COLORS, serviceLabel }
+  return { detail: popup.detail, showMetroVector, toggleMetroVector, activeMetroLines, toggleMetroLine, METRO_LINES, METRO_COLORS, serviceLabel }
 }

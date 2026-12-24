@@ -40,6 +40,9 @@
         </AnalysisPanel>
       </MapDock>
 
+      <ParkingPopup v-if="layerStore.parking.detail" :detail="layerStore.parking.detail" />
+      <MetroServicePopup v-if="metroDetail" :detail="metroDetail" />
+
       <!-- Map -->
       <div class="map-wrapper" :class="{ 'drawing-cursor': isDrawingMode, 'pin-cursor': isPinMode, 'listing-cursor': isAddListingMode }">
 
@@ -161,6 +164,8 @@ import { useLayerStore } from '@/stores/layerStore';
 import BuildingPicker from './map/BuildingPicker.vue';
 import type { Location } from '@/composables/buildingPicker';
 import MapDock from './map/MapDock.vue';
+import ParkingPopup from './map/ParkingPopup.vue';
+import MetroServicePopup from './map/MetroServicePopup.vue';
 import AnalysisPanel from './map/AnalysisPanel.vue';
 import ShopModal from './map/ShopModal.vue';
 import RetailListingModal from './map/RetailListingModal.vue';
@@ -264,6 +269,10 @@ watch(() => layerStore.retailListings.siteRequest, listing => {
   layerStore.retailListings.siteRequest = undefined
   void siteBook.value?.open(fromListing(listing))
 })
+const metroDetail = computed(() => layerStore.metroStops.detail ?? layerStore.metro.detail);
+watch(metroDetail, detail => {
+  if (detail?.mobile) isSidebarOpen.value = false;
+});
 const pinia = getActivePinia()!;
 
 const {

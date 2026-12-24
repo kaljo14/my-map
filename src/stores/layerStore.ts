@@ -33,7 +33,7 @@ export const useLayerStore = defineStore('layers', () => {
     const sofiaPlan = useSofiaPlanLayers();
     const pedestrianNetwork = usePedestrianNetworkLayers();
     const transport = useTransportLayers();
-    const parking = useParkingZones();
+    const parking = useParkingZones(mapInstance);
     const population = usePopulationLayers();
     const analysisGrid = useAnalysisGrid();
     const opportunityHeatmap = useOpportunityHeatmap();
@@ -108,9 +108,9 @@ export const useLayerStore = defineStore('layers', () => {
     const toggleAllTransport = () => transport.toggleAllTransport(mapInstance.value);
 
     // Parking
-    const toggleParkingZones = () => parking.toggleParkingZones(mapInstance.value);
-    const toggleBlueZone = () => parking.toggleBlueZone(mapInstance.value);
-    const toggleGreenZone = () => parking.toggleGreenZone(mapInstance.value);
+    const toggleParkingZones = parking.toggleParkingZones;
+    const toggleBlueZone = parking.toggleBlueZone;
+    const toggleGreenZone = parking.toggleGreenZone;
 
     // Metro
     const toggleMetroVector = () => metro.toggleMetroVector();
