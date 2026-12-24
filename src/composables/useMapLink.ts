@@ -4,6 +4,7 @@ import type { Map as LibreMap } from 'maplibre-gl'
 import type { useLayerStore } from '@/stores/layerStore'
 import { baseLayers, isDarkMap } from '@/stores/mapConfig'
 import { readMetroLines, writeMetroLines } from './metroService'
+import { parseParkingPlan } from '@/data/parking/zones'
 import { parseMetroPeriod } from '@/composables/useMetroPlans'
 import { field, portals, readPick, writePick } from '@/api/monitorLink'
 
@@ -23,6 +24,10 @@ export function useMapLink(
   watch(() => store.metroPlans.detail, detail => {
     if (detail?.mobile) open.value = false
   })
+  watch(() => store.parking.detail, detail => {
+    if (detail?.mobile) open.value = false
+  })
+  watch(() => store.parking.focused, () => { open.value = false })
   const layer = store.adresLocations
   const ready = ref(false)
   const regional = q.region === 'oblast'
@@ -43,9 +48,10 @@ export function useMapLink(
     ['MetroStops', () => store.metroStops.showMetroStops, store.toggleMetroStops],
     ['OpportunityHeatmap', () => store.opportunityHeatmap.showOpportunityHeatmap, store.toggleOpportunityHeatmap],
     ['OsmPois', () => store.osmPois.showOsmPois, store.toggleOsmPois],
-    ['HideBlueZone', () => !store.parking.showBlueZone, store.toggleBlueZone],
-    ['HideGreenZone', () => !store.parking.showGreenZone, store.toggleGreenZone],
     ['ParkingZones', () => store.parking.showParkingZones, store.toggleParkingZones],
+    ['HideBlueZone', () => store.parking.showParkingZones && !store.parking.showBlueZone, store.toggleBlueZone],
+    ['HideGreenZone', () => store.parking.showParkingZones && !store.parking.showGreenZone, store.toggleGreenZone],
+    ['ParkingPlans', () => !!store.parking.showParkingPlans, store.parking.toggleParkingPlans],
     ['PedestrianNetwork', () => store.pedestrian.showPedestrianNetwork, store.togglePedestrianNetwork],
     ['PedestrianCity', () => store.pedestrianNetwork.showPedestrianCity, store.togglePedestrianCity],
     ['PedestrianCityAlt', () => store.pedestrianNetwork.showPedestrianCityAlt, store.togglePedestrianCityAlt],
@@ -122,6 +128,7 @@ export function useMapLink(
   const active = computed(() => overlays.filter(([, visible]) => visible()).map(([name]) => name))
   async function restoreMapLink(map: LibreMap, toolsReady: Promise<void>) {
     const requested = new Set(get('layers').split(','))
+    if (requested.has('ParkingPlans')) store.parking.plan = parseParkingPlan(get('parkingPlan'))
     if (requested.has('MetroVector')) store.metro.activeMetroLines = readMetroLines(get('metroLines'))
     if (requested.has('MetroStops')) store.metroStops.activeStopLines = readMetroLines(get('metroStops'))
     if (requested.has('MetroPlans')) {
@@ -190,6 +197,7 @@ export function useMapLink(
         layers: active.value.join(',') || undefined,
         metroLines: store.metro.showMetroVector ? writeMetroLines(store.metro.activeMetroLines) : undefined,
         metroStops: store.metroStops.showMetroStops ? writeMetroLines(store.metroStops.activeStopLines) : undefined,
+        parkingPlan: store.parking.showParkingPlans && store.parking.plan !== 'all' ? store.parking.plan : undefined,
         metroPeriod: store.metroPlans.visible ? store.metroPlans.period : undefined,
         metroQuery: store.metroPlans.visible && store.metroPlans.search || undefined,
         places:

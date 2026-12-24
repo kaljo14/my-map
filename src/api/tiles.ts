@@ -329,16 +329,6 @@ class TilesAPI {
         return `${API_CONFIG.MARTIN_BASE_URL}/sofiaplan_urban_morphology_ge_tiles/{z}/{x}/{y}`;
     }
 
-    /** Blue (city-centre) parking zone — table sofiaplan_parking_green */
-    getParkingBlueTileUrl(): string {
-        return `${API_CONFIG.MARTIN_BASE_URL}/sofiaplan_parking_green/{z}/{x}/{y}`;
-    }
-
-    /** Green (outer) parking zone — table sofiaplan_parking_blue */
-    getParkingGreenTileUrl(): string {
-        return `${API_CONFIG.MARTIN_BASE_URL}/sofiaplan_parking_blue/{z}/{x}/{y}`;
-    }
-
     // ── Pedestrian Network tile URL templates ──────────────────────────────────
 
     /** Pedestrian network — Sofia city (ID 318). Line layer: score, choice, connectivity, segment_length. */
