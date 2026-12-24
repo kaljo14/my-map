@@ -68,7 +68,6 @@ const localInspector = import.meta.env.VITE_LOCAL_GUEST === true
 
 const navigation = {
   overview: 'Overview',
-  houses: 'Houses around Sofia',
   activity: 'Activity',
   map: 'Map',
   watchlist: 'Watchlist',
@@ -111,6 +110,8 @@ const detailsLoading = ref(false)
 const overviewAreas = shallowRef<MarketPage['areas']>()
 const areasFailed = ref(false)
 const requestedAreas = ref(false)
+const showHouseFilter = computed(() => page.value === 'overview' || page.value === 'inventory')
+const houseArea = ref('')
 const regionalSales = ref(false)
 watch([page, sale], () => {
   regionalSales.value = false
@@ -239,9 +240,8 @@ function marketQuery() {
   if (unread.value) params.set('reviewed', JSON.stringify(prefs.value.reviewed.slice(-1000)))
   return params
 }
-function pageView(): MarketView | undefined {
+function pageView(): MarketView {
   switch (page.value) {
-    case 'houses': return undefined // RegionalSales loads its own inventory.
     case 'overview': return 'summary'
     case 'activity': return 'activity'
     case 'analytics': return 'analytics'
@@ -309,7 +309,7 @@ function more() {
 async function loadMarket(cursor?: MarketCursor) {
   request?.abort()
   const view = pageView()
-  if (!view || invalidDates.value) {
+  if (invalidDates.value) {
     busy.value = false
     return
   }
@@ -508,6 +508,7 @@ function clearEvent() {
   percent.value = ''
 }
 function clear() {
+  houseArea.value = ''
   resetMapSelection()
   filters.value = defaults()
   clearEvent()
@@ -801,7 +802,6 @@ function district(d: string) {
 }
 // Build links from live state so navigation and opening a tab in a new window agree.
 function queryFor(section: string, navigating = false) {
-  if (section === 'houses') return {} as Record<string, string>
   return monitorQuery({
     sale: sale.value, filters: filters.value, period: period.value, start: start.value, end: end.value,
     kind: kind.value, percent: percent.value, watched: watched.value, unread: unread.value,
@@ -828,12 +828,18 @@ async function navigate(section: string) {
   finally { navigating = false }
 }
 
-const sharedQuery = computed(() => queryFor(page.value))
+const sharedQuery = computed(() => {
+  const query = queryFor(page.value)
+  if (houseArea.value && showHouseFilter.value) query.houses = houseArea.value
+  return query
+})
 watch(() => route.fullPath, (_, before) => {
   if (!route.path.startsWith('/monitor')) return
   if (before?.split('?')[0] === route.path && router.resolve({ path: route.path, query: sharedQuery.value }).fullPath === route.fullPath) return
   const state = readMonitor(route.query, Date.now())
   sale.value = state.sale
+  houseArea.value = showHouseFilter.value && typeof route.query.houses === 'string'
+    ? route.query.houses : ''
   filters.value = state.filters
   period.value = page.value === 'analytics' && !route.query.period ? '30' : state.period
   start.value = state.start
@@ -898,18 +904,14 @@ const changeOptions = computed(() => [{ value: '', label: 'All changes' }, ...co
         <LanguageSwitcher />
       </div>
     </header>
-    <main v-if="page === 'houses'" class="houses-page">
-      <small>{{ tr('Sofia Oblast') }} · {{ tr('Properties for sale') }}</small>
-      <h1>{{ tr('Houses around Sofia') }}</h1>
-      <RegionalSales :key="accountId" houses-only />
-    </main>
-    <main v-else>
+    <main>
       <div class="heading">
         <div>
-          <small>{{ tr(tr('SOFIA')) + ' / ' }} {{ sale ? tr('SALES') : tr('RENTALS') }}</small>
+          <small>{{ houseArea ? tr('Sofia Oblast') : tr('SOFIA') }} / {{ sale || houseArea ? tr('SALES') : tr('RENTALS') }}</small>
           <h1>{{ tr(pages[page]) }}</h1>
         </div>
-        <div class="tools">
+        <button v-if="houseArea" @click="houseArea = ''">{{ tr('Clear selection') }}</button>
+        <div v-else class="tools">
           <AppSelect v-model="sale" :aria-label="tr('Market')"
             :options="[
               { value: false, label: tr('Rentals') },
@@ -938,14 +940,16 @@ const changeOptions = computed(() => [{ value: '', label: 'All changes' }, ...co
         </div>
       </div>
       <p v-if="storageError" role="alert">{{ tr('Browser storage unavailable. Changes may not persist.') }}</p>
-      <p v-if="invalidDates" role="alert">{{ tr('Choose valid start and end dates in chronological order.') }}</p>
-      <p v-else-if="error" role="alert">
-        {{ tr('Refresh failed.') }} {{ page === 'analytics' && loadedView !== 'analytics' ? tr('Analytics unavailable for these filters.') : data ? tr('Showing the last loaded data.') : tr('Market unavailable.') }}
-        <button @click="refresh()">{{ tr('Retry') }}</button>
-      </p>
-      <MapLoader v-else-if="!data" :label="$t('loading.listings')" />
-      <MapLoader v-if="busy && data" variant="inline" :label="$t('loading.updatingListings')" />
-      <template v-if="data">
+      <template v-if="!houseArea">
+        <p v-if="invalidDates" role="alert">{{ tr('Choose valid start and end dates in chronological order.') }}</p>
+        <p v-else-if="error" role="alert">
+          {{ tr('Refresh failed.') }} {{ page === 'analytics' && loadedView !== 'analytics' ? tr('Analytics unavailable for these filters.') : data ? tr('Showing the last loaded data.') : tr('Market unavailable.') }}
+          <button @click="refresh()">{{ tr('Retry') }}</button>
+        </p>
+        <MapLoader v-else-if="!data" :label="$t('loading.listings')" />
+        <MapLoader v-if="busy && data" variant="inline" :label="$t('loading.updatingListings')" />
+      </template>
+      <template v-if="data && !houseArea">
         <p v-if="selected && !current" role="status">
           {{ detailsLoading ? tr('Opening listing…') : tr('This listing is unavailable.') }}
           <button @click="selected = ''">{{ tr('Dismiss') }}</button>
@@ -981,7 +985,10 @@ const changeOptions = computed(() => [{ value: '', label: 'All changes' }, ...co
             <small v-if="h.clock">{{ tr('· Last success') }} {{ sofiaDate(h.clock) }} {{ tr('Sofia') }}</small> {{ ' ' }}</span
           >
         </p>
-        <div class="tools filters">
+      </template>
+      <div v-if="data || showHouseFilter" class="tools filters">
+        <RegionalSales v-if="showHouseFilter" :key="accountId" v-model:area="houseArea" houses-only />
+        <template v-if="data && !houseArea">
           <button :aria-expanded="filtersOpen" aria-controls="property-filters" @click="filtersOpen = !filtersOpen">
             {{ tr('Filters') }} {{ filtersOpen ? '−' : '+' }}
           </button>
@@ -1038,7 +1045,9 @@ const changeOptions = computed(() => [{ value: '', label: 'All changes' }, ...co
             <input v-model="searchName" :placeholder="tr('Search name')" :aria-label="tr('Search name')" />
             <button @click="save" :disabled="!searchName.trim()">{{ tr('Save property filters') }}</button>
           </div>
-        </div>
+        </template>
+      </div>
+      <template v-if="data && !houseArea">
         <details v-if="page === 'analytics'" class="analytics-saved">
           <summary>{{ tr('Saved analytics views (') }}{{ prefs.analytics?.length ?? 0 }})</summary>
           <div class="tools">
@@ -1660,11 +1669,6 @@ const changeOptions = computed(() => [{ value: '', label: 'All changes' }, ...co
   --tone: #efb875;
   --wash: #402e1e;
 }
-.monitor .houses-page {
-  max-width: 960px;
-  margin-inline: auto;
-}
-.monitor .houses-page h1 { margin-bottom: 20px; }
 .monitor .overview-region {
   display: flex;
   align-items: center;

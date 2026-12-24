@@ -6,14 +6,28 @@ import { addressLink, areaLabel, category, portalName, rentLabel } from '@/api/a
 import { key } from '@/api/monitor'
 import { useRegionalSales } from './useRegionalSales'
 
+const area = defineModel<string>('area', { default: '' })
 const props = defineProps<{ housesOnly?: boolean }>()
-const { type, settlement, settlements, page, loading, failed, facetsFailed, loadMore, refresh } = useRegionalSales(props.housesOnly ? 'Houses' : '')
+const { type, settlement, settlements, page, loading, failed, facetsFailed, loadMore, refresh } =
+  useRegionalSales(props.housesOnly ? 'Houses' : '', props.housesOnly ? area : undefined)
 </script>
 
 <template>
-  <div class="regional" :class="{ standalone: housesOnly }">
-    <div class="options">
-      <AppSelect v-if="!housesOnly" v-model="type" :aria-label="tr('Regional property type')"
+  <div v-if="housesOnly" class="house-filter">
+    <span v-if="area">{{ tr('Houses around Sofia') }}</span>
+    <AppSelect v-model="area" :aria-label="tr('Houses around Sofia')"
+      :options="[
+        { value: '', label: tr(area ? 'Clear selection' : 'Houses around Sofia') },
+        { value: 'all', label: tr('All settlements') },
+        ...settlements.map(a => ({ value: a.neighborhood, label: a.neighborhood + ' (' + a.count + ')' })),
+      ]" />
+    <small v-if="facetsFailed" role="status">
+      {{ tr('Settlements unavailable.') }} <button @click="refresh">{{ tr('Retry') }}</button>
+    </small>
+  </div>
+  <div v-if="!housesOnly || area" class="regional" :class="{ standalone: housesOnly }">
+    <div v-if="!housesOnly" class="options">
+      <AppSelect v-model="type" :aria-label="tr('Regional property type')"
         :options="[
           { value: '', label: 'Houses and land' },
           { value: 'Houses', label: 'Houses' },
@@ -23,7 +37,7 @@ const { type, settlement, settlements, page, loading, failed, facetsFailed, load
         :options="[{ value: '', label: 'All settlements' }, ...settlements.map(a => ({ value: a.neighborhood, label: a.neighborhood + ' (' + a.count + ')' }))]" />
     </div>
     <small v-if="!housesOnly">{{ tr('These filters apply only to Sofia Oblast listings.') }}</small>
-    <p v-if="facetsFailed" role="status">{{ tr('Settlements unavailable.') }} <button @click="refresh">{{ tr('Retry') }}</button></p>
+    <p v-if="facetsFailed && !housesOnly" role="status">{{ tr('Settlements unavailable.') }} <button @click="refresh">{{ tr('Retry') }}</button></p>
     <div class="list">
       <article v-for="offer in page?.offers" :key="key(offer)">
         <OfferPhoto :offer="offer" sale oblast thumbnail interactive />
@@ -47,7 +61,9 @@ const { type, settlement, settlements, page, loading, failed, facetsFailed, load
 .options .app-select { min-width: 0; width: 100%; }
 .list { max-height: 55vh; overflow-y: auto; }
 .standalone .list { max-height: none; overflow: visible; }
-.standalone .options { max-width: 420px; }
+.house-filter { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; max-width: 100%; }
+.house-filter .app-select { width: min(260px, 100%); max-width: 100%; }
+.standalone { flex: 1 0 100%; min-width: 0; }
 .standalone article { font-size: 16px; }
 article { display: flow-root; padding: 12px 0; border-top: 1px solid var(--line); line-height: 1.65; }
 a { color: var(--accent); }

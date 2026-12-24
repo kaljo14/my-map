@@ -9,8 +9,9 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 const router = createRouter({
   history: createWebHistory(),
   routes: [
+    { path: '/monitor/houses', redirect: '/monitor?market=sale&houses=all' },
     { path: '/', redirect: '/monitor' },
-    { path: '/monitor/:section(houses|activity|inventory|map|watchlist|analytics)?', component: () => import('@/views/MonitorView.vue') },
+    { path: '/monitor/:section(activity|inventory|map|watchlist|analytics)?', component: () => import('@/views/MonitorView.vue') },
     { path: '/map', name: 'map', component: MapView },
   ],
 })

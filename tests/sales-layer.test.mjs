@@ -522,8 +522,8 @@ test('overview regional sales filter in place, keep unpinned offers and page wit
     assert.equal(calls.at(-1).has('after_offer'), false);
 });
 
-test('houses tab opens Sofia Oblast house sales without city filters', async t => {
-    const { effectScope } = await import('vue');
+test('houses dropdown opens Sofia Oblast house sales without city filters', async t => {
+    const { effectScope, ref } = await import('vue');
     const { useRegionalSales } = await import('../src/components/monitor/useRegionalSales.ts');
     const scope = effectScope();
     t.after(() => scope.stop());
@@ -533,9 +533,20 @@ test('houses tab opens Sofia Oblast house sales without city filters', async t =
         calls.push(q);
         return response(q.get('view'), q.get('view') === 'facets' ? { areas: [] } : snapshot([offer]));
     });
-    const sales = scope.run(() => useRegionalSales('Houses'));
+    const area = ref('');
+    const sales = scope.run(() => useRegionalSales('Houses', area));
+    assert.deepEqual(calls.map(q => q.get('view')), ['facets']);
+    area.value = 'all';
     await new Promise(resolve => setImmediate(resolve));
     assert.deepEqual(sales.page.value.offers, [offer]);
     assert.deepEqual(calls.map(q => q.get('view')).sort(), ['facets', 'inventory']);
+    assert.equal(calls.at(-1).has('settlement'), false);
+    area.value = 'Костинброд';
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(calls.at(-1).get('settlement'), 'Костинброд');
     assert.ok(calls.every(q => q.get('region') === 'oblast' && q.get('type') === 'Houses' && !q.has('district')));
+    area.value = '';
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(calls.length, 3);
+    assert.equal(sales.page.value, undefined);
 });

@@ -19,6 +19,7 @@ function waitForClerk(): Promise<void> {
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
+    { path: '/monitor/houses', redirect: '/monitor?market=sale&houses=all' },
     {
       path: '/',
       name: 'home',
@@ -35,7 +36,7 @@ const router = createRouter({
       component: SignInView
     },
     {
-      path: '/monitor/:section(houses|activity|inventory|map|watchlist|analytics)?',
+      path: '/monitor/:section(activity|inventory|map|watchlist|analytics)?',
       name: 'monitor',
       component: () => import('../views/MonitorView.vue'),
       meta: { requiresAuth: true }

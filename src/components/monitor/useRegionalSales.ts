@@ -1,9 +1,9 @@
-import { ref, shallowRef, watch } from 'vue'
+import { ref, shallowRef, watch, type Ref } from 'vue'
 import { fetchMarketPage, key, type MarketPage } from '@/api/monitor'
 
-export function useRegionalSales(initialType = '') {
+export function useRegionalSales(initialType = '', area?: Ref<string>) {
   const type = ref(initialType)
-  const settlement = ref('')
+  const settlement = area ?? ref('')
   const settlements = shallowRef<NonNullable<MarketPage['areas']>>([])
   const page = shallowRef<MarketPage>()
   const loading = ref(false)
@@ -14,6 +14,10 @@ export function useRegionalSales(initialType = '') {
     controller = new AbortController()
     cleanup(() => controller.abort())
     page.value = undefined
+    if (area && !area.value) {
+      loading.value = failed.value = false
+      return
+    }
     void load(controller.signal)
   }, { immediate: true })
 
@@ -26,7 +30,7 @@ export function useRegionalSales(initialType = '') {
     failed.value = false
     const params = new URLSearchParams({ region: 'oblast', limit: '10' })
     if (type.value) params.set('type', type.value)
-    if (settlement.value) params.set('settlement', settlement.value)
+    if (settlement.value && !(area && settlement.value === 'all')) params.set('settlement', settlement.value)
     for (const [name, value] of Object.entries(previous?.next_offer ?? {})) params.set(name, value)
     try {
       const result = await fetchMarketPage(true, 'inventory', params,
