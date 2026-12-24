@@ -57,6 +57,17 @@ export interface RentPoint extends Terms {
     baseline: boolean;
 }
 
+// Most recent comparable period on this source ad. Available on detail reads only.
+export interface AskingPeriod {
+    first_at: string;
+    last_at: string;
+    first_eur: number;
+    last_eur: number;
+    first_cut_at: string | null;
+    cuts: number;
+    rises: number;
+}
+
 export interface Candidate {
     building_id: string;
     address?: string;
@@ -159,6 +170,7 @@ export interface AdresLocation extends Terms {
     source?: Portal;
     lifecycle?: 'active' | 'historical' | 'withdrawn';
     history?: RentPoint[];
+    asking?: AskingPeriod | null;
     offer_id: number;
     url: string;
     property_type?: string;

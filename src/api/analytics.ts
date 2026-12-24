@@ -1,9 +1,13 @@
-import type { MarketPage } from './monitor'
+import type { HistoricalRate, MarketPage } from './monitor'
 
 export const activityKeys = ['new', 'withdrawn', 'cut', 'increase', 'relisted'] as const
 export type Movement = (typeof activityKeys)[number]
 export type AnalyticsRange = { start: string; end: string }
-export type SnapshotDay = { day: string; active: number | null; median: number | null }
+export type SnapshotDay = Pick<HistoricalRate, 'day' | 'active' | 'median'> &
+  Partial<Pick<HistoricalRate, 'gap' | 'n' | 'observed_at' | 'reused'>>
+export type HistoryStatus = 'idle' | 'unsupported' | 'empty' | 'loading' | 'ready' | 'failed'
+type SnapshotStatus = NonNullable<HistoricalRate['gap']> | 'observed' | 'unavailable' | 'failed' | 'loading'
+
 export type AnalyticsActivity = Pick<MarketPage, 'daily' | 'scan_days' | 'previous_scan_days'>
 
 const dayMs = 86400000
@@ -60,7 +64,41 @@ export function historyWindow(params: URLSearchParams, market: AnalyticsActivity
   return { firstDay, beforeDay: shiftDay(lastDay, 1) }
 }
 
-export function analyticsRows(market: AnalyticsActivity, range?: AnalyticsRange, history: SnapshotDay[] = []) {
+// Include the UTC offset to disambiguate the repeated local hour when daylight saving ends.
+const sofiaClock = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'Europe/Sofia', timeZoneName: 'longOffset', year: 'numeric', month: '2-digit',
+  day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+})
+export function sofiaSnapshotTime(value?: string | null) {
+  if (!value || !/(?:Z|[+-]\d{2}:\d{2})$/i.test(value)) return null
+  const at = Date.parse(value)
+  if (!Number.isFinite(at)) return null
+  const p = Object.fromEntries(sofiaClock.formatToParts(at).map(part => [part.type, part.value]))
+  return p.year + '-' + p.month + '-' + p.day + 'T' + p.hour + ':' + p.minute + ':' + p.second + p.timeZoneName.slice(3)
+}
+
+export function snapshotFields(row?: SnapshotDay, status: HistoryStatus = 'ready') {
+  // Paginated history skips dates outside the window with complete portal coverage.
+  // Empty responses, unsupported filters and HTTP failures have different meanings.
+  let snapshot: SnapshotStatus
+  if (status === 'unsupported' || status === 'failed' || status === 'loading') snapshot = status
+  else if (status === 'idle') snapshot = 'unavailable'
+  else if (row?.gap) snapshot = row.gap
+  else if (!row) snapshot = 'missing'
+  else snapshot = row.active == null ? 'unavailable' : 'observed'
+  if (snapshot !== 'observed' || !row) {
+    // Older APIs send n=0 for gaps, which is not an observed empty sample.
+    return { snapshot, active: null, median: null, n: null, observed_at: null, reused: null }
+  }
+  return {
+    snapshot, active: row.active, median: row.median, n: row.n ?? null,
+    observed_at: sofiaSnapshotTime(row.observed_at), reused: row.reused ?? null,
+  }
+}
+export type SnapshotFields = ReturnType<typeof snapshotFields>
+
+export function analyticsRows(market: AnalyticsActivity, range?: AnalyticsRange, history: SnapshotDay[] = [],
+  status: HistoryStatus = 'ready', expectedPortals?: number) {
   const scans = new Map(market.scan_days?.map(s => [s.day, s]))
   const snapshots = new Map(history.map(s => [s.day, s]))
   const events = new Map<string, Partial<Record<Movement, number>>>()
@@ -89,7 +127,9 @@ export function analyticsRows(market: AnalyticsActivity, range?: AnalyticsRange,
     const value = (key: Movement) => events.get(day)?.[key] ?? (completed > baselines ? 0 : null)
     rows.push({
       day, completed, baselines, portals: scan?.portals ?? 0,
-      active: snapshot?.active ?? null, median: snapshot?.median ?? null,
+      ...snapshotFields(snapshot, status),
+      activity: !completed ? 'missing' : completed === baselines ? 'baseline' :
+        baselines || (expectedPortals && (scan?.portals ?? 0) < expectedPortals) ? 'partial' : 'observed',
       new: value('new'), withdrawn: value('withdrawn'), cut: value('cut'),
       increase: value('increase'), relisted: value('relisted'),
     })
@@ -103,8 +143,10 @@ export function observedTotal(rows: AnalyticsRow[], key: Movement) {
 }
 
 export function analyticsCsv(rows: AnalyticsRow[], sale: boolean, source?: string) {
-  const columns = ['day', 'completed', 'portals', 'active', 'median', ...activityKeys] as const
+  const columns = ['day', 'completed', 'portals', 'active', 'median', ...activityKeys,
+    'snapshot', 'n', 'observed_at', 'reused', 'baselines', 'activity'] as const
   const header = ['Sofia date', 'Completed scans', 'Portals', source ? `Historical active (${source})` : 'Historical active',
-    sale ? 'EUR/m²' : 'EUR/m²/month', ...activityKeys]
+    sale ? 'EUR/m²' : 'EUR/m²/month', ...activityKeys, 'Snapshot status', 'Priced sample',
+    'Latest scan (Europe/Sofia)', 'Reused within active', 'Baseline scans', 'Activity coverage']
   return [header.join(','), ...rows.map(row => columns.map(key => row[key]).join(','))].join('\r\n')
 }

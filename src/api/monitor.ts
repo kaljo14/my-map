@@ -180,6 +180,8 @@ export interface RateSummary {
 export interface HistoricalRate extends RateSummary {
   day: string; source: Portal | 'all'; active: number | null
   gap: null | 'missing' | 'sparse' | 'scope' | 'unsupported'
+  observed_at?: string | null
+  reused?: number | null
 }
 function marketRequest(sale: boolean, query: URLSearchParams, signal: AbortSignal) {
   const path = '/api/' + (sale ? 'sale' : 'rental') + '-offers'
@@ -190,26 +192,31 @@ function marketRequest(sale: boolean, query: URLSearchParams, signal: AbortSigna
 
 export async function fetchHistory(
   sale: boolean, params: URLSearchParams, signal: AbortSignal,
-  window?: { firstDay?: string; beforeDay?: string },
+  options?: { firstDay?: string; beforeDay?: string; onPage?: () => void },
 ) {
   const query = new URLSearchParams(params)
   query.set('view', 'analytics-history')
   const source = query.get('source') || 'all'
   if (source === 'all') query.set('pool', '1')
-  if (window?.beforeDay) query.set('before_day', window.beforeDay)
+  if (options?.beforeDay) query.set('before_day', options.beforeDay)
   const history: HistoricalRate[] = []
   for (;;) {
-    const response = await marketRequest(sale, query, signal)
+    // Busy periods can require hundreds of pages. Only time out a stalled page.
+    signal.throwIfAborted()
+    const pageSignal = AbortSignal.any([signal, AbortSignal.timeout(30000)])
+    const response = await marketRequest(sale, query, pageSignal)
     if (!response.ok || response.headers.get('X-Market-View') !== 'analytics-history') {
       throw new ListingsRequestError(response.status)
     }
     const result = await response.json() as { history: HistoricalRate[]; next_day: string | null }
+    pageSignal.throwIfAborted()
     // Older APIs return one row per portal. Never display the last one as a pooled total.
     if (result.history.some(row => row.source !== source)) throw Error('Unexpected history source')
-    history.push(...result.history)
-    if (!result.next_day || (window?.firstDay && result.next_day <= window.firstDay)) return history
     const cursor = query.get('before_day')
-    if (cursor && result.next_day >= cursor) throw Error('Invalid history cursor')
+    if (cursor && result.next_day && result.next_day >= cursor) throw Error('Invalid history cursor')
+    history.push(...result.history)
+    options?.onPage?.()
+    if (!result.next_day || (options?.firstDay && result.next_day <= options.firstDay)) return history
     query.set('before_day', result.next_day)
   }
 }
@@ -234,10 +241,12 @@ export interface MarketPage extends Market {
   total?: number
   types?: string[]
   covered?: boolean
+  baseline_only?: boolean
   districts?: { name: string; count: number; unpinned?: number; n: number; median: number | null
     total_median?: number | null; span?: number | null; cuts?: number; new_count?: number; withdrawn?: number }[]
   pricing?: { low: number | null; high: number | null; span: number | null; priced: number; offers: number
     median?: number | null; p10?: number | null; p90?: number | null; total_median?: number | null; total_n?: number }
+  reduced_listings?: number | null
   reductions?: { portal: Portal; external_id: string; neighborhood: string; edits: number; largest: number }[]
   by_type?: (RateSummary & { category: string; count: number })[]
   duration?: number[]
@@ -250,6 +259,27 @@ export interface MarketPage extends Market {
   scan_days?: { day: string; completed: number; portals: number; baselines: number }[]
   previous_daily?: MarketPage['daily']
   previous_scan_days?: MarketPage['scan_days']
+}
+
+// Summary cards describe at most eight events. Only the server aggregates
+// represent the whole filtered inventory and change window.
+export function marketSummary(page: Pick<MarketPage, 'active' | 'unplaced' | 'covered' | 'baseline_only' | 'counts'>) {
+  const total = (n?: number) => n != null && Number.isSafeInteger(n) && n >= 0 ? n : null
+  const active = total(page.active)
+  const unplaced = total(page.unplaced)
+  function count(id: string) {
+    if (!page.covered || !page.counts) return null
+    // A changed scope can still have explicit edits on the first scan.
+    if (Object.hasOwn(page.counts, id)) return total(page.counts[id])
+    return page.baseline_only ? null : 0
+  }
+  return {
+    active,
+    unplaced: active != null && unplaced != null && unplaced <= active ? unplaced : null,
+    metrics: Object.entries(labels)
+      .filter(([id]) => ['new', 'cut', 'increase', 'withdrawn', 'relisted'].includes(id))
+      .map(([id, name]) => ({ id, name, count: count(id) })),
+  }
 }
 
 // Grouping edits can change the sample without advancing a portal clock.

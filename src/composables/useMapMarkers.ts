@@ -116,13 +116,13 @@ export function useMapMarkers(
 
   // ── Comparison pin markers ──────────────────────────────────────────────
 
-  function addComparisonMarker(pin: ComparisonPin, map: MapLibreMap, dotIndex: number) {
+  function addComparisonMarker(pin: ComparisonPin, map: MapLibreMap) {
     const el = document.createElement('div');
     el.className = 'comparison-pin-marker';
     el.dataset.pinId = pin.id;
     el.style.cssText = 'cursor:pointer;transform:translate(-50%,-100%)';
-    el.innerHTML = `<div class="comparison-pin-dot dot-${dotIndex}"><span style="transform:rotate(45deg);display:block">${pin.index}</span></div>`;
-    el.title = 'Click to remove';
+    el.innerHTML = `<div class="comparison-pin-dot dot-${pin.index}"><span style="transform:rotate(45deg);display:block">${pin.index}</span></div>`;
+    el.title = tr('Remove pin');
     el.addEventListener('click', (evt) => {
       evt.stopPropagation();
       opts.removeComparisonPin(pin.id);
@@ -133,12 +133,19 @@ export function useMapMarkers(
     comparisonMarkers.set(pin.id, marker);
   }
 
-  // Watch for removed comparison pins -> remove their map markers
+  // Keep the marker number and color aligned with the sidebar and shared links after removal.
   watch(opts.comparisonPins, (newPins) => {
     for (const [id, marker] of comparisonMarkers) {
-      if (!newPins.find(p => p.id === id)) {
+      const pin = newPins.find(p => p.id === id);
+      if (!pin) {
         marker.remove();
         comparisonMarkers.delete(id);
+        continue;
+      }
+      const dot = marker.getElement().querySelector('.comparison-pin-dot');
+      if (dot?.firstElementChild) {
+        dot.className = 'comparison-pin-dot dot-' + pin.index;
+        dot.firstElementChild.textContent = String(pin.index);
       }
     }
   });

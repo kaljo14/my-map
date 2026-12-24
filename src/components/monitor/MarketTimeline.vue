@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { tr, regionalLocale } from '@/language'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { linePath, markerPaths, metrics, summarize, timeline, type Interval, type Metric, type TimelineRow } from './marketTimeline'
+import SnapshotNote from './SnapshotNote.vue'
+import { linePath, markerPaths, metrics, snapshotFor, summarize, timeline, type Interval, type Metric, type TimelineRow } from './marketTimeline'
 
 const props = defineProps<{ rows: TimelineRow[]; previous?: TimelineRow[]; sale: boolean; showHistory: boolean }>()
 const emit = defineEmits<{ day: [day: string]; event: [day: string, kind: string] }>()
@@ -31,7 +32,7 @@ onMounted(() => {
 })
 onUnmounted(() => observer?.disconnect())
 
-const number = computed(() => new Intl.NumberFormat(regionalLocale.value, { maximumFractionDigits: 1 }))
+const number = computed(() => new Intl.NumberFormat(regionalLocale.value, { maximumFractionDigits: 2 }))
 const format = (value: number | null, metric: Metric) =>
   value === null ? tr('No data') : (metric === 'median' ? '€' : '') + number.value.format(value)
 function dates(rows: TimelineRow[]) {
@@ -131,6 +132,9 @@ function inspect(event: MouseEvent, chart: typeof charts.value[number], click = 
             <span>{{ groups[0]?.current[0]?.day }}</span>
             <span v-if="groups.length > 1">{{ groups.at(-1)?.current.at(-1)?.day }}</span>
           </div>
+        </template>
+        <p v-else>{{ chart.lines.length ? tr('No observations in this period.') : tr('Select a series to display.') }}</p>
+        <template v-if="chart.lines.length">
           <div v-for="period in periods" :key="period" class="readout">
             <b>{{ period === 'previous' ? tr('Previous · ') : '' }}{{ dates(active[period]) }}</b>
             <template v-for="line in chart.lines" :key="line.period + line.key">
@@ -141,9 +145,10 @@ function inspect(event: MouseEvent, chart: typeof charts.value[number], click = 
                 <template v-if="line.values[cursor].partial && line.values[cursor].value !== null"> {{ tr('(partial)') }}</template>
               </button>
             </template>
+            <SnapshotNote v-if="showHistory" class="evidence" :row="snapshotFor(active[period], chart.keys[0]!)"
+              :show-day="interval !== 'Daily'" />
           </div>
         </template>
-        <p v-else>{{ chart.lines.length ? tr('No observations in this period.') : tr('Select a series to display.') }}</p>
       </article>
       <label class="picker">{{ tr('Inspect') }} {{ dates(selection.current) }}
         <input v-model.number="selected" type="range" min="0" :max="groups.length - 1"
@@ -153,6 +158,9 @@ function inspect(event: MouseEvent, chart: typeof charts.value[number], click = 
         <h3>{{ period === 'previous' ? tr('Previous period') : tr('Daily observations') }}</h3>
         <div v-for="row in selection[period]" :key="row.day" class="readout">
           <b>{{ row.day }} · {{ row.completed }} {{ tr('scans') }}</b>
+          <span v-if="row.activity === 'partial'">{{ tr('Partial coverage') }}</span>
+          <span v-if="row.activity === 'baseline'">{{ tr('Initial scans only') }}</span>
+          <SnapshotNote v-if="showHistory" :row="row" class="evidence" />
           <template v-for="(metric, key) in metrics" :key="key">
             <button v-if="!hidden.has(key) && (showHistory || (key !== 'median' && key !== 'active'))" type="button" :disabled="row[key] === null"
               :aria-label="`${row.day}, ${tr(metric.label)}: ${format(row[key], key)}`" @click="open(row, key)">
@@ -185,6 +193,7 @@ function inspect(event: MouseEvent, chart: typeof charts.value[number], click = 
 .axis, .ends { justify-content: space-between; font-size: 12px; }
 .axis { display: flex; flex-direction: column; text-align: right; line-height: 24px; }
 .ends { margin: 0 0 6px 80px; }
+.evidence { flex-basis: 100%; color: var(--color-muted-light); }
 .readout button:enabled { text-decoration: underline; text-underline-offset: 3px; }
 .readout button:disabled { cursor: auto; opacity: 1; background: transparent; padding: 2px; border: 0; }
 .picker input { display: block; width: 100%; height: 32px; }

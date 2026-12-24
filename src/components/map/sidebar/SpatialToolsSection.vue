@@ -35,10 +35,10 @@
       <template v-if="pins.length > 0 || isPinMode">
         <div v-if="pins.length > 0" class="pin-list">
           <PinItem
-            v-for="(pin, idx) in pins"
+            v-for="pin in pins"
             :key="pin.id"
-            :index="idx + 1"
-            :label="pin.label"
+            :index="pin.index"
+            label="Pin"
             :lat="pin.lat"
             :lng="pin.lng"
             @remove="$emit('removePin', pin.id)"
@@ -52,7 +52,7 @@
           @click="isComparisonOpen ? $emit('closeComparison') : $emit('compareLocations')"
         >
           <template v-if="isComparisonOpen"><span class="material-symbols-outlined" style="font-size:16px;line-height:1">close</span> {{ tr('Close Comparison') }}</template>
-          <template v-else>{{ tr('Compare') }} {{ pins.length }} {{ tr('Location') }}{{ pins.length !== 1 ? 's' : '' }}</template>
+          <template v-else>{{ tr('Compare') }} {{ pins.length }} {{ tr('pins') }}</template>
         </button>
       </template>
     </div>

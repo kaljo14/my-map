@@ -1,103 +1,77 @@
-import { ref, computed } from 'vue';
+import { ref, computed } from 'vue'
+import { distance, type Location } from './buildingPicker'
+import type { Place } from '@/api/places'
 
-export interface ComparisonPin {
-  id: string;
-  lat: number;
-  lng: number;
-  label: string;
-  index: number;
+export interface ComparisonPin extends Location {
+  id: string
+  index: number
 }
 
-export interface PinMetrics {
-  footTraffic: number;
-  lowCompetition: number;
-  transitAccess: number;
-  demographicsFit: number;
-  rentValue: number;
+type PlaceRecord = Pick<Place, 'place_id' | 'name' | 'lat' | 'lng' | 'business_status' | 'scraped_at'>
+
+export interface ComparisonCategory {
+  config: { category: string }
+  places: PlaceRecord[]
+  isLoading: boolean
+  error: string | null
 }
 
-// Deterministic dummy metrics based on lat/lng
-function generateMetrics(lat: number, lng: number): PinMetrics {
-  const seed = (lat * 1000 + lng * 1000) % 100;
-  const r = (base: number, offset: number) => Math.min(99, Math.max(10, Math.round((seed + base + offset) % 90) + 10));
-  return {
-    footTraffic:     r(13, 1),
-    lowCompetition:  r(47, 2),
-    transitAccess:   r(31, 3),
-    demographicsFit: r(22, 4),
-    rentValue:       r(58, 5),
-  };
+// Use the full category response, independent of layer visibility, chain filters and polygons.
+export function compareCategory(category: ComparisonCategory, sites: Location[]) {
+  if (category.isLoading) return { status: 'Loading…' } as const
+  if (category.error) return { status: 'Failed' } as const
+
+  const records = category.places.filter(p =>
+    p.business_status === 'OPERATIONAL' && Number.isFinite(p.lat) && Number.isFinite(p.lng) &&
+    Math.abs(p.lat) <= 90 && Math.abs(p.lng) <= 180 && p.lat !== 0 && p.lng !== 0)
+  // The Sofia API can serialize a missing coordinate as zero. An empty or unusable
+  // category provides no evidence about business density.
+  if (!records.length) return { status: 'No data' } as const
+
+  const latest = records.reduce((max, place) => {
+    const at = Date.parse(place.scraped_at ?? '')
+    return Number.isFinite(at) && at > max ? at : max
+  }, -Infinity)
+  const nearby = sites.map(site => records.flatMap(place => {
+    const metres = distance(site, place)
+    return metres <= 500 ? [{ place, metres }] : []
+  }).sort((a, b) => a.metres - b.metres))
+  return { status: 'ready', nearby, latest } as const
 }
 
-function computeScore(m: PinMetrics): number {
-  return Math.round((m.footTraffic + m.lowCompetition + m.transitAccess + m.demographicsFit + m.rentValue) / 5);
-}
-
-const pins = ref<ComparisonPin[]>([]);
-const isPinMode = ref(false);
-const isComparisonOpen = ref(false);
-
-let pinCounter = 0;
-
-const pinCount = computed(() => pins.value.length);
-
-function getNeighborhoodName(lat: number, lng: number): string {
-  // Rough Sofia neighborhood mapping based on coordinates
-  if (lat > 42.72) return 'Lozenets';
-  if (lat > 42.71 && lng < 23.31) return 'Ilinden';
-  if (lat > 42.71 && lng > 23.33) return 'Izgrev';
-  if (lat > 42.70 && lng < 23.32) return 'Center';
-  if (lat > 42.70 && lng > 23.34) return 'Mladost';
-  if (lng < 23.29) return 'Nadezhda';
-  return 'Sofia';
-}
+const pins = ref<ComparisonPin[]>([])
+const isPinMode = ref(false)
+const isComparisonOpen = ref(false)
+const pinCount = computed(() => pins.value.length)
+let pinCounter = 0
 
 function addPin(lat: number, lng: number): ComparisonPin {
-  pinCounter++;
-  const neighborhood = getNeighborhoodName(lat, lng);
-  const pin: ComparisonPin = {
-    id: `pin-${Date.now()}-${pinCounter}`,
-    lat,
-    lng,
-    label: `${neighborhood} #${pinCounter}`,
-    index: pinCounter,
-  };
-  pins.value = [...pins.value, pin];
-  return pin;
+  const pin = { id: 'pin-' + ++pinCounter, lat, lng, index: pins.value.length + 1 }
+  pins.value = [...pins.value, pin]
+  return pin
 }
 
 function removePin(id: string) {
-  pins.value = pins.value.filter(p => p.id !== id);
-  if (pins.value.length < 2) isComparisonOpen.value = false;
+  pins.value = pins.value.filter(p => p.id !== id).map((p, i) => ({ ...p, index: i + 1 }))
+  if (pins.value.length < 2) isComparisonOpen.value = false
 }
 
 function clearPins() {
-  pins.value = [];
-  pinCounter = 0;
-  isPinMode.value = false;
-  isComparisonOpen.value = false;
+  pins.value = []
+  isPinMode.value = false
+  isComparisonOpen.value = false
 }
 
 function togglePinMode() {
-  isPinMode.value = !isPinMode.value;
+  isPinMode.value = !isPinMode.value
 }
 
 function openComparison() {
-  if (pins.value.length >= 2) {
-    isComparisonOpen.value = true;
-  }
+  if (pins.value.length >= 2) isComparisonOpen.value = true
 }
 
 function closeComparison() {
-  isComparisonOpen.value = false;
-}
-
-function getPinMetrics(pin: ComparisonPin): PinMetrics {
-  return generateMetrics(pin.lat, pin.lng);
-}
-
-function getPinScore(pin: ComparisonPin): number {
-  return computeScore(getPinMetrics(pin));
+  isComparisonOpen.value = false
 }
 
 export function useLocationComparison() {
@@ -112,7 +86,5 @@ export function useLocationComparison() {
     togglePinMode,
     openComparison,
     closeComparison,
-    getPinMetrics,
-    getPinScore,
-  };
+  }
 }

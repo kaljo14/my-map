@@ -33,6 +33,9 @@ export function usePlacesManager(types: PlaceTypeConfig[] = PLACE_TYPES) {
 
         const inst = reactive({
             config,
+            places: places.places,
+            isLoading: places.isLoading,
+            error: places.error,
             visible: false,
             filteredPlaces: polygonFilteredPlaces,
             fetchPlaces: places.fetchPlaces,

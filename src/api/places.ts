@@ -13,6 +13,7 @@ export interface Place {
     category: string;
     address?: string;
     business_status?: string;
+    scraped_at?: string;
     rating?: number;
     user_ratings_total?: number;
     price_level?: number;

@@ -4,7 +4,11 @@
       <span v-if="icon" class="material-symbols-outlined header-icon">{{ icon }}</span>
       <span class="panel-title">{{ title }}</span>
     </div>
-    <button class="close-btn" :title="tr(closeTitle)" @click="emit('close')"><span class="material-symbols-outlined">close</span></button>
+    <button type="button" class="close-btn" :aria-label="tr(closeTitle)" :title="tr(closeTitle)" @click="emit('close')">
+      <svg width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+        <path d="M3 3l10 10M13 3 3 13" />
+      </svg>
+    </button>
   </div>
 </template>
 
@@ -63,11 +67,6 @@ const emit = defineEmits<{ close: [] }>()
   justify-content: center;
   padding: 0;
   transition: all 0.15s;
-}
-
-.close-btn .material-symbols-outlined {
-  font-size: 16px;
-  line-height: 1;
 }
 
 .close-btn:hover {

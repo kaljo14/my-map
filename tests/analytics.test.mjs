@@ -121,7 +121,57 @@ test('history skips unsupported and incomplete snapshots, cancels stale queries,
   query.value = undefined
   await nextTick()
   assert.ok(requests[0].signal.aborted)
+  requests[0].resolve(Response.json({ history: [{ source: 'address', day: '2026-05-01' }], next_day: null },
+    { headers: { 'X-Market-View': 'analytics-history' } }))
+  await flush()
   assert.equal(history.status.value, 'idle')
+  assert.equal(history.pages.value, 0)
+  assert.deepEqual(history.rows.value, [])
+})
+
+test('history renews the timeout per page and exposes only complete results after a retry', async t => {
+  const { effectScope, nextTick } = await import('vue')
+  const { default: http } = await import('../src/api/httpClient.ts')
+  const { useMarketHistory } = await import('../src/components/monitor/useMarketHistory.ts')
+  const scope = effectScope()
+  t.after(() => scope.stop())
+  const deadlines = []
+  t.mock.method(AbortSignal, 'timeout', () => {
+    const timer = new AbortController()
+    deadlines.push(timer)
+    return timer.signal
+  })
+  const requests = []
+  t.mock.method(http, 'get', (_, signal) => new Promise(resolve => requests.push({ signal, resolve })))
+  const page = (day, next_day = null) => Response.json({ history: [{ source: 'all', day }], next_day },
+    { headers: { 'X-Market-View': 'analytics-history' } })
+  const params = new URLSearchParams()
+  const history = scope.run(() => useMarketHistory(() => params, () => false, () => ({}), () => 1))
+  requests[0].resolve(page('2026-05-02', '2026-05-02'))
+  await flush()
+  assert.equal(history.pages.value, 1)
+  assert.equal(history.status.value, 'loading')
+  assert.deepEqual(history.rows.value, [])
+  deadlines[0].abort()
+  assert.ok(!requests[1].signal.aborted)
+  deadlines[1].abort()
+  assert.ok(requests[1].signal.aborted)
+  requests[1].resolve(page('2026-05-01', '2026-05-01'))
+  await flush()
+  assert.equal(history.status.value, 'failed')
+  assert.deepEqual(history.rows.value, [])
+  assert.equal(requests.length, 2)
+
+  history.reload()
+  await nextTick()
+  assert.equal(history.pages.value, 0)
+  requests[2].resolve(page('2026-05-02', '2026-05-02'))
+  await flush()
+  requests[3].resolve(page('2026-05-01'))
+  await flush()
+  assert.equal(history.status.value, 'ready')
+  assert.equal(history.pages.value, 2)
+  assert.deepEqual(history.rows.value.map(row => row.day), ['2026-05-02', '2026-05-01'])
 })
 
 test('same-listing trends load on demand, survive reopening, and reject a newer market version', async t => {
@@ -185,4 +235,58 @@ test('limits paging to possible snapshot dates, keeps exact filter bounds and se
     ...Object.fromEntries(params), pool: '1', view: 'analytics-history', before_day: '2025-12-02',
   } }])
   assert.equal(params.has('before_day'), false)
+})
+
+test('CSV preserves observed empty samples and distinguishes snapshot gaps from partial activity', () => {
+  const days = ['2026-03-26', '2026-03-27', '2026-03-28', '2026-03-29', '2026-03-30', '2026-03-31']
+  const history = [
+    { day: days[0], active: 12, n: 9, median: 450, reused: 5, observed_at: '2026-03-26T17:01:05Z' },
+    { day: days[1], active: 0, n: 0, median: null, reused: 0, observed_at: '2026-03-27T18:00:00Z' },
+    { day: days[2], active: null, n: 0, median: null, gap: 'sparse' },
+    { day: days[3], active: null, n: 0, median: null, gap: 'scope' },
+    { day: days[4], active: null, n: 0, median: null, gap: 'unsupported' },
+  ]
+  const rows = analyticsRows({
+    scan_days: days.map((day, i) => ({ day, completed: 2, baselines: i === 3 ? 2 : i === 4 ? 1 : 0, portals: i === 5 ? 1 : 2 })),
+  }, undefined, history, 'ready', 2)
+  assert.deepEqual(rows.map(row => row.snapshot), ['observed', 'observed', 'sparse', 'scope', 'unsupported', 'missing'])
+  assert.deepEqual(rows.map(row => row.n), [9, 0, null, null, null, null])
+  assert.deepEqual(rows.map(row => row.cut), [0, 0, 0, null, 0, 0])
+  assert.equal(rows[0].active, 12)
+  assert.equal(rows[1].active, 0)
+  assert.equal(rows[3].activity, 'baseline')
+  assert.equal(rows[4].activity, 'partial')
+  assert.equal(rows[5].activity, 'partial')
+  const [header, ...records] = analyticsCsv(rows, true, 'address').split('\r\n')
+  assert.match(header, /Snapshot status,Priced sample,Latest scan \(Europe\/Sofia\),Reused within active,Baseline scans,Activity coverage$/)
+  assert.ok(records.every(row => row.split(',').length === header.split(',').length))
+  assert.match(records[0], /,observed,9,2026-03-26T19:01:05\+02:00,5,0,observed$/)
+  assert.match(records[1], /,observed,0,2026-03-27T20:00:00\+02:00,0,0,observed$/)
+  assert.match(records[2], /,sparse,,,,0,observed$/)
+  assert.match(records[4], /,unsupported,,,,1,partial$/)
+  assert.match(records[5], /,missing,,,,0,partial$/)
+})
+
+test('Sofia scan timestamps preserve DST ambiguity and optional fields stay absent on older APIs', async () => {
+  const { sofiaSnapshotTime, snapshotFields } = await import('../src/api/analytics.ts')
+  assert.equal(sofiaSnapshotTime('2026-10-25T00:15:00Z'), '2026-10-25T03:15:00+03:00')
+  assert.equal(sofiaSnapshotTime('2026-10-25T01:15:00Z'), '2026-10-25T03:15:00+02:00')
+  assert.equal(sofiaSnapshotTime('2026-03-29T21:15:00Z'), '2026-03-30T00:15:00+03:00')
+  for (const raw of [null, undefined, 'not a timestamp', '2026-03-29T10:00:00']) {
+    assert.equal(sofiaSnapshotTime(raw), null)
+  }
+  const old = snapshotFields({ day: '2026-03-30', active: 10, median: 15, n: 6 })
+  assert.equal(old.snapshot, 'observed')
+  assert.equal(old.n, 6)
+  assert.equal(old.reused, null)
+  assert.equal(old.observed_at, null)
+  const market = { scan_days: [{ day: '2026-03-30', completed: 1, portals: 1 }] }
+  for (const [status, reason] of [['unsupported','unsupported'], ['idle','unavailable'], ['failed','failed'],
+    ['loading','loading'], ['empty','missing']]) {
+    const [row] = analyticsRows(market, undefined, [], status, 1)
+    assert.equal(row.snapshot, reason)
+    assert.equal(row.active, null)
+    assert.equal(row.reused, null)
+    assert.equal(row.cut, 0)
+  }
 })

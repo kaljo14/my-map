@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue'
-import { tr } from '@/language'
+import { regionalLocale, tr } from '@/language'
 import AppSelect from '@/components/ui/AppSelect.vue'
 import { readMonitor, monitorQuery } from '@/api/monitorLink'
 import { accountId, isAuthenticated } from '@/services/auth'
@@ -26,6 +26,7 @@ import {
   eventType,
   fetchMarketPage,
   marketFilters,
+  marketSummary,
   watchFilters,
   key,
   labels,
@@ -49,8 +50,12 @@ import i18n from '@/i18n'
 import RegionalSales from '@/components/monitor/RegionalSales.vue'
 import ManualListings from '@/components/monitor/ManualListings.vue'
 import OfferDrawer from '@/components/monitor/OfferDrawer.vue'
+import OfferEvidence from '@/components/monitor/OfferEvidence.vue'
+import { commercialTypes, portalOverdue, typeLabel } from '@/components/monitor/offerEvidence'
 import MarketStats from '@/components/monitor/MarketStats.vue'
 import { useReview } from '@/components/monitor/useReview'
+import FollowUpList from '@/components/monitor/FollowUpList.vue'
+import { useFollowUps } from '@/components/monitor/useFollowUps'
 
 const MarketMap = defineAsyncComponent({
   loader: () => import('@/components/monitor/MarketMap.vue'),
@@ -68,22 +73,24 @@ const localInspector = import.meta.env.VITE_LOCAL_GUEST === true
 
 const navigation = {
   overview: 'Overview',
+  inventory: 'Listings',
   activity: 'Activity',
   map: 'Map',
   watchlist: 'Watchlist',
   analytics: 'Analytics',
 }
-const pages = { ...navigation, inventory: 'Listings' }
 const route = useRoute(),
   router = useRouter()
-const page = computed(() => (route.params.section || 'overview') as keyof typeof pages)
+const page = computed(() => (route.params.section || 'overview') as keyof typeof navigation)
 const portals = computed<Portal[]>(() => {
   const sources: Portal[] = ['address', 'bgproperties', 'home2u', 'imot']
-  if (data.value?.clocks.imoti || data.value?.scan_status.imoti) sources.push('imoti')
+  if (data.value && ('imoti' in data.value.clocks || 'imoti' in data.value.scan_status ||
+    data.value.coverage?.some(row => row.source === 'imoti'))) sources.push('imoti')
   return sources
 })
 const sale = ref(false)
 const { prefs, error: storageError, previous, toggle } = useReview(sale)
+const { queue, failed: followUpFailed, schedule, finish } = useFollowUps(sale)
 const data = shallowRef<MarketPage>()
 const analyticsRange = shallowRef<AnalyticsRange>()
 const priorMarket = shallowRef<AnalyticsActivity>()
@@ -127,8 +134,10 @@ const error = ref(false),
 const period = ref('1'),
   start = ref(localDay(now.value - 7 * 86400000)),
   end = ref(localDay(now.value))
+const today = computed(() => localDay(now.value))
+const dueCount = computed(() => queue.value.filter(item => item.due <= today.value).length)
 const filtersOpen = ref(false)
-const invalidDates = computed(() => page.value === 'analytics' && period.value === 'custom' &&
+const invalidDates = computed(() => period.value === 'custom' &&
   !validRange({ start: start.value, end: end.value }))
 const filters = ref(defaults()),
   kind = ref(''),
@@ -370,18 +379,31 @@ async function loadMarket(cursor?: MarketCursor) {
 }
 function queueRefresh() {
   request?.abort()
+  request = undefined
+  versionRequest?.abort()
   comparisonRequest?.abort()
-  if (page.value === 'analytics') loadedView.value = undefined
+  // Never reuse another view's cards or counts while filters are pending.
+  loadedView.value = undefined
+  error.value = false
+  busy.value = !invalidDates.value
   window.clearTimeout(refreshTimer)
   pageCursor.value = undefined
   refreshTimer = window.setTimeout(refresh, 220)
 }
 async function resume() {
-  if (document.hidden || busy.value || versionRequest || page.value !== 'overview') return
+  if (document.hidden) return
+  now.value = Date.now()
+  if (busy.value || versionRequest || page.value !== 'overview' || invalidDates.value) return
+  // Events can age out of a rolling window without a new portal publication.
+  if (loadedView.value !== 'summary' || error.value ||
+    (data.value?.covered && !['custom', 'all'].includes(period.value))) {
+    await refresh()
+    return
+  }
   const controller = new AbortController()
   versionRequest = controller
   const buying = sale.value
-  const timer = window.setTimeout(() => controller.abort(), 8000)
+  const timer = window.setTimeout(() => controller.abort('timeout'), 8000)
   try {
     const current = await fetchMarketPage(buying, 'version', new URLSearchParams(), controller.signal)
     if (controller.signal.aborted || buying !== sale.value || page.value !== 'overview' || busy.value) return
@@ -393,6 +415,7 @@ async function resume() {
       void refreshAlerts()
     }
   } catch (failure) {
+    if (controller.signal.aborted && controller.signal.reason !== 'timeout') return
     if (failure instanceof ListingsRequestError && [401, 403].includes(failure.status)) {
       data.value = undefined
       pageCursor.value = undefined
@@ -407,8 +430,10 @@ onMounted(() => {
   window.clearTimeout(refreshTimer)
   void refresh()
   refreshAgain = window.setInterval(resume, 180000)
+  document.addEventListener('visibilitychange', resume)
 })
 onUnmounted(() => {
+  document.removeEventListener('visibilitychange', resume)
   facetRequest?.abort()
   comparisonRequest?.abort()
   request?.abort()
@@ -445,7 +470,7 @@ watch([selected, sale, () => data.value?.version], async ([id, buying], _, clean
     if (!controller.signal.aborted) detailsLoading.value = false
   }
 })
-watch([requestedAreas, filters, sale], async ([open], _, cleanup) => {
+watch([requestedAreas, filters, sale, () => data.value?.version], async ([open], _, cleanup) => {
   overviewAreas.value = undefined
   areasFailed.value = false
   if (!open) return
@@ -478,14 +503,13 @@ async function loadFacets() {
     if (facetRequest === request) facetRequest = undefined
   }
 }
-const advancedFilters = computed(() => !!data.value?.coverage || !!(
-  filters.value.min_price || filters.value.max_area || filters.value.min_rate || filters.value.vat))
+const showCommercialTypes = computed(() => page.value === 'overview' || page.value === 'inventory')
 const propertyChips = computed(() => {
   const f = filters.value
   const labels = {
     query: tr('Search “') + f.query + '”',
     source: f.source ? portalName(f.source as Portal) : '',
-    type: tr(f.type),
+    type: typeLabel(f.type),
     district: f.district,
     location: f.location ? (f.location === 'mapped' ? tr('Mapped') : tr('No pin')) : '',
     max: tr('Max €') + f.max,
@@ -494,10 +518,11 @@ const propertyChips = computed(() => {
     min_price: tr('Min €') + f.min_price,
     max_area: tr('Max ') + f.max_area + tr(' m²'),
     min_rate: tr('Min €') + f.min_rate + tr('/m²'),
-    vat: tr(f.vat || 'unknown'),
+    vat: tr(f.vat === 'included' ? 'VAT included' : f.vat === 'excluded' ? 'VAT excluded' : 'VAT unknown'),
   }
   return (Object.keys(labels) as Array<keyof typeof labels>)
     .filter(key => f[key] !== '' && f[key] != null)
+    .filter(key => key !== 'type' || !showCommercialTypes.value || !commercialTypes.some(item => item.type === f.type))
     .map(key => ({ key, label: labels[key] }))
 })
 
@@ -718,13 +743,12 @@ function coverage(rows: AddressOffer[], areas: Map<string, AddressOffer[]>) {
 }
 const activeCoverage = computed(() => coverage(active.value, activeAreas.value))
 const changedCoverage = computed(() => coverage(changed.value, changedAreas.value))
-const counts = computed(() =>
-  Object.entries(labels).map(([id, name]) => ({
-    id,
-    name,
-    count: data.value?.counts?.[id] ?? events.value.filter((e) => eventType(e) === id).length,
-  })),
-)
+const summary = computed(() => loadedView.value === 'summary' && data.value ? marketSummary(data.value) : undefined)
+const countFormat = computed(() => new Intl.NumberFormat(regionalLocale.value))
+const formatCount = (value: number | null) => value == null ? '—' : countFormat.value.format(value)
+const eventPage = computed(() => loadedView.value === 'summary' || loadedView.value === 'activity')
+const noScans = computed(() => eventPage.value && data.value?.covered === false)
+const baselineOnly = computed(() => eventPage.value && data.value?.baseline_only === true)
 function scanProgress(source: Portal) {
   const progress = data.value?.scan_progress?.[source]
   if (!progress) return tr('Running')
@@ -738,7 +762,7 @@ const health = computed(() =>
   portals.value.map((source) => {
     const clock = data.value?.clocks[source],
       status = data.value?.scan_status[source]
-    const stale = clock && now.value - Date.parse(clock) > (sale.value ? 4 : 24) * 3600000
+    const stale = portalOverdue(clock, sale.value, now.value)
     return {
       source,
       clock,
@@ -779,15 +803,16 @@ function day(d: string, type = '') {
   period.value = 'custom'
   activity(type)
 }
+const selectedHealth = computed(() => health.value.filter(h => !filters.value.source || h.source === filters.value.source))
+const delayed = computed(() => selectedHealth.value.filter(h => h.state !== 'Complete'))
+const latestDay = computed(() => selectedHealth.value
+  .flatMap(h => h.clock && Number.isFinite(Date.parse(h.clock)) ? [localDay(Date.parse(h.clock))] : []).sort().at(-1))
 function latestPeriod() {
-  const dates = health.value.filter(h => !filters.value.source || h.source === filters.value.source)
-    .flatMap(h => h.clock ? [localDay(Date.parse(h.clock))] : []).sort()
-  if (!dates.length) return
-  end.value = dates.at(-1)!
+  if (!latestDay.value) return
+  end.value = latestDay.value
   start.value = shiftDay(end.value, -29)
   period.value = 'custom'
 }
-const analyticsHealth = computed(() => health.value.filter(h => !filters.value.source || h.source === filters.value.source))
 function analyticsActivity(type: string) {
   if (analyticsRange.value && Number(period.value) > 1) {
     start.value = analyticsRange.value.start
@@ -812,13 +837,22 @@ function queryFor(section: string, navigating = false) {
 }
 function url(section: string, navTab = false) {
   const query = queryFor(section, true)
+  if (navTab && houseArea.value && (section === 'overview' || section === 'inventory')) query.houses = houseArea.value
   if (navTab && section === 'analytics' && page.value !== 'analytics' && period.value === '1') delete query.period
   if (navTab && page.value === 'analytics' && section === 'activity') {
     delete query.period
     delete query.start
     delete query.end
   }
-  if (navTab && section === 'map' && page.value !== 'map') delete query.show
+  if (navTab && (section === 'map' || section === 'inventory') && page.value !== section) {
+    delete query.show
+    if (section === 'inventory') {
+      delete query.kind
+      delete query.watched
+      delete query.unread
+      delete query.percent
+    }
+  }
   return { path: section === 'overview' ? '/monitor' : '/monitor/' + section, query }
 }
 let navigating = false
@@ -844,7 +878,7 @@ watch(() => route.fullPath, (_, before) => {
   period.value = page.value === 'analytics' && !route.query.period ? '30' : state.period
   start.value = state.start
   end.value = state.end
-  if (page.value === 'analytics' && state.period === 'custom') {
+  if (state.period === 'custom') {
     start.value = typeof route.query.start === 'string' ? route.query.start : ''
     end.value = typeof route.query.end === 'string' ? route.query.end : ''
   }
@@ -878,8 +912,8 @@ watch(sharedQuery, query => {
 }, { flush: 'post' })
 
 const portalOptions = computed(() => [{ value: '', label: 'All portals' }, ...portals.value.map(value => ({ value, label: portalName(value) }))])
-const typeOptions = computed(() => [{ value: '', label: 'All property types' }, ...types.value.map(value => ({ value, label: tr(value) }))])
-const changeOptions = computed(() => [{ value: '', label: 'All changes' }, ...counts.value.map(c => ({ value: c.id, label: c.name }))])
+const typeOptions = computed(() => [{ value: '', label: 'All property types' }, ...types.value.map(value => ({ value, label: typeLabel(value) }))])
+const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(labels).map(([value, label]) => ({ value, label }))]
 </script>
 <template>
   <div class="monitor">
@@ -898,7 +932,10 @@ const changeOptions = computed(() => [{ value: '', label: 'All changes' }, ...co
       </nav>
       <div class="header-actions">
         <RouterLink class="full-map-link" :to="{ name: 'map' }" :aria-label="$t('workspace.fullMap')">
-          <span class="material-symbols-outlined" aria-hidden="true">layers</span>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+            <path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5" />
+          </svg>
           <span class="map-link-text">{{ $t('workspace.fullMap') }}</span>
         </RouterLink>
         <LanguageSwitcher />
@@ -908,7 +945,7 @@ const changeOptions = computed(() => [{ value: '', label: 'All changes' }, ...co
       <div class="heading">
         <div>
           <small>{{ houseArea ? tr('Sofia Oblast') : tr('SOFIA') }} / {{ sale || houseArea ? tr('SALES') : tr('RENTALS') }}</small>
-          <h1>{{ tr(pages[page]) }}</h1>
+          <h1>{{ tr(navigation[page]) }}</h1>
         </div>
         <button v-if="houseArea" @click="houseArea = ''">{{ tr('Clear selection') }}</button>
         <div v-else class="tools">
@@ -936,15 +973,22 @@ const changeOptions = computed(() => [{ value: '', label: 'All changes' }, ...co
               :min="start"
               :aria-label="tr('Through')"
           /></template>
-          <button :aria-label="tr('Refresh')" @click="refresh" :disabled="busy">↻</button>
+          <button class="refresh" :aria-label="tr('Refresh')" @click="refresh" :disabled="busy">↻</button>
         </div>
       </div>
       <p v-if="storageError" role="alert">{{ tr('Browser storage unavailable. Changes may not persist.') }}</p>
+      <p v-if="followUpFailed" role="alert">{{ tr('Could not access follow-ups in this browser.') }}</p>
+      <FollowUpList v-if="page === 'watchlist'" :queue="queue" :today="today" :can-open="!!data"
+        @open="selected = $event" @finish="finish" />
+      <div v-if="page === 'overview' && !houseArea && dueCount" class="tools strip">
+        <button @click="navigate('watchlist')">{{ tr('Due or overdue follow-ups') }} · {{ dueCount }} →</button>
+      </div>
       <template v-if="!houseArea">
         <p v-if="invalidDates" role="alert">{{ tr('Choose valid start and end dates in chronological order.') }}</p>
         <p v-else-if="error" role="alert">
-          {{ tr('Refresh failed.') }} {{ page === 'analytics' && loadedView !== 'analytics' ? tr('Analytics unavailable for these filters.') : data ? tr('Showing the last loaded data.') : tr('Market unavailable.') }}
+          {{ tr('Refresh failed.') }} {{ page === 'analytics' && loadedView !== 'analytics' ? tr('Analytics unavailable for these filters.') : data && loadedView ? tr('Showing the last loaded data.') : tr('Market unavailable.') }}
           <button @click="refresh()">{{ tr('Retry') }}</button>
+          <button v-if="!data" @click="clear">{{ tr('Reset') }}</button>
         </p>
         <MapLoader v-else-if="!data" :label="$t('loading.listings')" />
         <MapLoader v-if="busy && data" variant="inline" :label="$t('loading.updatingListings')" />
@@ -960,31 +1004,21 @@ const changeOptions = computed(() => [{ value: '', label: 'All changes' }, ...co
           </button>
           <button @click="prefs.pending = []">{{ tr('Dismiss') }}</button>
         </div>
-        <p
-          v-if="
-            data.covered === false &&
-            !events.length &&
-            page !== 'watchlist' &&
-            !((page === 'map' || page === 'inventory') && inventory)
-          "
-          class="warning"
-        >
-          {{ tr('No completed scans for this period and portal selection. Change counts have no coverage.') }}
-        </p>
-        <details v-if="page === 'analytics' && analyticsHealth.some(h => h.state !== 'Complete')" class="warning">
-          <summary>{{ tr('Partial coverage ·') }} {{ analyticsHealth.filter(h => h.state !== 'Complete').length }} {{ tr('of') }} {{ analyticsHealth.length }} {{ tr('portals delayed or updating') }}</summary>
-          <p v-for="h in analyticsHealth" :key="h.source">{{ portalName(h.source) }} · {{ tr(h.state) }}
+        <div v-if="noScans || baselineOnly" role="status" class="warning tools">
+          <span>{{ noScans ? tr('No completed scans for this period and portal selection. Change counts have no coverage.') :
+            tr('Only initial scans in this period. Change counts may be incomplete.') }}</span>
+          <button v-if="noScans && latestDay" @click="latestPeriod">{{ tr('Use 30 days ending at latest scan') }}</button>
+        </div>
+        <details v-if="delayed.length" class="warning">
+          <summary>
+            {{ delayed.some(h => !h.updating) ? tr('Partial coverage') : tr('Updating') }} ·
+            {{ delayed.length }} {{ tr('of') }} {{ selectedHealth.length }} {{ tr('portals delayed or updating') }}
+          </summary>
+          <p v-for="h in selectedHealth" :key="h.source">{{ portalName(h.source) }} · {{ tr(h.state) }}
             <span v-if="h.clock"> {{ tr('· Last success') }} {{ sofiaDate(h.clock) }} {{ tr('Sofia') }}</span>
           </p>
-          <button v-if="analyticsHealth.some(h => h.clock)" @click="latestPeriod">{{ tr('Use 30 days ending at latest scan') }}</button>
+          <button v-if="page === 'analytics' && latestDay" @click="latestPeriod">{{ tr('Use 30 days ending at latest scan') }}</button>
         </details>
-        <p v-else-if="page !== 'analytics' && health.some((h) => h.state !== 'Complete')" role="status" class="warning">
-          {{ health.some(h => !h.updating && h.state !== 'Complete') ? tr('Partial coverage') : tr('Updating') }} ·
-          <span v-for="h in health.filter((h) => h.state !== 'Complete')" :key="h.source"
-            >{{ portalName(h.source) }} — {{ tr(h.state) }}
-            <small v-if="h.clock">{{ tr('· Last success') }} {{ sofiaDate(h.clock) }} {{ tr('Sofia') }}</small> {{ ' ' }}</span
-          >
-        </p>
       </template>
       <div v-if="data || showHouseFilter" class="tools filters">
         <RegionalSales v-if="showHouseFilter" :key="accountId" v-model:area="houseArea" houses-only />
@@ -993,6 +1027,12 @@ const changeOptions = computed(() => [{ value: '', label: 'All changes' }, ...co
             {{ tr('Filters') }} {{ filtersOpen ? '−' : '+' }}
           </button>
           <button @click="clear">{{ tr('Reset') }}</button>
+          <template v-if="showCommercialTypes">
+            <button v-for="item in commercialTypes" :key="item.type" class="quick-type"
+              :aria-pressed="filters.type === item.type" @click="filters.type = filters.type === item.type ? '' : item.type">
+              {{ tr(item.label) }}
+            </button>
+          </template>
           <button v-for="chip in propertyChips" :key="chip.key" class="filter-chip"
             :aria-label="tr('Remove ') + chip.label" @click="filters[chip.key] = ''">
             {{ chip.label }} ×
@@ -1011,7 +1051,7 @@ const changeOptions = computed(() => [{ value: '', label: 'All changes' }, ...co
                 { value: 'mapped', label: tr('Mapped') },
                 { value: 'none', label: tr('No pin') },
               ]" />
-            <input v-if="advancedFilters" v-model="filters.min_price" type="number" min="0" :placeholder="tr('Min €')" :aria-label="tr('Minimum price')" />
+            <input v-model="filters.min_price" type="number" min="0" :placeholder="tr('Min €')" :aria-label="tr('Minimum price')" />
             <input
               v-model="filters.max"
               type="number"
@@ -1026,8 +1066,8 @@ const changeOptions = computed(() => [{ value: '', label: 'All changes' }, ...co
               :placeholder="tr('Min m²')"
               :aria-label="tr('Minimum area')"
             />
-            <input v-if="advancedFilters" v-model="filters.max_area" type="number" min="0" :placeholder="tr('Max m²')" :aria-label="tr('Maximum area')" />
-            <input v-if="advancedFilters" v-model="filters.min_rate" type="number" min="0" :placeholder="tr('Min €/m²')" :aria-label="tr('Minimum price per square metre')" />
+            <input v-model="filters.max_area" type="number" min="0" :placeholder="tr('Max m²')" :aria-label="tr('Maximum area')" />
+            <input v-model="filters.min_rate" type="number" min="0" :placeholder="tr('Min €/m²')" :aria-label="tr('Minimum price per square metre')" />
             <input
               v-model="filters.rate"
               type="number"
@@ -1035,7 +1075,7 @@ const changeOptions = computed(() => [{ value: '', label: 'All changes' }, ...co
               :placeholder="tr('Max €/m²')"
               :aria-label="tr('Maximum price per square metre')"
             />
-            <AppSelect v-if="advancedFilters" v-model="filters.vat" :aria-label="tr('VAT terms')"
+            <AppSelect v-model="filters.vat" :aria-label="tr('VAT terms')"
               :options="[
                 { value: '', label: 'All VAT terms' },
                 { value: 'included', label: tr('VAT included') },
@@ -1063,28 +1103,31 @@ const changeOptions = computed(() => [{ value: '', label: 'All changes' }, ...co
           </div>
         </details>
         <NeighborhoodPrices v-if="sale && filters.district" :district="filters.district" :kind="filters.type" :version="data.version" />
-        <div v-if="page === 'overview'" class="metrics">
+        <div v-if="page === 'overview' && summary" class="metrics">
           <button @click="showInventory">
-            <span>{{ tr('Active now') }}</span><strong>{{ active.length }}</strong
-            ><small>{{ data.unplaced ?? 0 }} {{ tr('without pins') }}</small>
+            <span>{{ tr('Latest inventory') }}</span>
+            <strong>{{ formatCount(summary.active) }}</strong>
+            <small>{{ formatCount(summary.unplaced) }} {{ tr('without saved coordinates') }}</small>
           </button>
           <button
-            v-for="metric in counts.filter((c) => ['new', 'cut', 'increase', 'withdrawn', 'relisted'].includes(c.id))"
+            v-for="metric in summary.metrics"
+            :disabled="metric.count == null"
             :key="metric.id"
             @click="activity(metric.id)"
             :data-kind="metric.id"
           >
             <span>{{ tr(metric.name) }}</span
-            ><strong>{{ metric.count }}</strong
-            ><small>{{ tr('View events →') }}</small>
+            ><strong>{{ formatCount(metric.count) }}</strong>
+            <small>{{ metric.count != null ? tr('View events →') : noScans ? tr('No completed scan') :
+              baselineOnly ? tr('Initial scan only') : tr('Count unavailable') }}</small>
           </button>
         </div>
-        <div v-if="page === 'overview' || page === 'activity'" :class="{ columns: page === 'overview' }">
+        <div v-if="eventPage && (page === 'overview' || page === 'activity')" :class="{ columns: page === 'overview' }">
           <section>
             <div class="heading">
               <h2>
                 {{ page === 'overview' ? tr('Latest activity') : filtered.length + tr(' loaded events') }}
-                <small>· {{ filtered.filter((e) => !reviewed.has(e.id)).length }} {{ tr('unread') }}</small>
+                <small v-if="!noScans && !baselineOnly">· {{ filtered.filter((e) => !reviewed.has(e.id)).length }} {{ tr('unread') }}</small>
               </h2>
               <button v-if="page === 'overview'" @click="activity()">{{ tr('All activity →') }}</button>
               <div v-else class="tools">
@@ -1113,7 +1156,7 @@ const changeOptions = computed(() => [{ value: '', label: 'All changes' }, ...co
                 >
                 <span
                   ><OfferPhoto :offer="offer(e)" thumbnail />
-                  <b>{{ tr(category(offer(e))) }} · {{ offer(e).neighborhood || tr('Sofia') }}</b>
+                  <b>{{ typeLabel(category(offer(e))) }} · {{ offer(e).neighborhood || tr('Sofia') }}</b>
                   <small
                     >{{ portalName(e.source) }}
                     {{ mapOffer(offer(e)) ? '' : tr('· No pin') }}</small
@@ -1137,7 +1180,10 @@ const changeOptions = computed(() => [{ value: '', label: 'All changes' }, ...co
                 {{ reviewed.has(e.id) ? '✓' : '●' }}
               </button>
             </div>
-            <p v-if="!visible.length" class="empty">
+            <p v-if="!visible.length && (noScans || baselineOnly)" class="empty">
+              <button @click="showInventory">{{ tr('Browse latest inventory →') }}</button>
+            </p>
+            <p v-else-if="!visible.length" class="empty">
               {{ tr('No matching events in the available scans. Try a longer period or reset filters.') }}
             </p>
             <button v-if="page === 'activity' && pageCursor" :disabled="busy" @click="more">
@@ -1208,7 +1254,7 @@ const changeOptions = computed(() => [{ value: '', label: 'All changes' }, ...co
           :comparing="comparing"
           :comparison-failed="comparisonFailed"
           v-model:compare="compare"
-          :portal-count="analyticsHealth.length"
+          :portal-count="selectedHealth.length"
           @offer="selected = $event"
           @category="filters.type = $event"
           @activity="analyticsActivity"
@@ -1265,8 +1311,8 @@ const changeOptions = computed(() => [{ value: '', label: 'All changes' }, ...co
                 {{ v }}
               </button>
             </template>
-            <small v-if="neighborhoodOverview">{{ data.active ?? '…' }} {{ tr('active offers · Select a neighborhood to view listings') }}</small>
-            <small v-else>{{ inventory ? activeCoverage : changedCoverage }}</small>
+            <small v-if="loadedView && neighborhoodOverview">{{ data.active ?? '…' }} {{ tr('active offers · Select a neighborhood to view listings') }}</small>
+            <small v-else-if="loadedView">{{ inventory ? activeCoverage : changedCoverage }}</small>
           </div>
           <section v-else>
             <div class="heading">
@@ -1304,7 +1350,7 @@ const changeOptions = computed(() => [{ value: '', label: 'All changes' }, ...co
           </section>
           <div :class="{ split: page === 'map' && mode === 'split' }">
             <section v-if="page !== 'map' || mode !== 'map'" ref="resultsPane" class="results">
-              <div v-show="!inPanel || !current">
+              <div v-if="loadedView" v-show="!inPanel || !current">
                 <div class="result-heading">
                   <h2 v-if="neighborhoodOverview">{{ tr('Neighborhood totals') }}</h2>
                   <h2 v-else aria-live="polite">{{ results.length }} {{ tr('loaded offers') }}</h2>
@@ -1313,7 +1359,11 @@ const changeOptions = computed(() => [{ value: '', label: 'All changes' }, ...co
                 <button v-if="split && (neighborhood || picked)" class="map-choice" @click="neighborhood ? chooseNeighborhood('') : resetMapSelection()">
                   {{ neighborhood ? neighborhood + tr(' · All matching listings') : tr('Nearest to selection first') }} ×
                 </button>
-                <p v-if="split && neighborhood && !results.length && !busy" class="foot">{{ tr('No matches in this area with the current filters.') }}</p>
+                <p v-if="!split && !results.length && !busy && !pageCursor" class="empty">
+                  {{ page === 'watchlist' ? tr('No matching listings') : inventory ? tr('No active listings match these filters.') :
+                    noScans ? tr('No scans in this period.') : baselineOnly ? tr('Initial scan only') : tr('No matching events in the available scans. Try a longer period or reset filters.') }}
+                </p>
+                <p v-else-if="split && neighborhood && !results.length && !busy" class="foot">{{ tr('No matches in this area with the current filters.') }}</p>
                 <p v-else-if="split && !neighborhood && !results.length" class="foot">
                   {{ neighborhoodOverview ? tr('Select a neighborhood for all its offers, including those without pins.') : tr('Move the map or zoom out.') }} <button @click="mode = 'list'">{{ tr('All filtered offers') }}</button>
                 </p>
@@ -1327,19 +1377,13 @@ const changeOptions = computed(() => [{ value: '', label: 'All changes' }, ...co
                 >
                   <button class="cardrow" @click="selected = key(o)">
                     <OfferPhoto :offer="o" thumbnail />
-                    <b>{{ tr(category(o)) }} · {{ o.neighborhood || tr('Sofia') }}</b>
-                    <small
-                      >{{ portalName(o.source) }}<template v-if="areaLabel(o)"> · {{ areaLabel(o) }}</template>
-                      {{ mapOffer(o) ? '' : tr('· No pin') }}</small
-                    >
-                    {{ rentLabel(o, sale) }}
+                    <b>{{ typeLabel(category(o)) }} · {{ o.neighborhood || tr('Sofia') }}</b>
+                    <small>{{ portalName(o.source) }}<template v-if="areaLabel(o)"> · {{ areaLabel(o) }}</template></small>
+                    <b>{{ rentLabel(o, sale) }}</b>
+                    <OfferEvidence :offer="o" :market="data" :sale="sale" :now="now" />
                     <small v-if="flags.has(key(o))">{{
                       tr(labels[flags.get(key(o)) as keyof typeof labels])
                     }}</small>
-                    <small
-                      >{{ tr(o.lifecycle ?? '') }}
-                      {{ o.missing_count && o.lifecycle === 'active' ? tr('· Missing from last scan') : '' }}</small
-                    >
                   </button>
                   <button
                     class="icon"
@@ -1381,11 +1425,17 @@ const changeOptions = computed(() => [{ value: '', label: 'All changes' }, ...co
             :inline="inPanel"
             :key="selected + '/' + data.version"
             :offer="current"
+            :market="data"
+            :now="now"
             :details-loading="detailsLoading"
             :selected-event="selectedEvent"
             :sale="sale"
             :events="selectedDetails?.events ?? data.events.filter((e) => key(e) === selected)"
             :starred="prefs.stars.includes(selected)"
+            :follow-up="queue.find(item => item.id === selected)"
+            :follow-up-failed="followUpFailed"
+            @schedule="schedule"
+            @finish="finish"
             :similar="similar.get(selected) ?? []"
             v-model="prefs.notes[selected]"
             @star="toggle(prefs.stars, selected)"
@@ -1481,7 +1531,7 @@ const changeOptions = computed(() => [{ value: '', label: 'All changes' }, ...co
   text-decoration: none;
 }
 .monitor .full-map-link:hover { background: var(--panel); }
-.monitor .full-map-link .material-symbols-outlined { color: var(--accent); font-size: 18px; }
+.monitor .full-map-link svg { color: var(--accent); }
 .monitor nav {
   min-width: 0;
   overflow-x: auto;
@@ -1631,6 +1681,11 @@ const changeOptions = computed(() => [{ value: '', label: 'All changes' }, ...co
   box-shadow: 0 2px 3px #0002;
   min-width: 0;
   text-align: left;
+}
+.monitor .quick-type[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--hover);
 }
 .monitor .metrics button {
   position: relative;
@@ -1820,8 +1875,8 @@ const changeOptions = computed(() => [{ value: '', label: 'All changes' }, ...co
     width: 100%;
   }
   .monitor nav a {
-    padding: 13px 4px;
-    font-size: clamp(11px, 3.25vw, 14px);
+    padding: 13px 3px;
+    font-size: clamp(11px, 3.05vw, 14px);
     flex: 1;
     text-align: center;
   }
@@ -1837,6 +1892,8 @@ const changeOptions = computed(() => [{ value: '', label: 'All changes' }, ...co
   .monitor .metrics button:first-child {
     grid-column: span 2;
     display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
     align-items: center;
     justify-content: space-between;
   }
@@ -1874,7 +1931,7 @@ const changeOptions = computed(() => [{ value: '', label: 'All changes' }, ...co
     width: 100%;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .monitor main > .heading button[aria-label="Refresh"] {
+  .monitor main > .heading button.refresh {
     position: absolute;
     top: 4px;
     right: 0;

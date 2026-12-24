@@ -1,3 +1,4 @@
+import type { SnapshotFields } from '@/api/analytics'
 export const metrics = {
   median: { label: 'Median €/m²', color: '#ffc071' },
   active: { label: 'Active listings', color: '#94bdff' },
@@ -8,7 +9,7 @@ export const metrics = {
   relisted: { label: 'Relisted', color: '#76d1ff' },
 }
 export type Metric = keyof typeof metrics
-export type TimelineRow = { day: string; completed: number } & Record<Metric, number | null>
+export type TimelineRow = { day: string; completed: number; activity?: string } & SnapshotFields & Record<Metric, number | null>
 export type Interval = 'Daily' | 'Weekly' | 'Monthly'
 
 const dayMs = 86400000
@@ -26,7 +27,8 @@ function calendar(rows: TimelineRow[]) {
   for (let time = start; time <= end; time += dayMs) {
     const day = iso(time)
     result.push(byDay.get(day) ?? {
-      day, completed: 0, active: null, median: null, new: null, withdrawn: null, cut: null, increase: null, relisted: null,
+      day, completed: 0, snapshot: 'missing', n: null, observed_at: null, reused: null,
+      active: null, median: null, new: null, withdrawn: null, cut: null, increase: null, relisted: null,
     })
   }
   return result
@@ -51,19 +53,30 @@ export function timeline(rows: TimelineRow[], interval: Interval, previous: Time
   return [...groups.values()]
 }
 
+// Stock points can come from different dates if the newest scan had no priced listings.
+export function snapshotFor(rows: TimelineRow[], metric: Metric) {
+  if (metric !== 'median' && metric !== 'active') return
+  for (let i = rows.length - 1; i >= 0; i--) {
+    if (rows[i]![metric] != null) return rows[i]
+  }
+  return rows.at(-1)
+}
+
 export function summarize(rows: TimelineRow[], metric: Metric, expected = rows.length) {
+  const stock = metric === 'median' || metric === 'active'
+  let partial = false
   let total = 0
   let count = 0
   let latest: number | null = null
   for (const row of rows) {
     const value = row[metric]
     if (value === null) continue
+    if (!stock && row.activity === 'partial') partial = true
     latest = value
     total += value
     count++
   }
-  const stock = metric === 'median' || metric === 'active'
-  return { value: stock ? latest : count ? total : null, partial: count < expected }
+  return { value: stock ? latest : count ? total : null, partial: partial || count < expected }
 }
 
 export function linePath(points: { x: number; y: number | null; partial: boolean }[]) {

@@ -91,8 +91,9 @@
         <LocationComparisonPanel
           v-if="isComparisonOpen" v-show="!isSidebarOpen"
           :pins="comparisonPins"
+          :categories="placeInstances"
+          @retry="retryComparisonPlaces"
           @close="closeComparison"
-          @export="() => {}"
         />
       </div>
     </div>
@@ -356,7 +357,7 @@ async function restoreTools(map: MapLibreMap) {
   const get = (key: string) => field(initialQuery, key);
   clearComparison();
   for (const [lng, lat] of readPoints(get('pins'), 1, 5)) {
-    addComparisonMarker(addComparisonPin(lat, lng), map, comparisonPins.value.length);
+    addComparisonMarker(addComparisonPin(lat, lng), map);
   }
   if (get('compare') === '1') openComparison();
   const area = readPoints(get('area'));
@@ -496,7 +497,7 @@ async function loadMap() {
     } else if (isPinMode.value) {
       if (comparisonPins.value.length < 5) {
         const pin = addComparisonPin(e.lngLat.lat, e.lngLat.lng);
-        addComparisonMarker(pin, map, comparisonPins.value.length);
+        addComparisonMarker(pin, map);
       }
       if (comparisonPins.value.length >= 5) togglePinMode();
     } else if (isAddListingMode.value) {
@@ -510,6 +511,12 @@ async function loadMap() {
 
   // Render loop: sync low-count DOM markers (user-added shops, new shop pin)
   map.on('render', () => syncMarkers(map));
+}
+
+function retryComparisonPlaces() {
+  for (const layer of placeInstances) {
+    if (layer.error && !layer.isLoading) void layer.fetchPlaces();
+  }
 }
 
 onMounted(() => {

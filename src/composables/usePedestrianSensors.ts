@@ -88,7 +88,7 @@ export function usePedestrianSensors() {
                     <div style="font-family:system-ui,sans-serif;min-width:180px;color:#0f172a">
                         <h3 style="margin:0 0 8px;border-bottom:1px solid #e2e8f0;padding-bottom:6px;font-size:15px;color:#1e293b">
                             <span class="material-symbols-outlined" style="font-size:15px;vertical-align:middle;margin-right:4px">directions_walk</span>
-                            Sensor ${p.device_id}
+                            ${tr('Sensor')} ${p.device_id}
                         </h3>
                         <div style="display:flex;flex-direction:column;gap:4px;font-size:13px">
                             <div><strong>${tr('Total:')}</strong> ${total} ${tr('pedestrians')}</div>
@@ -97,6 +97,7 @@ export function usePedestrianSensors() {
                                 <span>${tr('Right:')} ${right}</span>
                             </div>
                             <div style="color:#64748b;font-size:12px">${readings} ${tr('readings')}</div>
+                            <small>${tr('Historical sensor totals across recorded readings.')}</small>
                         </div>
                     </div>
                 `)

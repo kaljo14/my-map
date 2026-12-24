@@ -54,3 +54,18 @@ test('sparse custom links cannot expand the timeline to millions of rows', () =>
   const groups = timeline([row('1900-01-01'), row('9999-12-30')], 'Daily')
   assert.equal(groups.length, 2)
 })
+
+test('aggregates attribute each stock metric to its own last eligible sample and flag partial event counts', async () => {
+  const { snapshotFor } = await import('../src/components/monitor/marketTimeline.ts')
+  const days = [
+    { ...row('2026-03-26'), n: 10 },
+    { ...row('2026-03-27'), n: 0, median: null, active: 0, activity: 'partial' },
+  ]
+  assert.equal(snapshotFor(days, 'median').day, '2026-03-26')
+  assert.equal(snapshotFor(days, 'active').day, '2026-03-27')
+  assert.equal(snapshotFor(days, 'cut'), undefined)
+  assert.deepEqual(summarize(days, 'cut'), { value: 0, partial: true })
+  assert.deepEqual(summarize(days, 'active'), { value: 0, partial: false })
+  const gap = { ...row('2026-03-28'), active: null, median: null, snapshot: 'sparse' }
+  assert.equal(snapshotFor([gap], 'median').snapshot, 'sparse')
+})

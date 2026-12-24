@@ -61,7 +61,7 @@ export function useFootTrafficLayer() {
             const feat = e.features?.[0];
             if (!feat) return;
             const p = feat.properties;
-            const hourly = Number(p.predicted_hourly ?? 0);
+            const hourly = p.predicted_hourly == null ? NaN : Number(p.predicted_hourly);
             const integration = Number(p.integration ?? 0);
             const neighborhood = p.neighborhood ?? 'N/A';
 
@@ -71,7 +71,8 @@ export function useFootTrafficLayer() {
                 .setHTML(popupWrap(`
                     ${popupHeader('directions_walk', 'Predicted Foot Traffic')}
                     <div style="display:flex;flex-direction:column;gap:6px;font-size:13px">
-                        <div><strong>${tr('Est. pedestrians/hr:')}</strong> ${hourly.toLocaleString()}</div>
+                        <div><strong>${tr('Est. pedestrians/hr:')}</strong> ${Number.isFinite(hourly) ? hourly.toLocaleString() : tr('No data')}</div>
+                        <small>${tr('Street estimate based on July 2024 sensor data from Lozenets.')}</small>
                         <div><strong>${tr('Integration:')}</strong> ${integration.toFixed(2)}</div>
                         <div><strong>${tr('Neighborhood:')}</strong> ${neighborhood}</div>
                     </div>

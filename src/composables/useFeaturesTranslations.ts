@@ -61,7 +61,7 @@ const translations: Record<'en' | 'bg', FeaturesTranslations> = {
         hue: 25,
         title: 'Competitor Mapping',
         description:
-          'See every business in your category plotted on a live, interactive map. Instantly identify saturated zones and underserved neighborhoods where your business could thrive.',
+          'See where Lonctus has recorded businesses across four categories in Sofia. Coverage varies by area and category.',
         tags: [
           { icon: 'content_cut', label: 'Barbershops' },
           { icon: 'fitness_center', label: 'Gyms' },
@@ -81,8 +81,8 @@ const translations: Record<'en' | 'bg', FeaturesTranslations> = {
           },
           {
             icon: 'filter_alt',
-            title: 'Advanced filtering',
-            desc: 'Filter by minimum rating, review count, price range, and specific services offered. For grocery stores, filter by chain to focus on big-chain vs. independent competition.',
+            title: 'Grocery chain filters',
+            desc: 'The grocery layer starts with tagged chains. Choose individual chains to narrow the map.',
           },
           {
             icon: 'info',
@@ -123,7 +123,7 @@ const translations: Record<'en' | 'bg', FeaturesTranslations> = {
           {
             icon: 'apartment',
             title: 'Residential load & typology',
-            desc: 'Distinguish between high-rise residential blocks and low-density housing areas. Residential typology helps predict foot traffic patterns and customer profiles.',
+            desc: 'Compare the types of residential buildings around your candidate sites.',
           },
         ],
       },
@@ -134,7 +134,7 @@ const translations: Record<'en' | 'bg', FeaturesTranslations> = {
         hue: 140,
         title: 'Opportunity Zones',
         description:
-          'The analysis engine cross-references competitor density against population data to surface zones where demand outstrips supply. Stop guessing — let data show you where the gaps are.',
+          'Explore business locations, transit stops and population patterns. Check local demand in person before choosing a site.',
         tags: [
           { icon: 'local_fire_department', label: 'Heatmap' },
           { icon: 'grid_view', label: 'Analysis Grid' },
@@ -144,22 +144,22 @@ const translations: Record<'en' | 'bg', FeaturesTranslations> = {
           {
             icon: 'thermostat',
             title: 'Opportunity heatmap',
-            desc: 'A heat-gradient overlay highlights areas with the best ratio of population to existing businesses. Switch between barbershop and gym categories to see different opportunity landscapes.',
+            desc: 'Compare the map index for each category alongside the underlying business and transit layers.',
           },
           {
             icon: 'grid_4x4',
             title: 'Analysis grid',
-            desc: 'A men-per-shop metric grid shows exactly how many potential customers each existing business serves. High ratios mean underserved areas — prime opportunities for new entrants.',
+            desc: 'The grid compares male residents and recorded barbershops in each cell. The ratio gives context for comparing areas.',
           },
           {
             icon: 'palette',
             title: 'Color-coded scoring',
-            desc: 'Continuous color interpolation from cool (oversaturated) to warm (high opportunity) makes it instant to visually scan the city for the best zones.',
+            desc: 'Use colors to compare relative values. The index cannot predict revenue or demand.',
           },
           {
             icon: 'compare',
             title: 'Category switching',
-            desc: 'Toggle between business categories to compare opportunity landscapes. An area saturated with barbershops might be completely underserved for gyms.',
+            desc: 'Switch between barbershop and gym data to explore the two categories separately.',
           },
         ],
       },
@@ -201,7 +201,7 @@ const translations: Record<'en' | 'bg', FeaturesTranslations> = {
           {
             icon: 'directions_walk',
             title: 'Pedestrian syntax',
-            desc: 'A unique layer showing pedestrian flow patterns by neighborhood with adjustable thresholds. Higher pedestrian syntax scores mean more natural foot traffic for walk-in businesses.',
+            desc: 'Compare how well each street connects to the surrounding pedestrian network.',
           },
           {
             icon: 'medical_services',
@@ -238,7 +238,7 @@ const translations: Record<'en' | 'bg', FeaturesTranslations> = {
           {
             icon: 'train',
             title: 'Metro catchment zones',
-            desc: 'Two radius overlays (800m and 1200m+) show the walkable catchment area around every metro station. Being inside a metro catchment zone is a major foot-traffic advantage.',
+            desc: 'Explore metro coverage at 800 m and 1,200 m. Check entrances, crossings and walking routes separately.',
           },
           {
             icon: 'route',
@@ -253,7 +253,7 @@ const translations: Record<'en' | 'bg', FeaturesTranslations> = {
           {
             icon: 'railway_alert',
             title: 'Railway stations',
-            desc: 'Railway station locations mark high-traffic intermodal hubs. Being near a rail station adds an extra layer of accessibility beyond metro and bus.',
+            desc: 'Locate railway stations near a candidate site and check connections to other types of transport.',
           },
         ],
       },
@@ -264,32 +264,32 @@ const translations: Record<'en' | 'bg', FeaturesTranslations> = {
         hue: 40,
         title: 'Location Comparison',
         description:
-          'Drop candidate locations on the map and compare them side-by-side across multiple data dimensions. Make your final decision with confidence, backed by quantified metrics.',
+          'Compare the businesses recorded within 500 m of two to five places on the map.',
         tags: [
           { icon: 'push_pin', label: 'Pin Mode' },
-          { icon: 'leaderboard', label: 'Scoring' },
+          { icon: 'straighten', label: 'Distances' },
           { icon: 'table_chart', label: 'Metrics' },
         ],
         capabilities: [
           {
             icon: 'add_location',
             title: 'Pin candidate locations',
-            desc: 'Enter comparison mode and click anywhere on the map to drop pins at your candidate locations. Each pin is numbered and labeled for easy reference.',
+            desc: 'Open Tools, choose Location Comparison and drop numbered pins on the map.',
           },
           {
             icon: 'bar_chart',
-            title: 'Multi-dimensional scoring',
-            desc: 'Each pinned location is scored across foot traffic potential, competition density, transit accessibility, demographics, rent value, and overall composite score.',
+            title: 'Nearby businesses',
+            desc: 'Compare counts of grocery stores, barbershops, gyms and car washes marked operational in the database. The counts use all records regardless of map filters. Coverage may be incomplete.',
           },
           {
             icon: 'view_column',
-            title: 'Side-by-side comparison',
-            desc: 'The comparison panel displays all pinned locations in parallel columns with metric bars. Instantly see which location wins on each dimension.',
+            title: 'Distances and dates',
+            desc: 'Expand a pin to check nearby business names, approximate straight-line distances and observation dates where available.',
           },
           {
-            icon: 'delete',
-            title: 'Flexible management',
-            desc: 'Add, remove, and re-pin locations freely. The comparison updates in real time as you adjust your candidate list.',
+            icon: 'link',
+            title: 'Revisit a comparison',
+            desc: 'The map link keeps the coordinates of the pins. Opening the link loads the available place records at that time.',
           },
         ],
       },
@@ -300,7 +300,7 @@ const translations: Record<'en' | 'bg', FeaturesTranslations> = {
         hue: 160,
         title: 'Area Analysis Tool',
         description:
-          'Draw a custom polygon on the map to define your area of interest. Lonctus calculates detailed metrics for everything inside your selection — competitor count, population, opportunity score, and more.',
+          'Draw a polygon to summarize businesses in the layers you have turned on.',
         tags: [
           { icon: 'pentagon', label: 'Polygon Draw' },
           { icon: 'calculate', label: 'Metrics' },
@@ -310,22 +310,22 @@ const translations: Record<'en' | 'bg', FeaturesTranslations> = {
           {
             icon: 'gesture',
             title: 'Freeform polygon drawing',
-            desc: 'Click to place vertices and define any shape. The tool supports complex polygons to match real neighborhoods, commercial zones, or your personal search radius.',
+            desc: 'Select at least three points around a block or neighborhood and finish drawing.',
           },
           {
             icon: 'summarize',
-            title: 'Instant area metrics',
-            desc: 'Once drawn, the analysis panel shows competitor count by category, estimated population, population density, and an opportunity score for the selected area.',
+            title: 'Category summary',
+            desc: 'Check counts, average ratings where available and up to four top-rated places in each visible category.',
           },
           {
             icon: 'filter_alt',
             title: 'Filtered results',
-            desc: 'Businesses inside your polygon are automatically filtered and displayed. See exactly which competitors operate within your defined zone.',
+            desc: 'Layer and chain filters affect the results. A blank selection can mean that the relevant layer is off.',
           },
           {
             icon: 'refresh',
             title: 'Redraw anytime',
-            desc: 'Clear and redraw as many times as you need. Quickly test different neighborhood boundaries to find the optimal catchment area for your business.',
+            desc: 'Clear your selection and draw a different boundary to explore another area.',
           },
         ],
       },
@@ -351,7 +351,7 @@ const translations: Record<'en' | 'bg', FeaturesTranslations> = {
           {
             icon: 'directions_walk',
             title: 'Pedestrian walkability network',
-            desc: 'The Walk Score network layer visualizes pedestrian-friendly streets and paths. High walkability correlates with foot traffic — the lifeblood of retail and service businesses.',
+            desc: 'Inspect the pedestrian network around each location and check access on foot during a site visit.',
           },
           {
             icon: 'travel_explore',
@@ -372,7 +372,7 @@ const translations: Record<'en' | 'bg', FeaturesTranslations> = {
         hue: 15,
         title: 'Predicted Foot Traffic',
         description:
-          'See estimated pedestrians per hour on every street in Sofia. Built by calibrating real radar-sensor counts against city-wide space syntax analysis, this layer turns abstract connectivity scores into actionable foot-traffic numbers grounded in measured data.',
+          'Compare modeled pedestrian flow along mapped streets with historical counts at individual sensors. Conditions at a shop entrance can differ.',
         tags: [
           { icon: 'sensors', label: 'Radar Sensors' },
           { icon: 'route', label: 'Space Syntax' },
@@ -382,28 +382,28 @@ const translations: Record<'en' | 'bg', FeaturesTranslations> = {
         capabilities: [
           {
             icon: 'sensors',
-            title: 'Sensor-calibrated predictions',
-            desc: '36 radar sensors from the GATE Institute City Living Lab in the Lozenets district of Sofia measure real pedestrian counts at 10-minute intervals. These ground-truth measurements anchor the prediction model, providing the baseline for what actual foot traffic looks like on monitored streets.',
+            title: 'Historical measurements',
+            desc: 'The initial model used July 2024 readings from 36 radar sensors in Lozenets. This sample covers a limited area and season.',
           },
           {
             icon: 'route',
-            title: 'Space syntax integration scores',
-            desc: "Pedestrian space syntax data from SofiaPlan covers all 305,000+ street segments in Sofia. The integration score measures how well-connected each street is within the city's walking network \u2014 higher scores mean more people naturally pass through. This is the spatial backbone of the prediction.",
+            title: 'Street connectivity',
+            desc: 'SofiaPlan provides a measure of how each street segment connects to the pedestrian network.',
           },
           {
             icon: 'tune',
-            title: 'Percentile-anchored calibration',
-            desc: 'Each street segment is ranked by its integration score across all of Sofia. The sensor data calibrates the scale: streets at the 90th percentile (where most sensors are located) map to ~38 pedestrians/hour, while less connected streets scale proportionally downward. A power-curve formula converts raw percentiles into predicted hourly counts.',
+            title: 'Hourly estimates',
+            desc: 'The model ranks street segments by connectivity and converts their relative position into estimated pedestrians per hour.',
           },
           {
             icon: 'local_fire_department',
-            title: 'Opportunity score integration',
-            desc: 'Predicted foot traffic feeds directly into the opportunity heatmap. Each grid cell receives a foot-traffic bonus (0\u201330 points) based on the nearest street segment\u2019s predicted count, added alongside transit accessibility and competition penalty. Higher foot traffic means higher opportunity scores.',
+            title: 'Check at opening hours',
+            desc: 'Count passersby at the actual entrance on several days and at the times your business would be open.',
           },
           {
             icon: 'footprint',
-            title: 'Ultimate Foot Traffic model',
-            desc: 'An enhanced prediction layer that goes beyond space syntax alone. It combines four weighted signals using a geometric mean: street network connectivity (50%), residential population density within 200m from NSI census data (25%), POI attraction within 150m \u2014 weighted by category with supermarkets at 5\u00d7, restaurants at 3\u00d7, and shops at 2\u00d7 plus Google Places review volume (15%), and transit stop proximity within 300m (10%). Click any street segment to see the breakdown of all four sub-scores as percentile bars.',
+            title: 'Combined model',
+            desc: 'A second model combines street connectivity, residential population, nearby places and transit access. The bars show the relative position of each factor among street segments.',
           },
         ],
       },
@@ -436,7 +436,7 @@ const translations: Record<'en' | 'bg', FeaturesTranslations> = {
         hue: 25,
         title: '\u041a\u0430\u0440\u0442\u043e\u0433\u0440\u0430\u0444\u0438\u0440\u0430\u043d\u0435 \u043d\u0430 \u043a\u043e\u043d\u043a\u0443\u0440\u0435\u043d\u0442\u0438',
         description:
-          '\u0412\u0438\u0436\u0442\u0435 \u0432\u0441\u0435\u043a\u0438 \u0431\u0438\u0437\u043d\u0435\u0441 \u043e\u0442 \u0432\u0430\u0448\u0430\u0442\u0430 \u043a\u0430\u0442\u0435\u0433\u043e\u0440\u0438\u044f \u043d\u0430 \u0436\u0438\u0432\u0430 \u0438\u043d\u0442\u0435\u0440\u0430\u043a\u0442\u0438\u0432\u043d\u0430 \u043a\u0430\u0440\u0442\u0430. \u041d\u0435\u0437\u0430\u0431\u0430\u0432\u043d\u043e \u0438\u0434\u0435\u043d\u0442\u0438\u0444\u0438\u0446\u0438\u0440\u0430\u0439\u0442\u0435 \u043d\u0430\u0441\u0438\u0442\u0435\u043d\u0438 \u0437\u043e\u043d\u0438 \u0438 \u043d\u0435\u043e\u0431\u0441\u043b\u0443\u0436\u0435\u043d\u0438 \u043a\u0432\u0430\u0440\u0442\u0430\u043b\u0438, \u043a\u044a\u0434\u0435\u0442\u043e \u0431\u0438\u0437\u043d\u0435\u0441\u044a\u0442 \u0432\u0438 \u043c\u043e\u0436\u0435 \u0434\u0430 \u043f\u0440\u043e\u0446\u044a\u0444\u0442\u0438.',
+          'Вижте къде в София има обекти от четири категории в базата на Lonctus. Покритието се различава по райони и категории.',
         tags: [
           { icon: 'content_cut', label: '\u0411\u0440\u044a\u0441\u043d\u0430\u0440\u043d\u0438\u0446\u0438' },
           { icon: 'fitness_center', label: '\u0424\u0438\u0442\u043d\u0435\u0441\u0438' },
@@ -456,8 +456,8 @@ const translations: Record<'en' | 'bg', FeaturesTranslations> = {
           },
           {
             icon: 'filter_alt',
-            title: '\u0420\u0430\u0437\u0448\u0438\u0440\u0435\u043d\u043e \u0444\u0438\u043b\u0442\u0440\u0438\u0440\u0430\u043d\u0435',
-            desc: '\u0424\u0438\u043b\u0442\u0440\u0438\u0440\u0430\u0439\u0442\u0435 \u043f\u043e \u043c\u0438\u043d\u0438\u043c\u0430\u043b\u043d\u0430 \u043e\u0446\u0435\u043d\u043a\u0430, \u0431\u0440\u043e\u0439 \u0440\u0435\u0432\u044e\u0442\u0430, \u0446\u0435\u043d\u043e\u0432\u0438 \u0434\u0438\u0430\u043f\u0430\u0437\u043e\u043d \u0438 \u043f\u0440\u0435\u0434\u043b\u0430\u0433\u0430\u043d\u0438 \u0443\u0441\u043b\u0443\u0433\u0438. \u0417\u0430 \u0445\u0440\u0430\u043d\u0438\u0442\u0435\u043b\u043d\u0438 \u043c\u0430\u0433\u0430\u0437\u0438\u043d\u0438 \u2014 \u0444\u0438\u043b\u0442\u0440\u0438\u0440\u0430\u0439\u0442\u0435 \u043f\u043e \u0432\u0435\u0440\u0438\u0433\u0430.',
+            title: 'Филтри по търговски вериги',
+            desc: 'Слоят за хранителни магазини показва обекти с отбелязана верига. Изберете отделни вериги, за да ограничите резултатите.',
           },
           {
             icon: 'info',
@@ -498,7 +498,7 @@ const translations: Record<'en' | 'bg', FeaturesTranslations> = {
           {
             icon: 'apartment',
             title: '\u0416\u0438\u043b\u0438\u0449\u043d\u0430 \u043d\u0430\u0442\u043e\u0432\u0430\u0440\u0435\u043d\u043e\u0441\u0442 \u0438 \u0442\u0438\u043f\u043e\u043b\u043e\u0433\u0438\u044f',
-            desc: '\u0420\u0430\u0437\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u0442\u0435 \u0432\u0438\u0441\u043e\u043a\u043e\u0435\u0442\u0430\u0436\u043d\u0438 \u0436\u0438\u043b\u0438\u0449\u043d\u0438 \u0431\u043b\u043e\u043a\u043e\u0432\u0435 \u043e\u0442 \u043d\u0438\u0441\u043a\u043e\u043f\u043b\u044a\u0442\u043d\u0430 \u0437\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0430. \u0416\u0438\u043b\u0438\u0449\u043d\u0430\u0442\u0430 \u0442\u0438\u043f\u043e\u043b\u043e\u0433\u0438\u044f \u043f\u043e\u043c\u0430\u0433\u0430 \u0434\u0430 \u043f\u0440\u0435\u0434\u0432\u0438\u0434\u0438\u0442\u0435 \u043c\u043e\u0434\u0435\u043b\u0438 \u043d\u0430 \u043f\u0435\u0448\u0435\u0445\u043e\u0434\u0435\u043d \u0442\u0440\u0430\u0444\u0438\u043a.',
+            desc: 'Сравнете видовете жилищни сгради около избраните места.',
           },
         ],
       },
@@ -509,7 +509,7 @@ const translations: Record<'en' | 'bg', FeaturesTranslations> = {
         hue: 140,
         title: '\u0417\u043e\u043d\u0438 \u0441 \u0432\u044a\u0437\u043c\u043e\u0436\u043d\u043e\u0441\u0442\u0438',
         description:
-          '\u0410\u043d\u0430\u043b\u0438\u0442\u0438\u0447\u043d\u0438\u044f\u0442 \u0434\u0432\u0438\u0433\u0430\u0442\u0435\u043b \u043a\u0440\u044a\u0441\u0442\u043e\u0441\u0432\u0430 \u043f\u043b\u044a\u0442\u043d\u043e\u0441\u0442\u0442\u0430 \u043d\u0430 \u043a\u043e\u043d\u043a\u0443\u0440\u0435\u043d\u0442\u0438\u0442\u0435 \u0441 \u0434\u0435\u043c\u043e\u0433\u0440\u0430\u0444\u0441\u043a\u0438 \u0434\u0430\u043d\u043d\u0438, \u0437\u0430 \u0434\u0430 \u043f\u043e\u043a\u0430\u0436\u0435 \u0437\u043e\u043d\u0438\u0442\u0435, \u043a\u044a\u0434\u0435\u0442\u043e \u0442\u044a\u0440\u0441\u0435\u043d\u0435\u0442\u043e \u043d\u0430\u0434\u0432\u0438\u0448\u0430\u0432\u0430 \u043f\u0440\u0435\u0434\u043b\u0430\u0433\u0430\u043d\u0435\u0442\u043e.',
+          'Разгледайте обектите, спирките и разпределението на населението. Проверете търсенето при посещение на района.',
         tags: [
           { icon: 'local_fire_department', label: '\u0422\u043e\u043f\u043b\u0438\u043d\u043d\u0430 \u043a\u0430\u0440\u0442\u0430' },
           { icon: 'grid_view', label: '\u0410\u043d\u0430\u043b\u0438\u0442\u0438\u0447\u043d\u0430 \u043c\u0440\u0435\u0436\u0430' },
@@ -519,22 +519,22 @@ const translations: Record<'en' | 'bg', FeaturesTranslations> = {
           {
             icon: 'thermostat',
             title: '\u0422\u043e\u043f\u043b\u0438\u043d\u043d\u0430 \u043a\u0430\u0440\u0442\u0430 \u043d\u0430 \u0432\u044a\u0437\u043c\u043e\u0436\u043d\u043e\u0441\u0442\u0438',
-            desc: '\u0413\u0440\u0430\u0434\u0438\u0435\u043d\u0442\u043d\u043e \u043f\u043e\u043a\u0440\u0438\u0442\u0438\u0435 \u043f\u043e\u0434\u0447\u0435\u0440\u0442\u0430\u0432\u0430 \u0437\u043e\u043d\u0438\u0442\u0435 \u0441 \u043d\u0430\u0439-\u0434\u043e\u0431\u0440\u043e \u0441\u044a\u043e\u0442\u043d\u043e\u0448\u0435\u043d\u0438\u0435 \u043d\u0430\u0441\u0435\u043b\u0435\u043d\u0438\u0435/\u0431\u0438\u0437\u043d\u0435\u0441\u0438. \u041f\u0440\u0435\u0432\u043a\u043b\u044e\u0447\u0432\u0430\u0439\u0442\u0435 \u043c\u0435\u0436\u0434\u0443 \u0431\u0440\u044a\u0441\u043d\u0430\u0440\u043d\u0438\u0446\u0438 \u0438 \u0444\u0438\u0442\u043d\u0435\u0441\u0438 \u0437\u0430 \u0440\u0430\u0437\u043b\u0438\u0447\u043d\u0438 \u043f\u0435\u0439\u0437\u0430\u0436\u0438.',
+            desc: 'Сравнете индекса за всяка категория с данните от слоевете за обекти и транспорт.',
           },
           {
             icon: 'grid_4x4',
             title: '\u0410\u043d\u0430\u043b\u0438\u0442\u0438\u0447\u043d\u0430 \u043c\u0440\u0435\u0436\u0430',
-            desc: '\u041c\u0440\u0435\u0436\u0430 \u043c\u044a\u0436\u0435-\u043d\u0430-\u043e\u0431\u0435\u043a\u0442 \u043f\u043e\u043a\u0430\u0437\u0432\u0430 \u043a\u043e\u043b\u043a\u043e \u043f\u043e\u0442\u0435\u043d\u0446\u0438\u0430\u043b\u043d\u0438 \u043a\u043b\u0438\u0435\u043d\u0442\u0438 \u043e\u0431\u0441\u043b\u0443\u0436\u0432\u0430 \u0432\u0441\u0435\u043a\u0438 \u0441\u044a\u0449\u0435\u0441\u0442\u0432\u0443\u0432\u0430\u0449 \u0431\u0438\u0437\u043d\u0435\u0441. \u0412\u0438\u0441\u043e\u043a\u0438\u0442\u0435 \u0441\u044a\u043e\u0442\u043d\u043e\u0448\u0435\u043d\u0438\u044f \u043e\u0437\u043d\u0430\u0447\u0430\u0432\u0430\u0442 \u043d\u0435\u043e\u0431\u0441\u043b\u0443\u0436\u0435\u043d\u0438 \u0437\u043e\u043d\u0438.',
+            desc: 'Мрежата съпоставя броя на мъжете и на регистрираните бръснарници във всяка клетка. Използвайте съотношението за сравнение на райони.',
           },
           {
             icon: 'palette',
             title: '\u0426\u0432\u0435\u0442\u043d\u043e \u043a\u043e\u0434\u0438\u0440\u0430\u043d\u043e \u043e\u0446\u0435\u043d\u044f\u0432\u0430\u043d\u0435',
-            desc: '\u041d\u0435\u043f\u0440\u0435\u043a\u044a\u0441\u043d\u0430\u0442\u0430 \u0446\u0432\u0435\u0442\u043e\u0432\u0430 \u0438\u043d\u0442\u0435\u0440\u043f\u043e\u043b\u0430\u0446\u0438\u044f \u043e\u0442 \u0445\u043b\u0430\u0434\u043d\u043e (\u043f\u0440\u0435\u043d\u0430\u0441\u0438\u0442\u0435\u043d\u043e) \u0434\u043e \u0442\u043e\u043f\u043b\u043e (\u0432\u0438\u0441\u043e\u043a\u0430 \u0432\u044a\u0437\u043c\u043e\u0436\u043d\u043e\u0441\u0442) \u0437\u0430 \u043c\u0438\u0433\u043d\u043e\u0432\u0435\u043d\u043e \u0432\u0438\u0437\u0443\u0430\u043b\u043d\u043e \u0441\u043a\u0430\u043d\u0438\u0440\u0430\u043d\u0435 \u043d\u0430 \u0433\u0440\u0430\u0434\u0430.',
+            desc: 'Цветовете помагат да сравните стойностите. Индексът не предвижда оборот или търсене.',
           },
           {
             icon: 'compare',
             title: '\u041f\u0440\u0435\u0432\u043a\u043b\u044e\u0447\u0432\u0430\u043d\u0435 \u043f\u043e \u043a\u0430\u0442\u0435\u0433\u043e\u0440\u0438\u044f',
-            desc: '\u0421\u0440\u0430\u0432\u043d\u0435\u0442\u0435 \u0440\u0430\u0437\u043b\u0438\u0447\u043d\u0438 \u043f\u0435\u0439\u0437\u0430\u0436\u0438 \u043d\u0430 \u0432\u044a\u0437\u043c\u043e\u0436\u043d\u043e\u0441\u0442\u0438. \u0417\u043e\u043d\u0430 \u043d\u0430\u0441\u0438\u0442\u0435\u043d\u0430 \u0441 \u0431\u0440\u044a\u0441\u043d\u0430\u0440\u043d\u0438\u0446\u0438 \u043c\u043e\u0436\u0435 \u0434\u0430 \u0435 \u043d\u0430\u043f\u044a\u043b\u043d\u043e \u043d\u0435\u043e\u0431\u0441\u043b\u0443\u0436\u0435\u043d\u0430 \u0437\u0430 \u0444\u0438\u0442\u043d\u0435\u0441\u0438.',
+            desc: 'Превключвайте между данните за бръснарници и фитнеси, за да разгледате двете категории поотделно.',
           },
         ],
       },
@@ -576,7 +576,7 @@ const translations: Record<'en' | 'bg', FeaturesTranslations> = {
           {
             icon: 'directions_walk',
             title: '\u041f\u0435\u0448\u0435\u0445\u043e\u0434\u0435\u043d \u0441\u0438\u043d\u0442\u0430\u043a\u0441\u0438\u0441',
-            desc: '\u0423\u043d\u0438\u043a\u0430\u043b\u0435\u043d \u0441\u043b\u043e\u0439 \u0437\u0430 \u043c\u043e\u0434\u0435\u043b\u0438 \u043d\u0430 \u043f\u0435\u0448\u0435\u0445\u043e\u0434\u0435\u043d \u043f\u043e\u0442\u043e\u043a \u043f\u043e \u043a\u0432\u0430\u0440\u0442\u0430\u043b \u0441 \u0440\u0435\u0433\u0443\u043b\u0438\u0440\u0443\u0435\u043c\u0438 \u043f\u0440\u0430\u0433\u043e\u0432\u0435. \u041f\u043e-\u0432\u0438\u0441\u043e\u043a \u0440\u0435\u0437\u0443\u043b\u0442\u0430\u0442 \u043e\u0437\u043d\u0430\u0447\u0430\u0432\u0430 \u043f\u043e\u0432\u0435\u0447\u0435 \u0435\u0441\u0442\u0435\u0441\u0442\u0432\u0435\u043d \u043f\u0435\u0448\u0435\u0445\u043e\u0434\u0435\u043d \u0442\u0440\u0430\u0444\u0438\u043a.',
+            desc: 'Сравнете свързаността на улиците с околната пешеходна мрежа.',
           },
           {
             icon: 'medical_services',
@@ -613,7 +613,7 @@ const translations: Record<'en' | 'bg', FeaturesTranslations> = {
           {
             icon: 'train',
             title: '\u0417\u043e\u043d\u0438 \u043d\u0430 \u043c\u0435\u0442\u0440\u043e \u043e\u0431\u0445\u0432\u0430\u0442',
-            desc: '\u0414\u0432\u0430 \u0440\u0430\u0434\u0438\u0443\u0441\u0430 (800\u043c \u0438 1200\u043c+) \u043f\u043e\u043a\u0430\u0437\u0432\u0430\u0442 \u043f\u0435\u0448\u0435\u0445\u043e\u0434\u043d\u0430\u0442\u0430 \u0437\u043e\u043d\u0430 \u043e\u043a\u043e\u043b\u043e \u0432\u0441\u044f\u043a\u0430 \u043c\u0435\u0442\u0440\u043e \u0441\u0442\u0430\u043d\u0446\u0438\u044f.',
+            desc: 'Вижте обхвата на метрото при 800 м и 1200 м. Проверете входовете, пресичанията и пешеходните маршрути отделно.',
           },
           {
             icon: 'route',
@@ -628,7 +628,7 @@ const translations: Record<'en' | 'bg', FeaturesTranslations> = {
           {
             icon: 'railway_alert',
             title: '\u0416\u041f \u0433\u0430\u0440\u0438',
-            desc: '\u041c\u0435\u0441\u0442\u043e\u043f\u043e\u043b\u043e\u0436\u0435\u043d\u0438\u044f\u0442\u0430 \u043d\u0430 \u0416\u041f \u0433\u0430\u0440\u0438 \u043c\u0430\u0440\u043a\u0438\u0440\u0430\u0442 \u0432\u044a\u0437\u043b\u0438 \u0441 \u0432\u0438\u0441\u043e\u043a \u0442\u0440\u0430\u0444\u0438\u043a, \u0434\u043e\u0431\u0430\u0432\u044f\u0449\u0438 \u0434\u043e\u043f\u044a\u043b\u043d\u0438\u0442\u0435\u043b\u043d\u043e \u043d\u0438\u0432\u043e \u043d\u0430 \u0434\u043e\u0441\u0442\u044a\u043f\u043d\u043e\u0441\u0442.',
+            desc: 'Намерете гарите около избраното място и проверете връзките с други видове транспорт.',
           },
         ],
       },
@@ -639,32 +639,32 @@ const translations: Record<'en' | 'bg', FeaturesTranslations> = {
         hue: 40,
         title: '\u0421\u0440\u0430\u0432\u043d\u0435\u043d\u0438\u0435 \u043d\u0430 \u043b\u043e\u043a\u0430\u0446\u0438\u0438',
         description:
-          '\u041f\u043e\u0441\u0442\u0430\u0432\u0435\u0442\u0435 \u043a\u0430\u043d\u0434\u0438\u0434\u0430\u0442-\u043b\u043e\u043a\u0430\u0446\u0438\u0438 \u0438 \u0433\u0438 \u0441\u0440\u0430\u0432\u043d\u0435\u0442\u0435 \u0435\u0434\u043d\u0430 \u0434\u043e \u0434\u0440\u0443\u0433\u0430 \u043f\u043e \u043c\u043d\u043e\u0436\u0435\u0441\u0442\u0432\u043e \u0438\u0437\u043c\u0435\u0440\u0435\u043d\u0438\u044f. \u0412\u0437\u0435\u043c\u0435\u0442\u0435 \u0444\u0438\u043d\u0430\u043b\u043d\u043e\u0442\u043e \u0440\u0435\u0448\u0435\u043d\u0438\u0435 \u0441 \u0443\u0432\u0435\u0440\u0435\u043d\u043e\u0441\u0442.',
+          'Сравнете обектите, регистрирани в радиус от 500 м около две до пет точки на картата.',
         tags: [
           { icon: 'push_pin', label: '\u0420\u0435\u0436\u0438\u043c \u043c\u0430\u0440\u043a\u0435\u0440\u0438' },
-          { icon: 'leaderboard', label: '\u041e\u0446\u0435\u043d\u044f\u0432\u0430\u043d\u0435' },
+          { icon: 'straighten', label: 'Разстояния' },
           { icon: 'table_chart', label: '\u041c\u0435\u0442\u0440\u0438\u043a\u0438' },
         ],
         capabilities: [
           {
             icon: 'add_location',
-            title: '\u041c\u0430\u0440\u043a\u0438\u0440\u0430\u043d\u0435 \u043d\u0430 \u043a\u0430\u043d\u0434\u0438\u0434\u0430\u0442-\u043b\u043e\u043a\u0430\u0446\u0438\u0438',
-            desc: '\u0412\u043b\u0435\u0437\u0442\u0435 \u0432 \u0440\u0435\u0436\u0438\u043c \u0437\u0430 \u0441\u0440\u0430\u0432\u043d\u0435\u043d\u0438\u0435 \u0438 \u043a\u043b\u0438\u043a\u043d\u0435\u0442\u0435 \u043d\u0430\u0432\u0441\u044f\u043a\u044a\u0434\u0435 \u0432\u044a\u0440\u0445\u0443 \u043a\u0430\u0440\u0442\u0430\u0442\u0430, \u0437\u0430 \u0434\u0430 \u043f\u043e\u0441\u0442\u0430\u0432\u0438\u0442\u0435 \u043c\u0430\u0440\u043a\u0435\u0440\u0438. \u0412\u0441\u0435\u043a\u0438 \u0435 \u043d\u043e\u043c\u0435\u0440\u0438\u0440\u0430\u043d \u0438 \u0435\u0442\u0438\u043a\u0435\u0442\u0438\u0440\u0430\u043d.',
+            title: 'Отбележете места за сравнение',
+            desc: 'Отворете „Инструменти“, изберете „Сравнение на местоположения“ и поставете номерирани маркери на картата.',
           },
           {
             icon: 'bar_chart',
-            title: '\u041c\u043d\u043e\u0433\u043e\u0438\u0437\u043c\u0435\u0440\u043d\u043e \u043e\u0446\u0435\u043d\u044f\u0432\u0430\u043d\u0435',
-            desc: '\u0412\u0441\u044f\u043a\u0430 \u043c\u0430\u0440\u043a\u0438\u0440\u0430\u043d\u0430 \u043b\u043e\u043a\u0430\u0446\u0438\u044f \u043f\u043e\u043b\u0443\u0447\u0430\u0432\u0430 \u043e\u0446\u0435\u043d\u043a\u0438 \u043f\u043e \u043f\u0435\u0448\u0435\u0445\u043e\u0434\u0435\u043d \u0442\u0440\u0430\u0444\u0438\u043a, \u043f\u043b\u044a\u0442\u043d\u043e\u0441\u0442 \u043d\u0430 \u043a\u043e\u043d\u043a\u0443\u0440\u0435\u043d\u0446\u0438\u044f, \u0442\u0440\u0430\u043d\u0441\u043f\u043e\u0440\u0442\u0435\u043d \u0434\u043e\u0441\u0442\u044a\u043f, \u0434\u0435\u043c\u043e\u0433\u0440\u0430\u0444\u0438\u044f, \u043d\u0430\u0435\u043c\u043d\u0430 \u0441\u0442\u043e\u0439\u043d\u043e\u0441\u0442 \u0438 \u043e\u0431\u0449\u0430 \u043e\u0446\u0435\u043d\u043a\u0430.',
+            title: 'Обекти наблизо',
+            desc: 'Сравнете броя на хранителните магазини, бръснарниците, фитнесите и автомивките, отбелязани като работещи в базата. Броят се изчислява независимо от филтрите на картата. Покритието може да е непълно.',
           },
           {
             icon: 'view_column',
-            title: '\u0421\u0440\u0430\u0432\u043d\u0435\u043d\u0438\u0435 \u0435\u0434\u043d\u0430 \u0434\u043e \u0434\u0440\u0443\u0433\u0430',
-            desc: '\u041f\u0430\u043d\u0435\u043b\u044a\u0442 \u0437\u0430 \u0441\u0440\u0430\u0432\u043d\u0435\u043d\u0438\u0435 \u043f\u043e\u043a\u0430\u0437\u0432\u0430 \u0432\u0441\u0438\u0447\u043a\u0438 \u043c\u0430\u0440\u043a\u0438\u0440\u0430\u043d\u0438 \u043b\u043e\u043a\u0430\u0446\u0438\u0438 \u0432 \u043f\u0430\u0440\u0430\u043b\u0435\u043b\u043d\u0438 \u043a\u043e\u043b\u043e\u043d\u0438 \u0441 \u043b\u0435\u043d\u0442\u0438 \u0437\u0430 \u043c\u0435\u0442\u0440\u0438\u043a\u0438.',
+            title: 'Разстояния и дати',
+            desc: 'Изберете маркер, за да видите имената на близките обекти, приблизителните разстояния по права линия и наличните дати на наблюдение.',
           },
           {
-            icon: 'delete',
-            title: '\u0413\u044a\u0432\u043a\u0430\u0432\u043e \u0443\u043f\u0440\u0430\u0432\u043b\u0435\u043d\u0438\u0435',
-            desc: '\u0414\u043e\u0431\u0430\u0432\u044f\u0439\u0442\u0435, \u043f\u0440\u0435\u043c\u0430\u0445\u0432\u0430\u0439\u0442\u0435 \u0438 \u043f\u0440\u0435\u043d\u0430\u0440\u0435\u0436\u0434\u0430\u0439\u0442\u0435 \u043b\u043e\u043a\u0430\u0446\u0438\u0438 \u0441\u0432\u043e\u0431\u043e\u0434\u043d\u043e. \u0421\u0440\u0430\u0432\u043d\u0435\u043d\u0438\u0435\u0442\u043e \u0441\u0435 \u043e\u0431\u043d\u043e\u0432\u044f\u0432\u0430 \u0432 \u0440\u0435\u0430\u043b\u043d\u043e \u0432\u0440\u0435\u043c\u0435.',
+            icon: 'link',
+            title: 'Отворете сравнението отново',
+            desc: 'Връзката към картата пази координатите на маркерите. При отваряне се зареждат наличните към този момент данни за обектите.',
           },
         ],
       },
@@ -675,7 +675,7 @@ const translations: Record<'en' | 'bg', FeaturesTranslations> = {
         hue: 160,
         title: '\u0418\u043d\u0441\u0442\u0440\u0443\u043c\u0435\u043d\u0442 \u0437\u0430 \u0430\u043d\u0430\u043b\u0438\u0437 \u043d\u0430 \u043f\u043b\u043e\u0449',
         description:
-          '\u041d\u0430\u0447\u0435\u0440\u0442\u0430\u0439\u0442\u0435 \u043f\u043e\u043b\u0438\u0433\u043e\u043d \u0432\u044a\u0440\u0445\u0443 \u043a\u0430\u0440\u0442\u0430\u0442\u0430, \u0437\u0430 \u0434\u0430 \u0434\u0435\u0444\u0438\u043d\u0438\u0440\u0430\u0442\u0435 \u0437\u043e\u043d\u0430 \u043d\u0430 \u0438\u043d\u0442\u0435\u0440\u0435\u0441. Lonctus \u0438\u0437\u0447\u0438\u0441\u043b\u044f\u0432\u0430 \u0434\u0435\u0442\u0430\u0439\u043b\u043d\u0438 \u043c\u0435\u0442\u0440\u0438\u043a\u0438 \u0437\u0430 \u0432\u0441\u0438\u0447\u043a\u043e \u0432\u044a\u0442\u0440\u0435.',
+          'Очертайте зона, за да видите обобщение за обектите от включените слоеве.',
         tags: [
           { icon: 'pentagon', label: '\u041f\u043e\u043b\u0438\u0433\u043e\u043d' },
           { icon: 'calculate', label: '\u041c\u0435\u0442\u0440\u0438\u043a\u0438' },
@@ -685,22 +685,22 @@ const translations: Record<'en' | 'bg', FeaturesTranslations> = {
           {
             icon: 'gesture',
             title: '\u0421\u0432\u043e\u0431\u043e\u0434\u043d\u043e \u0447\u0435\u0440\u0442\u0430\u043d\u0435 \u043d\u0430 \u043f\u043e\u043b\u0438\u0433\u043e\u043d',
-            desc: '\u041a\u043b\u0438\u043a\u043d\u0435\u0442\u0435, \u0437\u0430 \u0434\u0430 \u043f\u043e\u0441\u0442\u0430\u0432\u044f\u0442\u0435 \u0432\u044a\u0440\u0445\u043e\u0432\u0435 \u0438 \u0434\u0430 \u0434\u0435\u0444\u0438\u043d\u0438\u0440\u0430\u0442\u0435 \u043f\u0440\u043e\u0438\u0437\u0432\u043e\u043b\u043d\u0430 \u0444\u043e\u0440\u043c\u0430. \u0418\u043d\u0441\u0442\u0440\u0443\u043c\u0435\u043d\u0442\u044a\u0442 \u043f\u043e\u0434\u0434\u044a\u0440\u0436\u0430 \u0441\u043b\u043e\u0436\u043d\u0438 \u043f\u043e\u043b\u0438\u0433\u043e\u043d\u0438 \u0437\u0430 \u0440\u0435\u0430\u043b\u043d\u0438 \u043a\u0432\u0430\u0440\u0442\u0430\u043b\u0438 \u0438\u043b\u0438 \u0442\u044a\u0440\u0433\u043e\u0432\u0441\u043a\u0438 \u0437\u043e\u043d\u0438.',
+            desc: 'Изберете поне три точки около каре или квартал и завършете очертанието.',
           },
           {
             icon: 'summarize',
-            title: '\u041c\u0438\u0433\u043d\u043e\u0432\u0435\u043d\u0438 \u043c\u0435\u0442\u0440\u0438\u043a\u0438 \u0437\u0430 \u0437\u043e\u043d\u0430\u0442\u0430',
-            desc: '\u0421\u043b\u0435\u0434 \u043d\u0430\u0447\u0435\u0440\u0442\u0430\u0432\u0430\u043d\u0435, \u043f\u0430\u043d\u0435\u043b\u044a\u0442 \u043f\u043e\u043a\u0430\u0437\u0432\u0430 \u0431\u0440\u043e\u0439 \u043a\u043e\u043d\u043a\u0443\u0440\u0435\u043d\u0442\u0438 \u043f\u043e \u043a\u0430\u0442\u0435\u0433\u043e\u0440\u0438\u044f, \u043f\u0440\u043e\u0433\u043d\u043e\u0437\u043d\u043e \u043d\u0430\u0441\u0435\u043b\u0435\u043d\u0438\u0435, \u043f\u043b\u044a\u0442\u043d\u043e\u0441\u0442 \u0438 \u043e\u0446\u0435\u043d\u043a\u0430 \u043d\u0430 \u0432\u044a\u0437\u043c\u043e\u0436\u043d\u043e\u0441\u0442\u0442\u0430.',
+            title: 'Обобщение по категории',
+            desc: 'Вижте броя обекти, наличните средни оценки и до четири обекта с най-висока оценка във всяка видима категория.',
           },
           {
             icon: 'filter_alt',
             title: '\u0424\u0438\u043b\u0442\u0440\u0438\u0440\u0430\u043d\u0438 \u0440\u0435\u0437\u0443\u043b\u0442\u0430\u0442\u0438',
-            desc: '\u0411\u0438\u0437\u043d\u0435\u0441\u0438\u0442\u0435 \u0432\u044a\u0442\u0440\u0435 \u0432 \u043f\u043e\u043b\u0438\u0433\u043e\u043d\u0430 \u0430\u0432\u0442\u043e\u043c\u0430\u0442\u0438\u0447\u043d\u043e \u0441\u0435 \u0444\u0438\u043b\u0442\u0440\u0438\u0440\u0430\u0442 \u0438 \u043f\u043e\u043a\u0430\u0437\u0432\u0430\u0442. \u0412\u0438\u0436\u0442\u0435 \u0442\u043e\u0447\u043d\u043e \u043a\u043e\u0438 \u043a\u043e\u043d\u043a\u0443\u0440\u0435\u043d\u0442\u0438 \u043e\u043f\u0435\u0440\u0438\u0440\u0430\u0442 \u0432 \u0437\u043e\u043d\u0430\u0442\u0430.',
+            desc: 'Резултатите зависят от включените слоеве и избраните вериги. При липса на резултати проверете дали съответният слой е включен.',
           },
           {
             icon: 'refresh',
             title: '\u041f\u0440\u0435\u0447\u0435\u0440\u0442\u0430\u0439\u0442\u0435 \u043f\u043e \u0432\u0441\u044f\u043a\u043e \u0432\u0440\u0435\u043c\u0435',
-            desc: '\u0418\u0437\u0447\u0438\u0441\u0442\u0435\u0442\u0435 \u0438 \u043d\u0430\u0447\u0435\u0440\u0442\u0430\u0439\u0442\u0435 \u043e\u0442\u043d\u043e\u0432\u043e \u043a\u043e\u043b\u043a\u043e\u0442\u043e \u043f\u044a\u0442\u0438 \u0435 \u043d\u0443\u0436\u043d\u043e. \u0411\u044a\u0440\u0437\u043e \u0442\u0435\u0441\u0442\u0432\u0430\u0439\u0442\u0435 \u0440\u0430\u0437\u043b\u0438\u0447\u043d\u0438 \u0433\u0440\u0430\u043d\u0438\u0446\u0438.',
+            desc: 'Изчистете избраната зона и очертайте друга.',
           },
         ],
       },
@@ -726,7 +726,7 @@ const translations: Record<'en' | 'bg', FeaturesTranslations> = {
           {
             icon: 'directions_walk',
             title: '\u041f\u0435\u0448\u0435\u0445\u043e\u0434\u043d\u0430 \u043c\u0440\u0435\u0436\u0430',
-            desc: 'За пешеходната достъпност \u043c\u0440\u0435\u0436\u0430\u0442\u0430 \u0432\u0438\u0437\u0443\u0430\u043b\u0438\u0437\u0438\u0440\u0430 \u043f\u0435\u0448\u0435\u0445\u043e\u0434\u043d\u043e \u0443\u0434\u043e\u0431\u043d\u0438\u0442\u0435 \u0443\u043b\u0438\u0446\u0438 \u0438 \u043f\u044a\u0442\u0438\u0449\u0430. \u0412\u0438\u0441\u043e\u043a\u0430 \u043f\u0440\u043e\u0445\u043e\u0434\u0438\u043c\u043e\u0441\u0442 \u043a\u043e\u0440\u0435\u043b\u0438\u0440\u0430 \u0441 \u043f\u0435\u0448\u0435\u0445\u043e\u0434\u0435\u043d \u0442\u0440\u0430\u0444\u0438\u043a.',
+            desc: 'Разгледайте пешеходната мрежа около всяка точка и проверете достъпа пеша при посещение на място.',
           },
           {
             icon: 'travel_explore',
@@ -747,7 +747,7 @@ const translations: Record<'en' | 'bg', FeaturesTranslations> = {
         hue: 15,
         title: '\u041f\u0440\u043e\u0433\u043d\u043e\u0437\u0435\u043d \u043f\u0435\u0448\u0435\u0445\u043e\u0434\u0435\u043d \u0442\u0440\u0430\u0444\u0438\u043a',
         description:
-          '\u0412\u0438\u0436\u0442\u0435 \u043e\u0446\u0435\u043d\u043a\u0430 \u0437\u0430 \u043f\u0435\u0448\u0435\u0445\u043e\u0434\u0446\u0438 \u043d\u0430 \u0447\u0430\u0441 \u0437\u0430 \u0432\u0441\u044f\u043a\u0430 \u0443\u043b\u0438\u0446\u0430 \u0432 \u0421\u043e\u0444\u0438\u044f. \u0418\u0437\u0433\u0440\u0430\u0434\u0435\u043d\u043e \u0447\u0440\u0435\u0437 \u043a\u0430\u043b\u0438\u0431\u0440\u0438\u0440\u0430\u043d\u0435 \u043d\u0430 \u0440\u0435\u0430\u043b\u043d\u0438 \u0434\u0430\u043d\u043d\u0438 \u043e\u0442 \u0440\u0430\u0434\u0430\u0440\u043d\u0438 \u0441\u0435\u043d\u0437\u043e\u0440\u0438 \u0441\u0440\u0435\u0449\u0443 \u0433\u0440\u0430\u0434\u0441\u043a\u0438 \u043f\u0440\u043e\u0441\u0442\u0440\u0430\u043d\u0441\u0442\u0432\u0435\u043d \u0441\u0438\u043d\u0442\u0430\u043a\u0441\u0438\u0441, \u0442\u043e\u0437\u0438 \u0441\u043b\u043e\u0439 \u043f\u0440\u0435\u0432\u0440\u044a\u0449\u0430 \u0430\u0431\u0441\u0442\u0440\u0430\u043a\u0442\u043d\u0438\u0442\u0435 \u043e\u0446\u0435\u043d\u043a\u0438 \u0437\u0430 \u0441\u0432\u044a\u0440\u0437\u0430\u043d\u043e\u0441\u0442 \u0432 \u043a\u043e\u043d\u043a\u0440\u0435\u0442\u043d\u0438 \u0447\u0438\u0441\u043b\u0430, \u043f\u043e\u0434\u043a\u0440\u0435\u043f\u0435\u043d\u0438 \u043e\u0442 \u0438\u0437\u043c\u0435\u0440\u0435\u043d\u0438 \u0434\u0430\u043d\u043d\u0438.',
+          'Сравнете прогнозния поток по улиците на картата с историческите измервания на отделните сензори. Потокът пред входа на магазин може да е различен.',
         tags: [
           { icon: 'sensors', label: '\u0420\u0430\u0434\u0430\u0440\u043d\u0438 \u0441\u0435\u043d\u0437\u043e\u0440\u0438' },
           { icon: 'route', label: '\u041f\u0440\u043e\u0441\u0442\u0440\u0430\u043d\u0441\u0442\u0432\u0435\u043d \u0441\u0438\u043d\u0442\u0430\u043a\u0441\u0438\u0441' },
@@ -757,28 +757,28 @@ const translations: Record<'en' | 'bg', FeaturesTranslations> = {
         capabilities: [
           {
             icon: 'sensors',
-            title: '\u041a\u0430\u043b\u0438\u0431\u0440\u0438\u0440\u0430\u043d\u0438 \u043f\u0440\u043e\u0433\u043d\u043e\u0437\u0438 \u043e\u0442 \u0441\u0435\u043d\u0437\u043e\u0440\u0438',
-            desc: '36 \u0440\u0430\u0434\u0430\u0440\u043d\u0438 \u0441\u0435\u043d\u0437\u043e\u0440\u0430 \u043e\u0442 City Living Lab \u043d\u0430 \u0438\u043d\u0441\u0442\u0438\u0442\u0443\u0442 GATE \u0432 \u0440\u0430\u0439\u043e\u043d \u041b\u043e\u0437\u0435\u043d\u0435\u0446 \u0438\u0437\u043c\u0435\u0440\u0432\u0430\u0442 \u0440\u0435\u0430\u043b\u043d\u0438\u044f \u0431\u0440\u043e\u0439 \u043f\u0435\u0448\u0435\u0445\u043e\u0434\u0446\u0438 \u043d\u0430 \u0432\u0441\u0435\u043a\u0438 10 \u043c\u0438\u043d\u0443\u0442\u0438. \u0422\u0435\u0437\u0438 \u0440\u0435\u0430\u043b\u043d\u0438 \u0438\u0437\u043c\u0435\u0440\u0432\u0430\u043d\u0438\u044f \u0437\u0430\u043a\u043e\u0442\u0432\u044f\u0442 \u043c\u043e\u0434\u0435\u043b\u0430 \u0437\u0430 \u043f\u0440\u043e\u0433\u043d\u043e\u0437\u0438\u0440\u0430\u043d\u0435, \u043a\u0430\u0442\u043e \u0434\u0430\u0432\u0430\u0442 \u0431\u0430\u0437\u043e\u0432\u0430\u0442\u0430 \u043b\u0438\u043d\u0438\u044f \u0437\u0430 \u0440\u0435\u0430\u043b\u043d\u0438\u044f \u043f\u0435\u0448\u0435\u0445\u043e\u0434\u0435\u043d \u0442\u0440\u0430\u0444\u0438\u043a.',
+            title: 'Исторически измервания',
+            desc: 'Първоначалният модел използва измервания от 36 радарни сензора в Лозенец през юли 2024 г. Извадката обхваща ограничен район и сезон.',
           },
           {
             icon: 'route',
-            title: '\u041e\u0446\u0435\u043d\u043a\u0438 \u0437\u0430 \u043f\u0440\u043e\u0441\u0442\u0440\u0430\u043d\u0441\u0442\u0432\u0435\u043d \u0441\u0438\u043d\u0442\u0430\u043a\u0441\u0438\u0441',
-            desc: '\u0414\u0430\u043d\u043d\u0438\u0442\u0435 \u0437\u0430 \u043f\u0435\u0448\u0435\u0445\u043e\u0434\u0435\u043d \u043f\u0440\u043e\u0441\u0442\u0440\u0430\u043d\u0441\u0442\u0432\u0435\u043d \u0441\u0438\u043d\u0442\u0430\u043a\u0441\u0438\u0441 \u043e\u0442 SofiaPlan \u043f\u043e\u043a\u0440\u0438\u0432\u0430\u0442 \u043d\u0430\u0434 305\u00a0000 \u0443\u043b\u0438\u0447\u043d\u0438 \u0441\u0435\u0433\u043c\u0435\u043d\u0442\u0430 \u0432 \u0421\u043e\u0444\u0438\u044f. \u041e\u0446\u0435\u043d\u043a\u0430\u0442\u0430 \u0437\u0430 \u0438\u043d\u0442\u0435\u0433\u0440\u0430\u0446\u0438\u044f \u043c\u0435\u0440\u0438 \u043a\u043e\u043b\u043a\u043e \u0434\u043e\u0431\u0440\u0435 \u0435 \u0441\u0432\u044a\u0440\u0437\u0430\u043d\u0430 \u0432\u0441\u044f\u043a\u0430 \u0443\u043b\u0438\u0446\u0430 \u0432 \u043f\u0435\u0448\u0435\u0445\u043e\u0434\u043d\u0430\u0442\u0430 \u043c\u0440\u0435\u0436\u0430 \u043d\u0430 \u0433\u0440\u0430\u0434\u0430 \u2014 \u043f\u043e-\u0432\u0438\u0441\u043e\u043a\u0438 \u043e\u0446\u0435\u043d\u043a\u0438 \u043e\u0437\u043d\u0430\u0447\u0430\u0432\u0430\u0442 \u043f\u043e\u0432\u0435\u0447\u0435 \u0445\u043e\u0440\u0430, \u043a\u043e\u0438\u0442\u043e \u0435\u0441\u0442\u0435\u0441\u0442\u0432\u0435\u043d\u043e \u043c\u0438\u043d\u0430\u0432\u0430\u0442 \u043f\u043e \u043d\u0435\u044f.',
+            title: 'Свързаност на улиците',
+            desc: 'Данните на Софияплан показват как всеки участък от улица е свързан с пешеходната мрежа.',
           },
           {
             icon: 'tune',
-            title: '\u041a\u0430\u043b\u0438\u0431\u0440\u0438\u0440\u0430\u043d\u0435 \u043f\u043e \u043f\u0435\u0440\u0446\u0435\u043d\u0442\u0438\u043b\u0438',
-            desc: '\u0412\u0441\u0435\u043a\u0438 \u0443\u043b\u0438\u0447\u0435\u043d \u0441\u0435\u0433\u043c\u0435\u043d\u0442 \u0441\u0435 \u043a\u043b\u0430\u0441\u0438\u0440\u0430 \u043f\u043e \u043e\u0446\u0435\u043d\u043a\u0430\u0442\u0430 \u0441\u0438 \u0437\u0430 \u0438\u043d\u0442\u0435\u0433\u0440\u0430\u0446\u0438\u044f \u0441\u043f\u0440\u044f\u043c\u043e \u0446\u044f\u043b\u0430 \u0421\u043e\u0444\u0438\u044f. \u0414\u0430\u043d\u043d\u0438\u0442\u0435 \u043e\u0442 \u0441\u0435\u043d\u0437\u043e\u0440\u0438\u0442\u0435 \u043a\u0430\u043b\u0438\u0431\u0440\u0438\u0440\u0430\u0442 \u0441\u043a\u0430\u043b\u0430\u0442\u0430: \u0443\u043b\u0438\u0446\u0438 \u043d\u0430 90-\u0438\u044f \u043f\u0435\u0440\u0446\u0435\u043d\u0442\u0438\u043b (\u043a\u044a\u0434\u0435\u0442\u043e \u0441\u0430 \u043f\u043e\u0432\u0435\u0447\u0435\u0442\u043e \u0441\u0435\u043d\u0437\u043e\u0440\u0438) \u0441\u044a\u043e\u0442\u0432\u0435\u0442\u0441\u0442\u0432\u0430\u0442 \u043d\u0430 ~38 \u043f\u0435\u0448\u0435\u0445\u043e\u0434\u0446\u0438/\u0447\u0430\u0441, \u0430 \u043f\u043e-\u0441\u043b\u0430\u0431\u043e \u0441\u0432\u044a\u0440\u0437\u0430\u043d\u0438\u0442\u0435 \u0443\u043b\u0438\u0446\u0438 \u0441\u0435 \u043c\u0430\u0449\u0430\u0431\u0438\u0440\u0430\u0442 \u043f\u0440\u043e\u043f\u043e\u0440\u0446\u0438\u043e\u043d\u0430\u043b\u043d\u043e \u043d\u0430\u0434\u043e\u043b\u0443.',
+            title: 'Оценки на час',
+            desc: 'Моделът подрежда уличните участъци по свързаност и използва мястото им в подредбата, за да изчисли приблизителен брой пешеходци на час.',
           },
           {
             icon: 'local_fire_department',
-            title: '\u0418\u043d\u0442\u0435\u0433\u0440\u0430\u0446\u0438\u044f \u0432 \u043e\u0446\u0435\u043d\u043a\u0430\u0442\u0430 \u0437\u0430 \u0432\u044a\u0437\u043c\u043e\u0436\u043d\u043e\u0441\u0442\u0438',
-            desc: '\u041f\u0440\u043e\u0433\u043d\u043e\u0437\u043d\u0438\u044f\u0442 \u043f\u0435\u0448\u0435\u0445\u043e\u0434\u0435\u043d \u0442\u0440\u0430\u0444\u0438\u043a \u0441\u0435 \u043f\u043e\u0434\u0430\u0432\u0430 \u0434\u0438\u0440\u0435\u043a\u0442\u043d\u043e \u0432 \u0442\u043e\u043f\u043b\u0438\u043d\u043d\u0430\u0442\u0430 \u043a\u0430\u0440\u0442\u0430 \u043d\u0430 \u0432\u044a\u0437\u043c\u043e\u0436\u043d\u043e\u0441\u0442\u0438\u0442\u0435. \u0412\u0441\u044f\u043a\u0430 \u043a\u043b\u0435\u0442\u043a\u0430 \u043f\u043e\u043b\u0443\u0447\u0430\u0432\u0430 \u0431\u043e\u043d\u0443\u0441 \u0437\u0430 \u043f\u0435\u0448\u0435\u0445\u043e\u0434\u0435\u043d \u0442\u0440\u0430\u0444\u0438\u043a (0\u201330 \u0442\u043e\u0447\u043a\u0438) \u043d\u0430 \u0431\u0430\u0437\u0430 \u043d\u0430 \u043d\u0430\u0439-\u0431\u043b\u0438\u0437\u043a\u0438\u044f \u0443\u043b\u0438\u0447\u0435\u043d \u0441\u0435\u0433\u043c\u0435\u043d\u0442, \u0434\u043e\u0431\u0430\u0432\u0435\u043d \u043a\u044a\u043c \u0434\u043e\u0441\u0442\u044a\u043f\u043d\u043e\u0441\u0442\u0442\u0430 \u043d\u0430 \u0442\u0440\u0430\u043d\u0441\u043f\u043e\u0440\u0442\u0430 \u0438 \u043a\u043e\u043d\u043a\u0443\u0440\u0435\u043d\u0442\u043d\u0430\u0442\u0430 \u043f\u043b\u044a\u0442\u043d\u043e\u0441\u0442. \u041f\u043e-\u0432\u0438\u0441\u043e\u043a \u0442\u0440\u0430\u0444\u0438\u043a \u043e\u0437\u043d\u0430\u0447\u0430\u0432\u0430 \u043f\u043e-\u0432\u0438\u0441\u043e\u043a\u0430 \u043e\u0446\u0435\u043d\u043a\u0430 \u0437\u0430 \u0432\u044a\u0437\u043c\u043e\u0436\u043d\u043e\u0441\u0442\u0438.',
+            title: 'Проверка в работно време',
+            desc: 'Пребройте минувачите пред конкретния вход през няколко различни дни в планираното работно време.',
           },
           {
             icon: 'footprint',
-            title: '\u0423\u043b\u0442\u0438\u043c\u0430\u0442\u0438\u0432\u0435\u043d \u043c\u043e\u0434\u0435\u043b \u0437\u0430 \u043f\u0435\u0448\u0435\u0445\u043e\u0434\u0435\u043d \u0442\u0440\u0430\u0444\u0438\u043a',
-            desc: '\u0420\u0430\u0437\u0448\u0438\u0440\u0435\u043d \u043f\u0440\u043e\u0433\u043d\u043e\u0437\u0435\u043d \u0441\u043b\u043e\u0439, \u043a\u043e\u0439\u0442\u043e \u043d\u0430\u0434\u0445\u0432\u044a\u0440\u043b\u044f \u0441\u0430\u043c\u043e пространствен синтаксис. \u041a\u043e\u043c\u0431\u0438\u043d\u0438\u0440\u0430 \u0447\u0435\u0442\u0438\u0440\u0438 \u043f\u0440\u0435\u0442\u0435\u0433\u043b\u0435\u043d\u0438 \u0441\u0438\u0433\u043d\u0430\u043b\u0430 \u0447\u0440\u0435\u0437 \u0433\u0435\u043e\u043c\u0435\u0442\u0440\u0438\u0447\u043d\u0430 \u0441\u0440\u0435\u0434\u043d\u0430: \u0441\u0432\u044a\u0440\u0437\u0430\u043d\u043e\u0441\u0442 \u043d\u0430 \u0443\u043b\u0438\u0447\u043d\u0430\u0442\u0430 \u043c\u0440\u0435\u0436\u0430 (50%), \u0433\u044a\u0441\u0442\u043e\u0442\u0430 \u043d\u0430 \u043d\u0430\u0441\u0435\u043b\u0435\u043d\u0438\u0435\u0442\u043e \u0432 \u0440\u0430\u0434\u0438\u0443\u0441 200m \u043e\u0442 \u0434\u0430\u043d\u043d\u0438 \u043d\u0430 \u041d\u0421\u0418 (25%), \u043f\u0440\u0438\u0432\u043b\u0438\u0447\u0430\u0449\u0438 \u043e\u0431\u0435\u043a\u0442\u0438 (POI) \u0432 150m \u2014 \u0441 \u0442\u0435\u0433\u043b\u043e \u043f\u043e \u043a\u0430\u0442\u0435\u0433\u043e\u0440\u0438\u044f (\u0441\u0443\u043f\u0435\u0440\u043c\u0430\u0440\u043a\u0435\u0442\u0438 5\u00d7, \u0440\u0435\u0441\u0442\u043e\u0440\u0430\u043d\u0442\u0438 3\u00d7, \u043c\u0430\u0433\u0430\u0437\u0438\u043d\u0438 2\u00d7) \u043f\u043b\u044e\u0441 \u043e\u0431\u0435\u043c \u043d\u0430 \u043e\u0442\u0437\u0438\u0432\u0438 \u043e\u0442 Google Places (15%), \u0438 \u0431\u043b\u0438\u0437\u043e\u0441\u0442 \u0434\u043e \u0441\u043f\u0438\u0440\u043a\u0438 \u043d\u0430 \u0433\u0440\u0430\u0434\u0441\u043a\u0438 \u0442\u0440\u0430\u043d\u0441\u043f\u043e\u0440\u0442 \u0432 300m (10%). \u041a\u043b\u0438\u043a\u043d\u0435\u0442\u0435 \u0432\u044a\u0440\u0445\u0443 \u0443\u043b\u0438\u0447\u0435\u043d \u0441\u0435\u0433\u043c\u0435\u043d\u0442, \u0437\u0430 \u0434\u0430 \u0432\u0438\u0434\u0438\u0442\u0435 \u0440\u0430\u0437\u0431\u0438\u0432\u043a\u0430\u0442\u0430 \u043d\u0430 \u0432\u0441\u0438\u0447\u043a\u0438 \u0447\u0435\u0442\u0438\u0440\u0438 \u043f\u043e\u0434-\u043e\u0446\u0435\u043d\u043a\u0438 \u043a\u0430\u0442\u043e \u043f\u0440\u043e\u0446\u0435\u043d\u0442\u043d\u0438 \u043b\u0435\u043d\u0442\u0438.',
+            title: 'Комбиниран модел',
+            desc: 'Втори модел съчетава уличната свързаност, живеещото наблизо население, околните обекти и достъпа до транспорт. Лентите показват относителната позиция на всеки фактор спрямо другите улични участъци.',
           },
         ],
       },

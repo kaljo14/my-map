@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { tr } from '@/language'
+import AppSelect from '@/components/ui/AppSelect.vue'
 import MapLoader from '@/components/ui/MapLoader.vue'
 import OfferPhoto from '@/components/OfferPhoto.vue'
 import SaleInspection from '@/components/map/SaleInspection.vue'
@@ -8,6 +9,8 @@ import ListingHistory from '@/components/ListingHistory.vue'
 import PriceEvent from '@/components/PriceEvent.vue'
 import { useOfferHistories } from '@/composables/useOfferHistories'
 import { computed, onMounted, onUnmounted, ref, toRef, watch } from 'vue'
+import OfferEvidence from './OfferEvidence.vue'
+import { askingChange, typeLabel } from './offerEvidence'
 import {
   addressLink,
   areaLabel,
@@ -19,31 +22,38 @@ import {
   sofiaDate,
   type AddressOffer,
 } from '@/api/adresLocations'
-import { key, changes, eventType, labels, type Event } from '@/api/monitor'
+import { key, changes, eventType, labels, localDay, type Event, type MarketPage } from '@/api/monitor'
+import { actions, type FollowUp, type FollowUpAction } from './useFollowUps'
 const props = defineProps<{
   inline?: boolean
   detailsLoading?: boolean
   offer: AddressOffer
+  market: MarketPage
+  now: number
   events: Event[]
   selectedEvent?: Event
   sale: boolean
   starred: boolean
+  followUp?: FollowUp
+  followUpFailed: boolean
   similar: AddressOffer[]
 }>()
 const { offerHistories, historyLoading, historyError, loadHistory, clearHistory } = useOfferHistories(toRef(props, 'sale'))
+const comparison = computed(() => askingChange(props.offer, props.sale))
 watch([() => props.sale, () => props.offer.scraped_at], clearHistory)
 onUnmounted(clearHistory)
-const reviewedLocation = computed(() => {
-  if (!mapOffer(props.offer)) return
-  switch (props.offer.geo_source) {
-    case 'cadastre-id-v1':
-    case 'street-number-v1': return tr('Reviewed building location')
-    case 'reviewed-group-v1': return tr('Reviewed matching listing · approximate pin')
-    case 'property-point-v1': return tr('Reviewed property page · approximate pin')
-  }
-})
 const note = defineModel<string>()
-defineEmits<{ close: []; star: []; locate: []; select: [o: AddressOffer] }>()
+defineEmits<{
+  close: []; star: []; locate: []; select: [o: AddressOffer]
+  schedule: [offer: AddressOffer, action: FollowUpAction, due: string]
+  finish: [id: string]
+}>()
+const action = ref<FollowUpAction>('call')
+const due = ref('')
+watch(() => props.followUp, item => {
+  action.value = item?.action ?? 'call'
+  due.value = item?.due ?? localDay(props.now)
+}, { immediate: true })
 const box = ref<HTMLDialogElement>()
 onMounted(() => {
   if (!props.inline) box.value?.showModal()
@@ -55,17 +65,17 @@ onMounted(() => {
     <article>
       <button style="float: right" @click="$emit('close')">{{ inline ? tr('← Offers') : tr('Close ×') }}</button>
       <small>{{ portalName(offer.source) }}</small>
-      <h2>{{ tr(category(offer)) }} · {{ offer.neighborhood || tr('Sofia') }}</h2>
+      <h2>{{ typeLabel(category(offer)) }} · {{ offer.neighborhood || tr('Sofia') }}</h2>
       <PriceEvent v-if="selectedEvent" :event="selectedEvent" :sale="sale" />
       <OfferPhoto :offer="offer" :sale="sale" />
-      <p>{{ rentLabel(offer, sale) }} · {{ areaLabel(offer) || tr('Area unknown') }} · {{ tr(offer.lifecycle ?? '') }}</p>
-      <p v-if="offer.missing_count && offer.lifecycle === 'active'">{{ tr('Missing from latest scan') }}</p>
-      <p>
-        {{ reviewedLocation ?? (offer.resolution ? locationLabel(offer.resolution) : mapOffer(offer) ? tr('Portal pin') : tr('No pin')) }}
+      <p>{{ rentLabel(offer, sale) }} · {{ areaLabel(offer) || tr('Area unknown') }}</p>
+      <OfferEvidence :offer="offer" :sale="sale" :market="market" :now="now" detail />
+      <p v-if="offer.resolution && ['needs_review', 'land', 'approximate'].includes(offer.resolution.status)">
+        {{ locationLabel(offer.resolution) }}
       </p>
       <p v-if="offer.hiddenPin">{{ tr('Portal pin hidden ·') }} {{ tr(offer.hiddenPin) }}</p>
       <div class="tools">
-        <button @click="$emit('star')">{{ starred ? '★ Watching' : '☆ Watch' }}</button>
+        <button @click="$emit('star')">{{ starred ? tr('★ Watching') : tr('☆ Watch') }}</button>
         <button v-if="mapOffer(offer)" @click="$emit('locate')">{{ tr('Show on map') }}</button>
         <a
           v-if="addressLink(offer.url)"
@@ -85,6 +95,19 @@ onMounted(() => {
           </a>
         </template>
       </div>
+      <form v-if="offer.source" class="follow-up" @submit.prevent="$emit('schedule', offer, action, due)">
+        <h3>{{ tr('Follow-up') }}</h3>
+        <small>{{ tr('Saved in Watchlist on this browser. No reminders are sent.') }}</small>
+        <div class="tools">
+          <AppSelect v-model="action" :options="actions" :aria-label="tr('Next action')" />
+          <input type="date" required min="1900-01-01" max="9999-12-30" v-model="due" :aria-label="tr('Due date in Sofia')" />
+          <button type="submit" :disabled="!due || (followUp?.action === action && followUp.due === due)">
+            {{ !followUp ? tr('Add follow-up') : followUp.action === action && followUp.due === due ? tr('Saved') : tr('Update follow-up') }}
+          </button>
+          <button v-if="followUp" type="button" @click="$emit('finish', followUp.id)">{{ tr('Mark done') }}</button>
+        </div>
+        <p v-if="followUpFailed" role="alert">{{ tr('Could not access follow-ups in this browser.') }}</p>
+      </form>
       <h3>{{ tr('Notes on this device') }}</h3>
       <textarea v-model="note" :aria-label="tr('Notes')" rows="3"></textarea>
       <template v-if="similar.length">
@@ -97,6 +120,22 @@ onMounted(() => {
       <ComparableOffers v-if="offer.lifecycle === 'active'" :offer="offer" :sale="sale" />
       <h3>{{ tr('Asking history') }}</h3>
       <MapLoader v-if="detailsLoading" variant="inline" :label="$t('loading.history')" />
+      <div v-if="comparison && offer.asking" class="asking-period">
+        <small>{{ tr('Latest comparable period') }} · {{ portalName(offer.source) }}</small>
+        <strong>{{ comparison.first }} → {{ comparison.last }}</strong>
+        <b>{{ tr('Net change') }} · {{ comparison.net }}</b>
+        <small>{{ sofiaDate(offer.asking.first_at) }} → {{ sofiaDate(offer.asking.last_at) }} {{ tr('Sofia') }}</small>
+        <dl>
+          <div><dt>{{ tr('Calendar days between sightings') }}</dt><dd>{{ comparison.days }}</dd></div>
+          <div><dt>{{ tr('Price cuts') }}</dt><dd>{{ offer.asking.cuts }}</dd></div>
+          <div><dt>{{ tr('Price rises') }}</dt><dd>{{ offer.asking.rises }}</dd></div>
+          <div v-if="comparison.firstCutDays != null">
+            <dt>{{ tr('Days to first cut') }}</dt>
+            <dd>{{ comparison.firstCutDays === 0 ? tr('Same day') : comparison.firstCutDays }}</dd>
+          </div>
+        </dl>
+        <small>{{ tr('This ad only. A relisting or a change in comparable terms starts a new period.') }}</small>
+      </div>
       <div class="line" v-for="p in offer.history" :key="p.observed_at">
         <small>{{ sofiaDate(p.observed_at) }} {{ p.baseline ? tr('· Snapshot') : '' }}</small>
         <b>{{ rentLabel(p, sale) }} · {{ areaLabel(p) }}</b>
@@ -150,6 +189,21 @@ article h3 {
 textarea {
   width: 100%;
 }
+.asking-period {
+  display: grid;
+  gap: 5px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #ffffff04;
+  padding: 14px;
+  margin-bottom: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.asking-period strong { font-size: 17px; }
+.asking-period b { color: var(--accent); }
+.asking-period dl { margin: 6px 0; font-size: 13px; }
+.asking-period dl div { display: flex; gap: 8px; justify-content: space-between; }
+.asking-period dd { margin: 0; font-weight: 650; }
 .line {
   padding: 9px 0;
   border-top: 1px solid var(--line);

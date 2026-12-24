@@ -2,6 +2,26 @@
 
 Goal — review new offers, reductions, returns, withdrawals, watched matches and portal health in under a minute. Keep the existing map accessible, with commercial rentals as the default. Keep apartment sale totals separate from monthly rents.
 
+## Local verification on 24 December 2026
+
+The local test snapshot contained listing observations through 19 December.
+
+- **Search and inventory.** In Overview or Listings, choose Shop, Office, Food service or Warehouse. Search for rental shops from 50 to 150 m² at up to €2,000 per month. Overview and Analytics counted 205 offers, matching 205 distinct portal and offer ID pairs across five inventory pages. Of these, 200 had no saved coordinates. Filters remain available for residential offers.
+- **Scan evidence.** Overview uses server totals independently of the eight event cards. No completed scan, an initial inventory, a quiet period and a failed refresh have separate states. Cards show last observation, comparable asking terms, location evidence and missed scans. Open a listing for the successful portal scan time. The previously timing-out Лозенец sale filter returned HTTP 200 on 15 local runs with a median of 135 ms. The grouped-ad test switches the displayed ad from €205,000 to €150,000 without creating a price cut. Historical aggregate events can still change with the selected primary ad.
+- **Follow-ups.** Choose a call, verification or visit and a Sofia date in the listing details. Watchlist orders the next action per source ad by date across search filters. Mark it done to remove it. Overview links to due or overdue tasks. Tasks use browser storage separated by account and market. They stay out of shared URLs and alert requests. Clearing site data removes them. There is no cross-device sync or external reminder delivery.
+- **Comparison.** Two to five pins show four categories within 500 m straight-line distance. The 20 counts for five test pins matched a separate PostGIS spherical distance check on records marked operational. Expand a pin for names, distances and dates. The latest local observations per category ranged from November 2025 to April 2026. A zero means no qualifying records in that sample. Verify trading status in the field.
+
+The Vue build and 113 frontend tests passed. Local Chrome checked the guest monitor at desktop and phone widths, saved and reopened a follow-up, and restored two- and five-pin comparisons with local place data and an empty test basemap. Go and disposable PostGIS checks covered the market reads and ingestion. Signed-in production, live basemap delivery and field coverage still need verification.
+
+### Price monitoring and scan history
+
+The second local pass included 119 frontend tests, the production build, Go tests with disposable PostGIS, and the ingestion integration with 55 scraper tests.
+
+- **Listings.** Open a listing and scroll to Asking history. The first and last fixed EUR asks refer to the same ad and comparable terms. The number of days uses Sofia calendar dates. A cut followed by a rise can leave the net change at zero. Single observations and incomparable terms have no summary. Chrome checked a €180,000 to €175,000 sale ask, a same-day cut and a €3,900 per month shop observed without changes. A change from 86 to 93 m² correctly excluded the price comparison.
+- **Analytics.** The price cuts card counts edits and distinct listings separately. A database test returned 12 cuts on 11 listings with ten rows in the largest reductions table. Historical charts, the scan calendar and daily CSV distinguish missing, incomplete and unsupported samples from zero observed matches. The export includes priced sample, latest scan in Sofia, unchanged records reused, baseline scans and activity coverage. Requests can page through long periods without a single timeout for the whole report. Unfinished results stay out of the export.
+- **Reproducibility.** On a disposable copy, four simulated unchanged Imot.bg scans followed the real local snapshot. All five days returned 652 rental shops, 634 priced, median €14.88/m²/month, and 895 shops for sale, 883 priced, median €2,508.57/m². Browser CSV rows matched the API. Combining all portals left gaps on the four dates lacking other portal scans. The four added dates were test data only.
+- **Rollout.** The API and publisher require migration 62. The writer stores references only for unchanged records actually seen. Existing incomplete snapshots remain gaps. An authorized signed-in release check should compare a complete portal day, a sparse day and a filtered CSV against the corresponding scan data.
+
 ## Open MVP work
 
 See the [December archive](completed-2026-12.md) for completed features and test results.
@@ -10,12 +30,14 @@ See the [December archive](completed-2026-12.md) for completed features and test
 - [ ] Record a full manual edit history going forward. There are no earlier revisions to reconstruct.
 
 ### Watchlist
+- [ ] Support multiple districts and operating requirements per search. Show changes since the last visit across the full result set.
 - [ ] Sync preferences per account across devices.
 
 ### Analytics
 - [x] Add per-portal daily inventory snapshots and asking rates, price histograms, daily coverage gaps, VAT breakdowns, and neighborhood comparisons. The latest inventory groups duplicate ads. Historical counts reflect complete portal observations and cannot reconstruct historical grouping or pin reviews.
 - [ ] Add historical grouped lifecycle inventory when grouping history is available. Track missing scheduled scans within a day separately from days with no scans.
-- [ ] Extend price and turnover analysis with size scatter plots, original versus current asks, comparable-price screening, time to first reduction and withdrawal, and additional sample-checked insights.
+- [x] Compare first and latest comparable asks on one ad, report time to the first cut and distinguish reduced listings from price edit counts.
+- [ ] Extend price and turnover analysis with size scatter plots, comparable-price screening and time to withdrawal.
 - [ ] Verify filtered response times on the production hardware and finish Bulgarian localization.
 
 ### Notifications

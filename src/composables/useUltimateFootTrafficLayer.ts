@@ -73,7 +73,7 @@ export function useUltimateFootTrafficLayer() {
             const feat = e.features?.[0];
             if (!feat) return;
             const p = feat.properties;
-            const hourly = Number(p.predicted_hourly ?? 0);
+            const hourly = p.predicted_hourly == null ? NaN : Number(p.predicted_hourly);
             const syntaxPct = Number(p.syntax_pctl ?? 0);
             const popPct = Number(p.pop_pctl ?? 0);
             const poiPct = Number(p.poi_pctl ?? 0);
@@ -86,12 +86,13 @@ export function useUltimateFootTrafficLayer() {
                 .setHTML(popupWrap(`
                     ${popupHeader('footprint', 'Ultimate Foot Traffic')}
                     <div style="display:flex;flex-direction:column;gap:6px;font-size:13px">
-                        <div><strong>${tr('Est. pedestrians/hr:')}</strong> ${hourly.toLocaleString()}</div>
+                        <div><strong>${tr('Est. pedestrians/hr:')}</strong> ${Number.isFinite(hourly) ? hourly.toLocaleString() : tr('No data')}</div>
+                        <small>${tr('Street estimate based on connectivity, population, nearby places and transit.')}</small>
                         <hr style="border:none;border-top:1px solid rgba(255,255,255,0.08);margin:2px 0">
-                        ${pctBar('Street Network', syntaxPct)}
-                        ${pctBar('Population', popPct)}
-                        ${pctBar('POI Attraction', poiPct)}
-                        ${pctBar('Transit Access', transitPct)}
+                        ${pctBar(tr('Street Network'), syntaxPct)}
+                        ${pctBar(tr('Population'), popPct)}
+                        ${pctBar(tr('POI Attraction'), poiPct)}
+                        ${pctBar(tr('Transit Access'), transitPct)}
                         <hr style="border:none;border-top:1px solid rgba(255,255,255,0.08);margin:2px 0">
                         <div><strong>${tr('Neighborhood:')}</strong> ${neighborhood}</div>
                     </div>

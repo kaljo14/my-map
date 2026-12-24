@@ -4,6 +4,7 @@ import { computed, defineAsyncComponent, ref } from 'vue'
 import { useMarketHistory } from './useMarketHistory'
 import { useMarketTrends } from './useMarketTrends'
 import MarketDistribution from './MarketDistribution.vue'
+import SnapshotNote from './SnapshotNote.vue'
 import type { Portal } from '@/api/adresLocations'
 import { portalName, sofiaDate } from '@/api/adresLocations'
 import { neighborhoodCoverage } from '@/api/marketAreas'
@@ -38,16 +39,16 @@ const number = computed(() => new Intl.NumberFormat(regionalLocale.value))
 const percent = computed(() => new Intl.NumberFormat(regionalLocale.value, { style: 'percent', maximumFractionDigits: 1 }))
 
 const historyPortalCount = () => props.market.coverage?.length ?? 0
-const { rows: history, status, reload } = useMarketHistory(
+const { rows: history, status, pages, reload } = useMarketHistory(
   () => props.market.coverage ? props.historyQuery : undefined, () => props.sale, () => props.market, historyPortalCount)
-const { rows: priorHistory, status: priorStatus, reload: reloadPrior } = useMarketHistory(
+const { rows: priorHistory, status: priorStatus, pages: priorPages, reload: reloadPrior } = useMarketHistory(
   () => props.priorHistoryQuery, () => props.sale, () => props.previous, historyPortalCount)
 const { open: trendsOpen, rows: trends, status: trendsStatus, reload: reloadTrends } = useMarketTrends(props)
 const qualityOpen = ref(false)
 const source = computed(() => (props.historyQuery?.get('source') || undefined) as Portal | undefined)
-const days = computed(() => analyticsRows(props.market, props.range, history.value))
+const days = computed(() => analyticsRows(props.market, props.range, history.value, status.value, props.portalCount))
 const priorDays = computed(() => props.previous && props.priorRange
-  ? analyticsRows(props.previous, props.priorRange, priorHistory.value) : undefined)
+  ? analyticsRows(props.previous, props.priorRange, priorHistory.value, priorStatus.value, props.portalCount) : undefined)
 const observed = computed(() => days.value.filter(d => d.completed))
 const comparable = computed(() => {
   const previous = priorDays.value
@@ -95,7 +96,7 @@ const busiest = computed(() => districts.value.filter(d => d.n >= 10 && d.median
     <div class="toolbar">
       <h2>{{ tr('Market overview') }}</h2>
       <label v-if="range"><input v-model="compare" type="checkbox" /> {{ tr('Compare previous period') }}</label>
-      <button type="button" :disabled="!days.length || status === 'loading'" @click="download">{{ tr('Export daily CSV ↓') }}</button>
+      <button type="button" :disabled="!days.length || status === 'loading' || status === 'failed'" @click="download">{{ tr('Export daily CSV ↓') }}</button>
     </div>
     <div class="snapshot" :class="{ expanded: pricing?.total_n != null }">
       <button @click="$emit('inventory')">
@@ -125,12 +126,15 @@ const busiest = computed(() => districts.value.filter(d => d.n >= 10 && d.median
       <small>{{ days[0]?.day }} – {{ days.at(-1)?.day }} {{ tr('· Sofia ·') }} {{ observed.length }} {{ tr('of') }} {{ days.length }} {{ tr('days with scans') }}</small>
     </div>
     <p v-if="!observed.length" role="status">{{ tr('No completed scans for this period. Try a longer period or check portal coverage.') }}</p>
-    <p v-else-if="observed.length < days.length">{{ tr('Partial coverage. Counts include observed edits only. Blank dates lack comparable observations.') }}</p>
+    <p v-else-if="days.some(day => day.activity !== 'observed')">{{ tr('Partial coverage. Counts include observed edits only. Blank dates lack comparable observations.') }}</p>
     <div class="movement">
       <button v-for="card in cards" :key="card.key" :disabled="card.current == null"
         @click="$emit('activity', card.key)">
         {{ card.title }} ↗
         <b>{{ format(card.current) }}</b>
+        <small v-if="card.key === 'cut' && card.current != null && market.reduced_listings != null">
+          {{ tr('Distinct listings') }} · {{ format(market.reduced_listings) }}
+        </small>
         <small v-if="priorDays">{{ tr('Previous:') }} {{ format(card.prior) }}
           <template v-if="card.delta != null"> · {{ card.delta > 0 ? '+' : '' }}{{ format(card.delta) }}</template>
         </small>
@@ -143,7 +147,7 @@ const busiest = computed(() => districts.value.filter(d => d.n >= 10 && d.median
       <button v-for="r in market.reductions" :key="`${r.portal}:${r.external_id}`" class="stat"
         @click="$emit('offer', `${r.portal}:${r.external_id}`)">
         {{ format(r.largest) }}% · {{ r.neighborhood || tr('Sofia') }} · {{ portalName(r.portal) }} #{{ r.external_id }}
-        · {{ r.edits }} {{ r.edits === 1 ? 'cut' : 'cuts' }} ↗
+        · {{ tr('Price cuts') }} {{ r.edits }} ↗
       </button>
     </details>
     <p v-if="comparing" role="status">{{ tr('Loading previous period…') }}</p>
@@ -157,7 +161,10 @@ const busiest = computed(() => districts.value.filter(d => d.n >= 10 && d.median
       <slot name="chart-filters" />
     </div>
     <small v-if="!market.coverage">{{ tr('Historical price and inventory data are unavailable on this API version. Activity is shown below.') }}</small>
-    <p v-else-if="status === 'loading' || priorStatus === 'loading'" role="status">{{ tr('Loading portal snapshots…') }}</p>
+    <p v-else-if="status === 'loading' || priorStatus === 'loading'">
+      <span role="status">{{ tr('Loading portal snapshots…') }}</span>
+      <span v-if="pages + priorPages"> · {{ tr('Pages loaded') }} {{ pages + priorPages }}</span>
+    </p>
     <p v-else-if="status === 'failed' || priorStatus === 'failed'" role="alert">
       {{ tr('Some portal snapshots could not load.') }}
       <button @click="status === 'failed' ? reload() : reloadPrior()">{{ tr('Retry history') }}</button>
@@ -171,6 +178,9 @@ const busiest = computed(() => districts.value.filter(d => d.n >= 10 && d.median
       <template v-else>{{ tr('Price and inventory combine each portal’s last complete daily scan. Days with incomplete coverage are blank.') }}</template>
       {{ tr('Counts include duplicate ads. Select a day to open its activity.') }}
     </small>
+    <p v-if="history.some(row => row.reused) || priorHistory.some(row => row.reused)">
+      {{ tr('A scan can reuse an earlier record when it sees the same ad again without changes. Each ad counts once per portal. The time shown is the latest scan across the selected portals.') }}
+    </p>
     <MarketTimeline :rows="days" :previous="priorDays" :sale="sale" :show-history="!!market.coverage"
       @day="$emit('day', $event)" @event="(date, kind) => $emit('event', date, kind)" />
     <MarketDistribution v-if="market.histogram?.length || market.vat?.length" :market="market" :unit="unit" @category="$emit('category', $event)" />
@@ -199,11 +209,14 @@ const busiest = computed(() => districts.value.filter(d => d.n >= 10 && d.median
             <span v-if="trend.missing_days"> · {{ trend.missing_days }} {{ tr('days without scans') }}</span>
           </summary>
           <p v-if="trend.first_at && trend.last_at">{{ sofiaDate(trend.first_at) }} → {{ sofiaDate(trend.last_at) }} {{ tr('Sofia') }}</p>
-          <div class="scanlog">
+          <p v-if="!trend.gap && !trend.districts.length">{{ tr('No eligible ads matched on both dates.') }}</p>
+          <div v-if="!trend.gap && trend.districts.length" class="scanlog">
             <button v-for="d in trend.districts" :key="d.district" class="stat trend" @click="$emit('district', d.district)">
               <b>{{ d.district }} ↗</b>
               <strong>{{ d.median_net > 0 ? '+' : '' }}{{ d.median_net }}{{ tr('% net') }}</strong>
-              <span>{{ d.sample }} {{ tr('matched ·') }} {{ d.cuts }} {{ tr('cuts ·') }} {{ d.rises }} {{ tr('rises') }}</span>
+              <span>{{ d.sample }} {{ tr('matched ·') }} {{ d.cuts }} {{ tr('cuts ·') }} {{ d.rises }} {{ tr('rises') }}
+                <template v-if="d.sample < 10"> {{ tr('· Small sample') }}</template>
+              </span>
             </button>
           </div>
         </details>
@@ -222,8 +235,10 @@ const busiest = computed(() => districts.value.filter(d => d.n >= 10 && d.median
         <button v-for="row in days" :key="row.day" :disabled="!row.completed"
           :data-full="row.portals === portalCount" @click="$emit('day', row.day)">
           <b>{{ row.day }}</b>
-          <span>{{ row.completed ? `${row.portals}/${portalCount} ${tr('portals')} · ${row.completed} ${tr('scans')}` : tr('No completed scan') }}</span>
+          <span v-if="row.completed">{{ tr('Portals') }} {{ row.portals }}/{{ portalCount }} · {{ tr('Scans') }} {{ row.completed }}</span>
+          <span v-else>{{ tr('No completed scan') }}</span>
           <span v-if="row.baselines">{{ row.baselines }} {{ tr('initial') }}</span>
+          <SnapshotNote v-if="market.coverage" :row="row" />
         </button>
       </div>
       <p>{{ tr('Prices exclude ranges, starting prices and unknown areas.') }} {{ format((pricing?.offers ?? 0) - (pricing?.priced ?? 0)) }} {{ tr('active offers without a usable rate.') }}</p>

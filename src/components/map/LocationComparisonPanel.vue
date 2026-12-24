@@ -1,320 +1,132 @@
-<template>
-  <div class="comparison-panel">
-    <PanelHeader :title="tr('Location Comparison')" @close="$emit('close')" />
-
-    <div class="panel-body">
-      <!-- Pin cards -->
-      <div
-        v-for="(pin, idx) in props.pins"
-        :key="pin.id"
-        class="location-card"
-        :style="{ borderColor: `${pinColor(idx)}22` }"
-      >
-        <div class="card-header">
-          <div class="pin-badge" :style="{ background: `${pinColor(idx)}33`, color: pinColor(idx), borderColor: `${pinColor(idx)}66` }">{{ idx + 1 }}</div>
-          <div class="pin-info">
-            <span class="pin-label">{{ pin.label }}</span>
-            <span class="pin-coords">{{ pin.lat.toFixed(4) }}, {{ pin.lng.toFixed(4) }}</span>
-          </div>
-          <div class="pin-score">
-            <span class="score-value" :style="{ color: pinColor(idx) }">{{ getPinScore(pin) }}</span>
-            <span class="score-max">/100</span>
-          </div>
-        </div>
-
-        <div class="metrics-list">
-          <MetricBar
-            v-for="metric in getMetricRows(pin)"
-            :key="metric.label"
-            :label="metric.label"
-            :value="metric.value"
-            :color="pinColor(idx)"
-          />
-        </div>
-      </div>
-
-      <!-- Radar chart -->
-      <div class="radar-section">
-        <h3 class="radar-title">{{ tr('Radar Overview') }}</h3>
-        <div class="radar-wrapper">
-          <svg class="radar-svg" viewBox="0 0 220 220" xmlns="http://www.w3.org/2000/svg">
-            <!-- Grid pentagons -->
-            <polygon
-              v-for="level in [0.25, 0.5, 0.75, 1.0]"
-              :key="level"
-              :points="getPentagonPoints(level, 100, 100, 80)"
-              fill="none"
-              stroke="rgba(245,240,232,0.08)"
-              stroke-width="1"
-            />
-            <!-- Axis lines -->
-            <line
-              v-for="(axis, i) in axisAngles"
-              :key="i"
-              :x1="100"
-              :y1="100"
-              :x2="100 + 80 * Math.cos(axis)"
-              :y2="100 + 80 * Math.sin(axis)"
-              stroke="rgba(245,240,232,0.08)"
-              stroke-width="1"
-            />
-            <!-- Data polygons: draw in reverse so pin 1 is on top -->
-            <polygon
-              v-for="pin in [...props.pins].reverse()"
-              :key="'radar-' + pin.id"
-              :points="getDataPoints(pin, 100, 100, 80)"
-              :fill="pinFill(pinIdx(pin))"
-              :stroke="pinColor(pinIdx(pin))"
-              stroke-width="1.5"
-            />
-            <!-- Axis labels -->
-            <text
-              v-for="(label, i) in axisLabels"
-              :key="'lbl-' + i"
-              :x="100 + 95 * Math.cos(axisAngles[i]!)"
-              :y="100 + 95 * Math.sin(axisAngles[i]!) + 4"
-              fill="rgba(245,240,232,0.45)"
-              font-size="9"
-              text-anchor="middle"
-              font-family="system-ui, sans-serif"
-            >{{ tr(label) }}</text>
-          </svg>
-        </div>
-
-        <!-- Legend -->
-        <div v-if="props.pins.length >= 2" class="radar-legend">
-          <div class="legend-item" v-for="(pin, idx) in props.pins" :key="pin.id">
-            <span class="legend-dot" :style="{ background: pinColor(idx) }"></span>
-            <span class="legend-label">{{ pin.label }}</span>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-</template>
-
 <script setup lang="ts">
-import { tr } from '@/language'
-import type { ComparisonPin } from '@/composables/useLocationComparison';
-import { useLocationComparison } from '@/composables/useLocationComparison';
-import MetricBar from '@/components/ui/MetricBar.vue';
-import PanelHeader from '@/components/ui/PanelHeader.vue';
+import { computed } from 'vue'
+import { regionalLocale, tr } from '@/language'
+import { compareCategory, type ComparisonCategory, type ComparisonPin } from '@/composables/useLocationComparison'
+import { distance } from '@/composables/buildingPicker'
+import PanelHeader from '@/components/ui/PanelHeader.vue'
 
-const props = defineProps<{
-  pins: ComparisonPin[];
-}>();
+const props = defineProps<{ pins: ComparisonPin[]; categories: ComparisonCategory[] }>()
+defineEmits<{ close: []; retry: [] }>()
 
-defineEmits<{
-  (e: 'close'): void;
-  (e: 'export'): void;
-}>();
-
-const { getPinMetrics, getPinScore } = useLocationComparison();
-
-const PIN_COLORS = ['#d97757', '#10b981', '#f59e0b', '#c4b8ae', '#c05e3a'];
-
-function pinColor(idx: number): string {
-  return PIN_COLORS[idx % PIN_COLORS.length]!;
+const labels: Record<string, string> = {
+  'grocery store': 'Grocery stores', barbershop: 'Barbershops', gym: 'Gyms', carwash: 'Car washes',
 }
-
-function pinIdx(pin: ComparisonPin): number {
-  return props.pins.indexOf(pin);
+const rows = computed(() => props.categories.map(category => ({
+  label: labels[category.config.category] ?? category.config.category,
+  ...compareCategory(category, props.pins),
+})))
+const calendar = computed(() => new Intl.DateTimeFormat(regionalLocale.value, {
+  timeZone: 'Europe/Sofia', dateStyle: 'medium',
+}))
+function observedAt(at: number) {
+  return Number.isFinite(at) ? calendar.value.format(at) : tr('Date unknown')
 }
-
-function pinFill(idx: number): string {
-  const c = pinColor(idx);
-  return `${c}1a`;
-}
-
-function getMetricRows(pin: ComparisonPin) {
-  const m = getPinMetrics(pin);
-  return [
-    { label: tr('Foot Traffic'),     value: m.footTraffic },
-    { label: tr('Low Competition'),  value: m.lowCompetition },
-    { label: tr('Transit Access'),   value: m.transitAccess },
-    { label: tr('Demographics Fit'), value: m.demographicsFit },
-    { label: tr('Rent Value'),       value: m.rentValue },
-  ];
-}
-
-// Radar chart math
-const AXES = 5;
-// Angles starting from top (-π/2), going clockwise
-const axisAngles = Array.from({ length: AXES }, (_, i) => -Math.PI / 2 + (i * 2 * Math.PI) / AXES);
-const axisLabels = ['Traffic', 'Low Comp.', 'Transit', 'Demo.', 'Rent'];
-
-function getPentagonPoints(level: number, cx: number, cy: number, maxR: number): string {
-  return axisAngles
-    .map(a => `${cx + maxR * level * Math.cos(a)},${cy + maxR * level * Math.sin(a)}`)
-    .join(' ');
-}
-
-function getDataPoints(pin: ComparisonPin, cx: number, cy: number, maxR: number): string {
-  const m = getPinMetrics(pin);
-  const values = [m.footTraffic, m.lowCompetition, m.transitAccess, m.demographicsFit, m.rentValue];
-  return axisAngles
-    .map((a, i) => {
-      const r = (values[i]! / 100) * maxR;
-      return `${cx + r * Math.cos(a)},${cy + r * Math.sin(a)}`;
-    })
-    .join(' ');
+function lengthLabel(metres: number) {
+  return Math.round(metres).toLocaleString(regionalLocale.value) + ' ' + tr('m')
 }
 </script>
+
+<template>
+  <section class="comparison-panel" :aria-label="tr('Location Comparison')">
+    <PanelHeader :title="tr('Location Comparison')" @close="$emit('close')" />
+    <div class="panel-body">
+      <table>
+        <caption>{{ tr('Businesses within 500 m') }}</caption>
+        <thead>
+          <tr>
+            <th scope="col">{{ tr('Category') }}</th>
+            <th v-for="pin in pins" :key="pin.id" scope="col">
+              <span class="badge" :aria-label="tr('Pin') + ' ' + pin.index">{{ pin.index }}</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="row in rows" :key="row.label">
+            <th scope="row">
+              {{ tr(row.label) }}
+              <small v-if="row.status === 'ready'">{{ observedAt(row.latest) }}</small>
+            </th>
+            <template v-if="row.status === 'ready'">
+              <td v-for="(matches, i) in row.nearby" :key="i">{{ matches.length }}</td>
+            </template>
+            <td v-else :colspan="pins.length" class="status">{{ tr(row.status) }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <button v-if="rows.some(row => row.status === 'Failed')" type="button" @click="$emit('retry')">
+        {{ tr('Retry') }}
+      </button>
+      <p>{{ tr('Source · Lonctus records marked operational, across all map filters. Dates show the latest record per category. Coverage may be incomplete.') }}</p>
+      <p>{{ tr('Distances are straight-line estimates. Expand a pin for names and observation dates.') }}</p>
+      <details v-for="(pin, i) in pins" :key="pin.id">
+        <summary>
+          <strong>{{ tr('Pin') }} {{ pin.index }}</strong>
+          <span>{{ pin.lat.toFixed(5) }}, {{ pin.lng.toFixed(5) }}</span>
+          <small v-if="i > 0 && pins[0]">{{ tr('Distance from pin 1') }} · {{ lengthLabel(distance(pins[0], pin)) }}</small>
+        </summary>
+        <template v-for="row in rows" :key="row.label">
+          <div v-if="row.status === 'ready' && row.nearby[i]?.length" class="group">
+            <h3>{{ tr(row.label) }}</h3>
+            <div v-for="match in row.nearby[i]" :key="match.place.place_id" class="place">
+              <span>{{ match.place.name }}</span>
+              <strong>{{ lengthLabel(match.metres) }}</strong>
+              <small>{{ observedAt(Date.parse(match.place.scraped_at ?? '')) }}</small>
+            </div>
+          </div>
+        </template>
+        <p v-if="!rows.some(row => row.status === 'ready' && row.nearby[i]?.length)">
+          {{ tr('No nearby records to display.') }}
+        </p>
+      </details>
+    </div>
+  </section>
+</template>
 
 <style scoped>
 .comparison-panel {
   position: absolute;
-  top: 16px;
-  right: 16px;
-  bottom: 16px;
-  width: 320px;
+  inset: 16px 16px 16px auto;
+  width: 362px;
+  max-width: calc(100% - 72px);
   z-index: 1500;
-  background: rgba(22, 27, 22, 0.96);
-  border: 1px solid rgba(245, 240, 232, 0.1);
-  border-radius: 14px;
-  backdrop-filter: blur(12px);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-/* Body */
-.panel-body {
-  flex: 1;
-  overflow-y: auto;
-  padding: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.panel-body::-webkit-scrollbar { width: 4px; }
-.panel-body::-webkit-scrollbar-track { background: transparent; }
-.panel-body::-webkit-scrollbar-thumb {
-  background: rgba(245, 240, 232, 0.12);
-  border-radius: 2px;
-}
-
-/* Location card */
-.location-card {
-  background: rgba(245, 240, 232, 0.03);
-  border: 1px solid rgba(245, 240, 232, 0.07);
-  border-radius: 12px;
-  padding: 12px;
-}
-
-.card-header {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 12px;
-}
-
-.pin-badge {
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  font-size: 0.75rem;
-  font-weight: 700;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-/* pin badge colors applied via inline style */
-
-.pin-info {
-  flex: 1;
-  min-width: 0;
-}
-
-.pin-label {
-  display: block;
-  font-size: 0.8rem;
-  font-weight: 600;
+  background: #141615fa;
   color: #f5f0e8;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.pin-coords {
-  display: block;
-  font-size: 0.7rem;
-  color: #5a5048;
-  margin-top: 1px;
-}
-
-.pin-score {
-  flex-shrink: 0;
-}
-
-.score-value {
-  font-size: 1.5rem;
-  font-weight: 700;
-  color: #10b981;
-  line-height: 1;
-}
-
-.score-max {
-  font-size: 0.65rem;
-  color: #5a5048;
-}
-
-/* Metrics */
-.metrics-list {
+  border: 1px solid #ffffff20;
+  border-radius: 14px;
+  box-shadow: 0 8px 32px #0006;
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  overflow: hidden;
+  font: 14px/1.45 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
 }
-
-/* Radar */
-.radar-section {
-  background: rgba(0, 0, 0, 0.2);
-  border: 1px solid rgba(245, 240, 232, 0.06);
-  border-radius: 12px;
-  padding: 14px;
+.panel-body { overflow: auto; padding: 14px; }
+button { min-height: 44px; padding: 0 12px; color: #ffad8b; cursor: pointer; }
+table { width: 100%; border-collapse: collapse; }
+caption { text-align: left; font-weight: 650; margin-bottom: 6px; }
+th, td { padding: 8px 2px; text-align: center; border-bottom: 1px solid #ffffff1a; }
+th:first-child { text-align: left; font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
+th small { display: block; }
+td { font-weight: 650; }
+.badge { display: inline-block; width: 24px; line-height: 24px; border-radius: 50%; color: #141615; }
+th:nth-child(2) .badge { background: #d97757; }
+th:nth-child(3) .badge { background: #10b981; }
+th:nth-child(4) .badge { background: #f59e0b; }
+th:nth-child(5) .badge { background: #d98b71; }
+th:nth-child(6) .badge { background: #c4b8ae; }
+p, small, .status { color: #c0beb9; font-size: 12px; font-weight: 400; }
+p { margin: 10px 0; }
+details { border: 1px solid #ffffff20; border-radius: 10px; padding: 0 10px; margin-top: 8px; }
+summary { cursor: pointer; padding: 12px 0; }
+summary span { color: #dad6d1; font-size: 12px; margin-left: 8px; }
+summary small { display: block; margin-top: 2px; }
+.group { margin-bottom: 12px; }
+h3 { font-size: 13px; color: #ffad8b; margin: 0; }
+.place { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; padding: 6px 0; border-top: 1px solid #ffffff15; }
+.place span { overflow-wrap: anywhere; }
+@media (max-width: 767px), (pointer: coarse) {
+  .comparison-panel { max-width: calc(100% - 16px); }
+  .comparison-panel :deep(.close-btn) { width: 44px; height: 44px; }
+  .comparison-panel :deep(.panel-header) { padding: 4px 8px 4px 14px; }
 }
-
-.radar-title {
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: #c4b8ae;
-  margin: 0 0 12px;
-}
-
-.radar-wrapper {
-  display: flex;
-  justify-content: center;
-}
-
-.radar-svg {
-  width: 180px;
-  height: 180px;
-}
-
-.radar-legend {
-  display: flex;
-  justify-content: center;
-  gap: 16px;
-  margin-top: 10px;
-}
-
-.legend-item {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 0.7rem;
-  color: #8a7e72;
-}
-
-.legend-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 2px;
-}
-
-/* legend dot colors applied via inline style */
 </style>
