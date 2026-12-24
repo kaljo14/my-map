@@ -24,6 +24,7 @@ export const siteComparison: Readonly<Record<string, string>> = {
   'Overlapping grid cells': 'Застъпващи се клетки',
   'Incomplete grid': 'Непълно покритие',
   'Transit platforms': 'Спирки и перони',
+  'Older SofiaPlan layer · check the current map': 'По-стар слой на Софияплан · вижте актуалната карта',
   'Parking at pin': 'Паркиране при маркера',
   'Green zone': 'Зелена зона',
   'Blue zone': 'Синя зона',

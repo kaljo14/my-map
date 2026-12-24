@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { retailPreview } from '@/retailPreview'
 import { tr } from '@/language'
 import { ref } from 'vue'
 import MapLoader from '@/components/ui/MapLoader.vue'
@@ -40,7 +41,7 @@ function open(event: Event) {
         <div class="source" v-for="o in rows" :key="o.id">
           <b>{{ o.title }}</b>
           <small>{{ o.address }} · {{ stamp(o) ? sofiaDate(stamp(o)!) : tr('Date unknown') }}</small>
-          <button type="button" @click="$emit('saveSite', o)">{{ tr('Save as site') }}</button>
+          <button v-if="retailPreview" type="button" @click="$emit('saveSite', o)">{{ tr('Save as site') }}</button>
         </div>
       </template>
     </details>

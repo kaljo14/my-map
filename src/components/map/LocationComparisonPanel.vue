@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { retailPreview } from '@/retailPreview'
 import MetroNearby from '@/components/MetroNearby.vue'
 import { computed } from 'vue'
 import { regionalLocale, tr } from '@/language'
@@ -65,7 +66,7 @@ function lengthLabel(metres: number) {
           <span>{{ pin.lat.toFixed(5) }}, {{ pin.lng.toFixed(5) }}</span>
           <small v-if="i > 0 && pins[0]">{{ tr('Distance from pin 1') }} · {{ lengthLabel(distance(pins[0], pin)) }}</small>
         </summary>
-        <button @click="$emit('saveSite', pin)">{{ tr('Save as site') }}</button>
+        <button v-if="retailPreview" @click="$emit('saveSite', pin)">{{ tr('Save as site') }}</button>
         <MetroNearby :pin="pin" />
         <template v-for="row in rows" :key="row.label">
           <div v-if="row.status === 'ready' && row.nearby[i]?.length" class="group">

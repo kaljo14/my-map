@@ -254,7 +254,7 @@ function download() {
               </td>
             </tr>
             <tr>
-              <th scope="row">{{ tr('Parking at pin') }}<small>SofiaPlan</small></th>
+              <th scope="row">{{ tr('Parking at pin') }}<small>{{ tr('Older SofiaPlan layer · check the current map') }}</small></th>
               <td v-for="{ index, parking } in report.sites" :key="index">{{ parkingLabel(parking) }}</td>
             </tr>
           </tbody>

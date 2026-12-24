@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { retailPreview } from '@/retailPreview'
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue'
 import { regionalLocale, tr } from '@/language'
 import AppSelect from '@/components/ui/AppSelect.vue'
@@ -699,6 +700,8 @@ function openAlerts() {
   void navigate('activity')
   prefs.value.pending = []
 }
+const updates = computed(() => retailPreview ? notifications.value :
+  events.value.filter((e) => isWatched(offer(e)) && !reviewed.value.has(e.id)))
 const filtered = computed(() =>
   events.value.filter(
     (e) =>
@@ -941,7 +944,7 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
           :to="url(id, true)"
           :class="{ chosen: page === id }"
           :aria-current="page === id ? 'page' : undefined"
-          >{{ tr(label) }}<sup v-if="id === 'watchlist' && notifications.length">{{ notifications.length }}</sup></RouterLink
+          >{{ tr(label) }}<sup v-if="id === 'watchlist' && updates.length">{{ updates.length }}</sup></RouterLink
         >
         <a v-if="localInspector" href="http://127.0.0.1:8891/" target="_blank" rel="noopener">{{ tr('Inspector ↗') }}</a>
       </nav>
@@ -957,6 +960,10 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
       </div>
     </header>
     <main>
+      <div v-if="retailPreview" class="tools strip">
+        <b>{{ tr('Retail preview') }}</b>
+        <a href="/monitor?retailPreview=0">{{ tr('Exit preview') }} ×</a>
+      </div>
       <div class="heading">
         <div>
           <small>{{ houseArea ? tr('Sofia Oblast') : tr('SOFIA') }} / {{ sale || houseArea ? tr('SALES') : tr('RENTALS') }}</small>
@@ -993,8 +1000,8 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
       </div>
       <p v-if="storageError" role="alert">{{ tr('Browser storage unavailable. Changes may not persist.') }}</p>
       <p v-if="followUpFailed" role="alert">{{ tr('Could not access follow-ups in this browser.') }}</p>
-      <SiteWorkspace ref="siteBook" :visible="page === 'watchlist'" :searches="prefs.searches" />
-      <template v-if="page === 'watchlist' && !sale">
+      <SiteWorkspace v-if="retailPreview" ref="siteBook" :visible="page === 'watchlist'" :searches="prefs.searches" />
+      <template v-if="retailPreview && page === 'watchlist' && !sale">
         <p v-if="siteSaveFailed" role="alert">{{ tr('Could not save your location changes in this browser.') }}</p>
         <ShopSiteList :sites="sites" @save-site="siteBook?.open(fromSavedPin($event))" :can-open="!!data" @open="selected = $event" @remove="changeSite" />
       </template>
@@ -1052,7 +1059,7 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
               :aria-pressed="filters.type === item.type" @click="filters.type = filters.type === item.type ? '' : item.type">
               {{ tr(item.label) }}
             </button>
-            <ShopSearch v-if="!sale" :filters="filters" :districts="districts" @facets="loadFacets" @apply="findShop" />
+            <ShopSearch v-if="retailPreview && !sale" :filters="filters" :districts="districts" @facets="loadFacets" @apply="findShop" />
           </template>
           <button v-for="chip in propertyChips" :key="chip.key" class="filter-chip"
             :aria-label="tr('Remove ') + chip.label" @click="filters[chip.key] = ''">
@@ -1258,7 +1265,8 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
               :end="end"
             />
             <button class="primary" @click="activity('', true)">
-              {{ tr('View watched activity') }} →
+              <template v-if="retailPreview">{{ tr('View watched activity') }} →</template>
+              <template v-else>{{ tr('Watchlist ·') }} {{ updates.length }} {{ tr('unread changes →') }}</template>
             </button>
           </aside>
         </div>
@@ -1339,7 +1347,10 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
           <section v-else>
             <div class="heading">
               <h2>{{ tr('Saved searches') }}</h2>
-              <button @click="activity('', true)">{{ tr('View watched activity') }} →</button>
+              <button @click="activity('', true)">
+                <template v-if="retailPreview">{{ tr('View watched activity') }} →</template>
+                <template v-else>{{ updates.length }} {{ tr('unread · View activity →') }}</template>
+              </button>
             </div>
             <div class="tools">
               <label
@@ -1356,9 +1367,18 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
               >
             </div>
             <p>{{ tr('Star offers or save a search under Filters. Stored on this browser for this market.') }}</p>
-            <SearchBrief v-for="(s, i) in prefs.searches" :key="[accountId, sale, s.id, s.reviewedThrough].join('/')"
-              :brief="s" :sale="sale" @open="openBriefListing" @apply="findShop" @edit="Object.assign(s, $event)"
-              @review="s.reviewedThrough = $event" @remove="prefs.searches.splice(i, 1)" />
+            <template v-for="(s, i) in prefs.searches" :key="[accountId, sale, s.id, s.reviewedThrough].join('/')">
+              <SearchBrief v-if="retailPreview" :brief="s" :sale="sale" @open="openBriefListing"
+                @apply="findShop" @edit="Object.assign(s, $event)" @review="s.reviewedThrough = $event"
+                @remove="prefs.searches.splice(i, 1)" />
+              <div v-else class="tools">
+                <button v-for="district in s.districts?.length ? s.districts : [s.filters.district]" :key="district"
+                  @click="findShop({ ...s.filters, district, type: s.filters.type ? category({property_type:s.filters.type}) : '' })">
+                  {{ s.name }}{{ (s.districts?.length ?? 0) > 1 ? ' · ' + district : '' }}
+                </button>
+                <button @click="prefs.searches.splice(i, 1)">{{ tr('Remove') }}</button>
+              </div>
+            </template>
           </section>
           <div :class="{ split: page === 'map' && mode === 'split' }">
             <section v-if="page !== 'map' || mode !== 'map'" ref="resultsPane" class="results">
@@ -1393,7 +1413,7 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
                     <small>{{ portalName(o.source) }}<template v-if="areaLabel(o)"> · {{ areaLabel(o) }}</template></small>
                     <b>{{ rentLabel(o, sale) }}</b>
                     <OfferEvidence :offer="o" :market="data" :sale="sale" :now="now" />
-                    <small v-if="!sale && siteFor(sites, o)" class="saved-site">{{ tr('Saved shop pin') }}</small>
+                    <small v-if="retailPreview && !sale && siteFor(sites, o)" class="saved-site">{{ tr('Saved shop pin') }}</small>
                     <small v-if="flags.has(key(o))">{{
                       tr(labels[flags.get(key(o)) as keyof typeof labels])
                     }}</small>

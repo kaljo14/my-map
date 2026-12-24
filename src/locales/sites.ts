@@ -1,4 +1,6 @@
 export const sites: Readonly<Record<string, string>> = {
+  'Retail preview': 'Търговски обекти · преглед',
+  'Exit preview': 'Изход от прегледа',
   'Some sites could not be read and were left unchanged.':
     'Някои обекти не могат да се прочетат и остават без промяна.',
   'Check listing': 'Провери обявата',

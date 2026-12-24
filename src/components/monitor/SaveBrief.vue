@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { retailPreview } from '@/retailPreview'
 import { computed, ref, watch } from 'vue'
 import { tr } from '@/language'
 import { districtKey } from '@/api/districts'
@@ -38,7 +39,7 @@ function save() {
 </script>
 
 <template>
-  <form class="save-brief" @submit.prevent="save">
+  <form class="save-brief" :style="retailPreview ? undefined : { display: 'contents' }" @submit.prevent="save">
     <input
       v-model="name"
       required
@@ -47,12 +48,12 @@ function save() {
       :aria-label="tr('Search name')"
       @input="saved = false"
     />
-    <button type="button" :aria-expanded="open" @click="open = !open">
+    <button v-if="retailPreview" type="button" :aria-expanded="open" @click="open = !open">
       {{ tr('Search brief') }} {{ open ? '−' : '+' }}
       <span v-if="!open && (extra.length || format.trim() || requirements.trim())">✓</span>
     </button>
     <button :disabled="!name.trim() || !!error">{{ tr('Save property filters') }}</button>
-    <button v-if="saved && !storageError" type="button" @click="emit('watchlist')">
+    <button v-if="retailPreview && saved && !storageError" type="button" @click="emit('watchlist')">
       {{ tr('Saved · Open Watchlist →') }}
     </button>
     <div v-if="open" class="details">

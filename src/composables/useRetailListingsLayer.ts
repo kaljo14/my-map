@@ -1,3 +1,4 @@
+import { retailPreview } from '@/retailPreview'
 import { tr } from '@/language'
 import { pickingBuilding } from './buildingPicker';
 import { ref } from 'vue';
@@ -78,6 +79,7 @@ export function useRetailListingsLayer() {
         }
         link(item.listing_url, tr('View listing') + ' ↗');
         link(item.google_maps_url, 'Google Maps ↗');
+        if (!retailPreview) return box;
         const button = document.createElement('button');
         button.type = 'button';
         button.style.cssText = 'background:#0d746d;color:white;border:0;border-radius:6px;padding:8px 12px;cursor:pointer;margin-top:8px';

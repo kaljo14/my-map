@@ -119,8 +119,8 @@ function rate(n: number) {
         {{ tr('Asking rents only. Confirmed groups count once. Unverified ads may overlap.') }}
         {{ comparison.vat === 'unknown' ? tr('VAT treatment is unknown. Confirm it before comparing costs.') : '' }}
       </small>
-      <details v-if="page?.offers.length" :open="!expanded">
-        <summary>{{ tr('View district listings') }} · {{ comparison.sample }}</summary>
+      <component v-if="page?.offers.length" :is="expanded ? 'details' : 'div'">
+        <summary v-if="expanded">{{ tr('View district listings') }} · {{ comparison.sample }}</summary>
         <ul>
         <li v-for="peer in page.offers" :key="key(peer)">
           <a v-if="addressLink(peer.url)" :href="addressLink(peer.url)" target="_blank" rel="noopener noreferrer">
@@ -132,7 +132,7 @@ function rate(n: number) {
         </li>
         </ul>
         <button v-if="page?.next_offer && !loading && !error" @click="load(true)">{{ tr('Show more comparable offers') }}</button>
-      </details>
+      </component>
     </template>
     <p v-else-if="page">{{ tr('Comparison needs an active, recently observed offer with district, property type, fixed EUR ask and single area.') }}</p>
     <MapLoader v-if="loading" variant="inline" :label="$t('loading.listings')" />

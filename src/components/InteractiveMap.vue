@@ -52,7 +52,7 @@
         <div v-if="!isSidebarOpen && !isComparisonOpen && (isPinMode || (isAddListingMode && !showListingModal))" class="mode-bar">
           <template v-if="isPinMode">
             {{ $t('workspace.pins') }} {{ comparisonPinCount }}/5
-            <button v-if="comparisonPins.length === 1" @click="siteBook?.open({point: comparisonPins[0]})">{{ tr('Save as site') }}</button>
+            <button v-if="retailPreview && comparisonPins.length === 1" @click="siteBook?.open({point: comparisonPins[0]})">{{ tr('Save as site') }}</button>
             <button v-if="comparisonPinCount >= 2" @click="compare">{{ $t('workspace.compare') }}</button>
             <button @click="togglePinMode">{{ $t('workspace.done') }}</button>
           </template>
@@ -104,7 +104,7 @@
       </div>
     </div>
 
-    <SiteWorkspace ref="siteBook" />
+    <SiteWorkspace v-if="retailPreview" ref="siteBook" />
     <!-- Add Shop Modal -->
     <ShopModal
       :show="showShopModal"
@@ -134,6 +134,7 @@
 </template>
 
 <script setup lang="ts">
+import { retailPreview } from '@/retailPreview'
 import { tr } from '@/language'
 import SiteWorkspace from './sites/SiteWorkspace.vue'
 import { fromListing } from './sites/site'

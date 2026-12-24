@@ -43,7 +43,7 @@
             :lng="pin.lng"
             @remove="$emit('removePin', pin.id)"
           >
-            <button type="button" class="save-site" @click="$emit('saveSite', pin)">{{ tr('Save as site') }}</button>
+            <button v-if="retailPreview" type="button" class="save-site" @click="$emit('saveSite', pin)">{{ tr('Save as site') }}</button>
           </PinItem>
         </div>
         <button v-if="!isDrawingMode && !isPinMode && pins.length < 5 && !isComparisonOpen" class="compare-btn"
@@ -62,6 +62,7 @@
 </template>
 
 <script setup lang="ts">
+import { retailPreview } from '@/retailPreview'
 import { tr } from '@/language'
 import SidebarSection from '../SidebarSection.vue';
 import ToggleRow from '../../ui/ToggleRow.vue';
