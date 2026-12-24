@@ -30,6 +30,13 @@ test('each planned stop has evidence, unique identity and correct branch order',
   assert.deepEqual(corridors.malinova[0], position(projects.find(p => p.id === 'studentski').stops[2]))
   for (const project of projects) {
     assert.ok(project.junction)
+    const targets = project.milestones.filter(m => m.headline && !m.superseded)
+    assert.ok(targets.length <= 1)
+    assert.equal(completion(project), targets[0])
+    if (targets.length) {
+      const updated = { ...project, milestones: project.milestones.map(m => ({ ...m, superseded: !!m.headline })) }
+      assert.equal(completion(updated), undefined)
+    }
     assert.ok(evidence(project).length >= 2)
     for (const source of evidence(project)) {
       assert.equal(new URL(source.url).protocol, 'https:')

@@ -54,6 +54,7 @@ type Milestone = {
   year: number
   period: Label
   source: ReturnType<typeof source>
+  headline?: boolean
   superseded?: boolean
 }
 export type Station = {
@@ -90,7 +91,7 @@ export const projects: Project[] = [
     note: label('A new stop between Slivnitsa and Obelya will connect to regional rail. The operator allows until September.',
       'Нова спирка между Сливница и Обеля с връзка към жп гарата. Срокът на оператора е до септември.'),
     milestones: [
-      { event: 'completion', basis: 'target', year: 2027, period: label('Summer 2027', 'Лято 2027'), source: city },
+      { event: 'completion', basis: 'target', year: 2027, period: label('Summer 2027', 'Лято 2027'), source: city, headline: true },
       { event: 'completion', basis: 'target', year: 2027, period: label('By September 2027', 'До септември 2027'), source: operator },
     ],
     evidence: [council],
@@ -104,7 +105,7 @@ export const projects: Project[] = [
     note: label('The branch leaves M3 between Orlov Most and Teatralna. The council calls it M6. The operator still aims for late 2027.',
       'Отклонението е между Орлов мост и Театрална на М3. СОС го нарича М6. Операторът още цели края на 2027 г.'),
     milestones: [
-      { event: 'completion', basis: 'target', year: 2028, period: label('Early 2028', 'Начало на 2028'), source: city },
+      { event: 'completion', basis: 'target', year: 2028, period: label('Early 2028', 'Начало на 2028'), source: city, headline: true },
       { event: 'completion', basis: 'target', year: 2027, period: label('Late 2027', 'Край на 2027'), source: operator },
     ],
     evidence: [council, rename],
@@ -135,8 +136,8 @@ export const projects: Project[] = [
   {
     id: 'studentski', title: label('M2 · Studentski Grad', 'М2 · Студентски град'),
     stage: 'design', junction: 'vitosha', color: '#2469c8', aliases: ['Vitosha', 'Витоша', 'Кръстова вада', 'Krastova Vada'],
-    note: label('A 2027 tender depends on funding. The 2019 mobility plan uses 2035 as a planning horizon.',
-      'Търгът през 2027 г. зависи от финансирането. Планът за мобилност от 2019 г. е с хоризонт до 2035 г.'),
+    note: label('Design is due by the end of 2026. A 2027 tender depends on funding. The 2019 mobility plan uses 2035 as a planning horizon.',
+      'Идейният проект се очаква до края на 2026 г. Търгът през 2027 г. зависи от финансирането. Планът за мобилност от 2019 г. е с хоризонт до 2035 г.'),
     milestones: [
       { event: 'design', basis: 'target', year: 2026, period: label('End of 2026', 'Край на 2026'), source: city },
       { event: 'tender', basis: 'target', year: 2027, period: label('2027 if funded', '2027 при финансиране'), source: city },
@@ -187,7 +188,7 @@ export function position(stop: Station) {
 
 export function completion(project: Project) {
   return project.milestones.find(m => m.event === 'completion' && m.basis === 'target' &&
-    m.source.url === city.url && !m.superseded)
+    m.headline && !m.superseded)
 }
 
 export type Period = '2027' | '2028' | 'undated' | 'all'

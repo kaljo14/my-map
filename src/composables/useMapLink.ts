@@ -3,6 +3,7 @@ import { useRoute, useRouter } from 'vue-router'
 import type { Map as LibreMap } from 'maplibre-gl'
 import type { useLayerStore } from '@/stores/layerStore'
 import { baseLayers, isDarkMap } from '@/stores/mapConfig'
+import { readMetroLines, writeMetroLines } from './metroService'
 import { parseMetroPeriod } from '@/composables/useMetroPlans'
 import { field, portals, readPick, writePick } from '@/api/monitorLink'
 
@@ -121,6 +122,8 @@ export function useMapLink(
   const active = computed(() => overlays.filter(([, visible]) => visible()).map(([name]) => name))
   async function restoreMapLink(map: LibreMap, toolsReady: Promise<void>) {
     const requested = new Set(get('layers').split(','))
+    if (requested.has('MetroVector')) store.metro.activeMetroLines = readMetroLines(get('metroLines'))
+    if (requested.has('MetroStops')) store.metroStops.activeStopLines = readMetroLines(get('metroStops'))
     if (requested.has('MetroPlans')) {
       store.metroPlans.period = parseMetroPeriod(get('metroPeriod'))
       store.metroPlans.search = get('metroQuery').slice(0, 64)
@@ -185,6 +188,8 @@ export function useMapLink(
         panel: open.value ? panel.value : layer.oblast ? 'closed' : undefined,
         base: isDarkMap.value ? 'dark' : undefined,
         layers: active.value.join(',') || undefined,
+        metroLines: store.metro.showMetroVector ? writeMetroLines(store.metro.activeMetroLines) : undefined,
+        metroStops: store.metroStops.showMetroStops ? writeMetroLines(store.metroStops.activeStopLines) : undefined,
         metroPeriod: store.metroPlans.visible ? store.metroPlans.period : undefined,
         metroQuery: store.metroPlans.visible && store.metroPlans.search || undefined,
         places:

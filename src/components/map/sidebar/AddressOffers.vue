@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MetroNearby from '@/components/MetroNearby.vue'
 import { tr, regionalLocale } from '@/language'
 import AppSelect from '@/components/ui/AppSelect.vue'
 import ListingDistrict from '../ListingDistrict.vue'
@@ -242,6 +243,7 @@ function locate(o: AddressOffer) {
               </a>
             </template>
             <SaleInspection v-if="layer.sale && !layer.oblast && tab !== 'archive'" :offer="o" :begin="beginInspection" @inspect="layer.inspect($event)" />
+            <MetroNearby v-if="!layer.oblast && tab !== 'archive'" :offer="o" />
             <ComparableOffers :publication="extraPage?.version ?? layer.publication" v-if="!layer.oblast && tab !== 'archive' && o.lifecycle === 'active'" :offer="o" :sale="layer.sale" />
             <ListingHistory v-for="ad in [o, ...(o.other_listings ?? [])]" :key="key(ad)"
               :label="o.other_listings?.length ? portalName(ad.source) + ' #' + ad.offer_id + tr(' · Price history') : tr('Price history')"

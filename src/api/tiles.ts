@@ -28,7 +28,8 @@ class TilesAPI {
      * Gets the URL template for specific metro line vector tiles served by Martin.
      * @param lineId - The ID of the metro line (e.g., 'M1', 'M2')
      */
-    getMetroLineTileUrlTemplate(lineId: string): string {
+    getMetroLineTileUrlTemplate(lineId: string, revision?: string): string {
+        if (revision) return `${API_CONFIG.MARTIN_BASE_URL}/metro_network/{z}/{x}/{y}?revision=${encodeURIComponent(revision)}`;
         return `${API_CONFIG.MARTIN_BASE_URL}/metro_line_${lineId}/{z}/{x}/{y}`;
     }
 
@@ -206,22 +207,6 @@ class TilesAPI {
      */
     getSofiaPlanTransitAccessDistrictTileUrlTemplate(): string {
         return `${API_CONFIG.MARTIN_BASE_URL}/sofiaplan_transit_access_district_tiles/{z}/{x}/{y}`;
-    }
-
-    /**
-     * Gets the URL template for metro accessibility 800 m catchment tiles.
-     * Tile layer name: sofiaplan_metro_access_800m_tiles; feature properties: score (break distance m), label.
-     */
-    getSofiaPlanMetroAccess800mTileUrlTemplate(): string {
-        return `${API_CONFIG.MARTIN_BASE_URL}/sofiaplan_metro_access_800m_tiles/{z}/{x}/{y}`;
-    }
-
-    /**
-     * Gets the URL template for metro accessibility 1200 m+ catchment tiles.
-     * Tile layer name: sofiaplan_metro_access_1200m_tiles; feature properties: score (break distance m), label.
-     */
-    getSofiaPlanMetroAccess1200mTileUrlTemplate(): string {
-        return `${API_CONFIG.MARTIN_BASE_URL}/sofiaplan_metro_access_1200m_tiles/{z}/{x}/{y}`;
     }
 
     /**

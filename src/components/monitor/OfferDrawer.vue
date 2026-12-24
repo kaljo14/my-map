@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MetroNearby from '@/components/MetroNearby.vue'
 import { tr } from '@/language'
 import AppSelect from '@/components/ui/AppSelect.vue'
 import MapLoader from '@/components/ui/MapLoader.vue'
@@ -74,6 +75,7 @@ onMounted(() => {
         {{ locationLabel(offer.resolution) }}
       </p>
       <p v-if="offer.hiddenPin">{{ tr('Portal pin hidden ·') }} {{ tr(offer.hiddenPin) }}</p>
+      <MetroNearby :offer="offer" />
       <div class="tools">
         <button @click="$emit('star')">{{ starred ? tr('★ Watching') : tr('☆ Watch') }}</button>
         <button v-if="mapOffer(offer)" @click="$emit('locate')">{{ tr('Show on map') }}</button>

@@ -1,110 +1,83 @@
-import { ref } from 'vue';
-import maplibregl, { type Map as MapLibreMap } from 'maplibre-gl';
-import TilesAPI from '@/api/tiles';
+import { ref, watch, type ShallowRef } from 'vue'
+import maplibregl, { type Map as LibreMap, type ExpressionSpecification } from 'maplibre-gl'
+import TilesAPI from '@/api/tiles'
+import { METRO_COLORS, METRO_LINES, refreshWhileVisible, service, serviceLabel } from './metroService'
+export { METRO_LINES }
 
-const METRO_COLORS: Record<string, string> = {
-    M1: '#EE3124',
-    M2: '#0054A6',
-    M3: '#00A651',
-    M4: '#FFD700',
-};
+export function useMetroLines(mapRef: ShallowRef<LibreMap | null>) {
+  const showMetroVector = ref(false)
+  const activeMetroLines = ref([...METRO_LINES])
+  refreshWhileVisible(showMetroVector)
 
-export const METRO_LINES = ['M1', 'M2', 'M3', 'M4'];
-
-export function useMetroLines() {
-    const showMetroVector = ref(false);
-    const activeMetroLines = ref<string[]>(['M1', 'M2', 'M3', 'M4']);
-
-    let activePopup: maplibregl.Popup | null = null;
-
-    function sourceId(lineId: string) { return `metro-line-${lineId}`; }
-    function layerId(lineId: string) { return `metro-line-${lineId}-layer`; }
-
-    function addLine(map: MapLibreMap, lineId: string) {
-        if (map.getSource(sourceId(lineId))) return;
-
-        const tileUrl = TilesAPI.getMetroLineTileUrlTemplate(lineId);
-        map.addSource(sourceId(lineId), {
+  watch([mapRef, showMetroVector, service], ([map, show, snapshot], _, cleanup) => {
+    if (!map || !show || !snapshot) return
+    const version = snapshot.features[0]?.properties.revision || ''
+    const layers = METRO_LINES.map(id => 'metro-line-' + id + '-layer')
+    const sources = new Set<string>()
+    let popup: maplibregl.Popup | undefined
+    function sync() {
+      if (!map) return
+      const active = activeMetroLines.value
+      const both = active.includes('M1') && active.includes('M4')
+      const before = ['metro-stops-layer', 'metro-plans-building'].find(id => map.getLayer(id))
+      for (const line of [...METRO_LINES].reverse()) {
+        const source = version ? 'metro-network' : 'metro-line-' + line
+        const id = 'metro-line-' + line + '-layer'
+        if (!map.getSource(source)) {
+          map.addSource(source, {
             type: 'vector',
-            tiles: [tileUrl],
-            maxzoom: 14,
-            bounds: [23.15, 42.55, 23.50, 42.75],
-        });
-
-        map.addLayer({
-            id: layerId(lineId),
-            type: 'line',
-            source: sourceId(lineId),
-            'source-layer': `metro_line_${lineId}`,
-            layout: { visibility: 'none' },
-            paint: {
-                'line-color': METRO_COLORS[lineId]!,
-                'line-width': 4,
-                'line-opacity': 0.9,
-            },
-        });
-
-        map.on('click', layerId(lineId), (e) => {
-            const props = e.features?.[0]?.properties ?? {};
-            const name = props.route_short_name || props.line || lineId;
-            const description = props.route_long_name || '';
-            activePopup?.remove();
-            activePopup = new maplibregl.Popup()
-                .setLngLat(e.lngLat)
-                .setHTML(`
-                    <div class="popup-content">
-                        <h3 style="color:${METRO_COLORS[lineId]}; margin:0 0 4px 0">${name}</h3>
-                        <p style="margin:0">${description}</p>
-                    </div>
-                `)
-                .addTo(map);
-        });
-
-        map.on('mouseenter', layerId(lineId), () => { map.getCanvas().style.cursor = 'pointer'; });
-        map.on('mouseleave', layerId(lineId), () => { map.getCanvas().style.cursor = ''; });
-    }
-
-    function updateVisibility(map: MapLibreMap) {
-        // Layer insertion order determines draw order; M4 added first (bottom), M1 last (top).
-        // Layers already exist after first toggle — just update visibility.
-        METRO_LINES.forEach(lineId => {
-            if (!map.getLayer(layerId(lineId))) return;
-            const visible = showMetroVector.value && activeMetroLines.value.includes(lineId);
-            map.setLayoutProperty(layerId(lineId), 'visibility', visible ? 'visible' : 'none');
-        });
-    }
-
-    function ensureLayers(map: MapLibreMap) {
-        // Add layers in bottom-to-top order (M4 → M1) so M1 renders on top
-        ;['M4', 'M3', 'M2', 'M1'].forEach(id => addLine(map, id));
-    }
-
-    const toggleMetroVector = (map: MapLibreMap | null) => {
-        if (!map) return;
-        showMetroVector.value = !showMetroVector.value;
-        ensureLayers(map);
-        updateVisibility(map);
-    };
-
-    const toggleMetroLine = (lineId: string, map: MapLibreMap | null) => {
-        if (!map) return;
-        if (activeMetroLines.value.includes(lineId)) {
-            activeMetroLines.value = activeMetroLines.value.filter(id => id !== lineId);
+            tiles: [TilesAPI.getMetroLineTileUrlTemplate(line, version)],
+            maxzoom: 14, bounds: [23.15, 42.55, 23.50, 42.75],
+          })
+          sources.add(source)
+        }
+        // Both directions of the common track run west to east in the tile.
+        const side = line === 'M1' ? -2.25 : line === 'M4' ? 2.25 : 0
+        const offset: ExpressionSpecification | number = both && side
+          ? ['case', ['==', ['get', 'shared'], true], side, 0] : 0
+        const visibility = active.includes(line) ? 'visible' : 'none'
+        if (!map.getLayer(id)) {
+          map.addLayer({
+            id, type: 'line', source, 'source-layer': 'metro_line_' + line,
+            layout: { visibility, 'line-join': 'round', 'line-cap': 'round' },
+            paint: { 'line-color': METRO_COLORS[line]!, 'line-width': 4, 'line-offset': offset },
+          }, before)
         } else {
-            activeMetroLines.value.push(lineId);
+          map.setPaintProperty(id, 'line-offset', offset)
+          map.setLayoutProperty(id, 'visibility', visibility)
         }
-        if (showMetroVector.value) {
-            ensureLayers(map);
-            updateVisibility(map);
-        }
-    };
+      }
+    }
+    sync()
+    const unwatch = watch(activeMetroLines, () => { popup?.remove(); sync() })
+    const events = [
+      map.on('style.load', sync),
+      map.on('click', layers, event => {
+        if (map.getLayer('metro-stops-layer') &&
+          map.queryRenderedFeatures(event.point, { layers: ['metro-stops-layer'] }).length) return
+        const line = event.features?.[0]?.sourceLayer?.replace('metro_line_', '')
+        if (!line || !METRO_LINES.includes(line)) return
+        popup?.remove()
+        popup = new maplibregl.Popup().setLngLat(event.lngLat)
+          .setText(line + ' · ' + serviceLabel.value).addTo(map)
+      }),
+      map.on('mouseenter', layers, () => { map.getCanvas().style.cursor = 'pointer' }),
+      map.on('mouseleave', layers, () => { map.getCanvas().style.cursor = '' }),
+    ]
+    cleanup(() => {
+      unwatch()
+      popup?.remove()
+      events.forEach(event => event.unsubscribe())
+      for (const id of layers) if (map.getLayer(id)) map.removeLayer(id)
+      for (const id of sources) if (map.getSource(id)) map.removeSource(id)
+    })
+  }, { flush: 'sync' })
 
-    return {
-        showMetroVector,
-        toggleMetroVector,
-        activeMetroLines,
-        toggleMetroLine,
-        METRO_LINES,
-        METRO_COLORS,
-    };
+  function toggleMetroVector() { showMetroVector.value = !showMetroVector.value }
+  function toggleMetroLine(line: string) {
+    const lines = activeMetroLines.value
+    activeMetroLines.value = lines.includes(line) ? lines.filter(l => l !== line) : [...lines, line]
+  }
+
+  return { showMetroVector, toggleMetroVector, activeMetroLines, toggleMetroLine, METRO_LINES, METRO_COLORS, serviceLabel }
 }

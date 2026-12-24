@@ -1,126 +1,76 @@
-import { mdiSubwayVariant } from '@mdi/js';
-import { badgeKey, badgeLayout } from './mapBadges';
-import { ref } from 'vue';
-import maplibregl, { type Map as MapLibreMap } from 'maplibre-gl';
-import MetroAPI from '@/api/metro';
-
-const METRO_STOP_COLORS: Record<string, string> = {
-    M1: '#EE3124',
-    M2: '#0054A6',
-    M3: '#00A651',
-    M4: '#FFD700',
-};
+import { mdiSubwayVariant } from '@mdi/js'
+import { ref, watch, type ShallowRef } from 'vue'
+import maplibregl, { type GeoJSONSource, type Map as LibreMap } from 'maplibre-gl'
+import { badgeKey, badgeLayout } from './mapBadges'
+import { groupStops, METRO_COLORS, METRO_LINES, refreshWhileVisible, service, serviceLabel } from './metroService'
+export { METRO_LINES }
 
 const badges = {
-    ...Object.fromEntries(Object.entries(METRO_STOP_COLORS).map(([line, color]) => [
-        line, { path: mdiSubwayVariant, color: line === 'M4' ? '#AC7600' : color },
-    ])),
-    other: { path: mdiSubwayVariant, color: '#566371' },
-};
+  ...Object.fromEntries(Object.entries(METRO_COLORS).map(([line, color]) => [
+    line, { path: mdiSubwayVariant, color: line === 'M4' ? '#AC7600' : color },
+  ])),
+  other: { path: mdiSubwayVariant, color: '#566371' },
+}
+const source = 'metro-stops'
+const layer = 'metro-stops-layer'
 
-export const METRO_LINES = ['M1', 'M2', 'M3', 'M4'];
+export function useMetroStops(mapRef: ShallowRef<LibreMap | null>) {
+  const showMetroStops = ref(false)
+  const activeStopLines = ref([...METRO_LINES])
+  refreshWhileVisible(showMetroStops)
 
-export function useMetroStops() {
-    const showMetroStops = ref(false);
-    const activeStopLines = ref<string[]>(['M1', 'M2', 'M3', 'M4']);
-
-    let activePopup: maplibregl.Popup | null = null;
-    let cachedGeoJSON: GeoJSON.FeatureCollection | null = null;
-
-    function filteredGeoJSON(): GeoJSON.FeatureCollection {
-        if (!cachedGeoJSON) return { type: 'FeatureCollection', features: [] };
-        return {
-            type: 'FeatureCollection',
-            features: cachedGeoJSON.features.filter(
-                f => activeStopLines.value.includes(f.properties?.line)
-            ),
-        };
+  watch([mapRef, showMetroStops, service], ([map, show, snapshot], _, cleanup) => {
+    if (!map || !show || !snapshot) return
+    let popup: maplibregl.Popup | undefined
+    function sync() {
+      if (!map || !snapshot) return
+      const data: GeoJSON.FeatureCollection = {
+        type: 'FeatureCollection',
+        features: groupStops(snapshot, activeStopLines.value).map(({ id, line, lines, name, coordinates }) => ({
+          type: 'Feature', properties: { id, line, lines: lines.join(' / '), name },
+          geometry: { type: 'Point', coordinates },
+        })),
+      }
+      const existing = map.getSource<GeoJSONSource>(source)
+      if (existing) existing.setData(data)
+      else map.addSource(source, { type: 'geojson', data })
+      if (!map.getLayer(layer)) map.addLayer({
+        id: layer, type: 'symbol', source,
+        layout: { ...badgeLayout(map, 'metro-', badges, badgeKey('line', badges)), visibility: 'visible' },
+      })
     }
-
-    function updateSource(map: MapLibreMap) {
-        const source = map.getSource('metro-stops') as maplibregl.GeoJSONSource | undefined;
-        if (source) source.setData(filteredGeoJSON());
-    }
-
-    async function ensureLayer(map: MapLibreMap) {
-        if (!cachedGeoJSON) {
-            cachedGeoJSON = await MetroAPI.getMetroStops() as GeoJSON.FeatureCollection;
+    sync()
+    const unwatch = watch(activeStopLines, () => { popup?.remove(); sync() })
+    const events = [
+      map.on('style.load', sync),
+      map.on('click', layer, event => {
+        const p = event.features?.[0]?.properties
+        if (!p) return
+        popup?.remove()
+        const box = document.createElement('div')
+        for (const [tag, text] of [['strong', p.lines], ['div', p.name], ['small', 'ID ' + p.id + ' · ' + serviceLabel.value]] as const) {
+          const element = document.createElement(tag)
+          element.textContent = text
+          box.append(element)
         }
+        popup = new maplibregl.Popup().setLngLat(event.lngLat).setDOMContent(box).addTo(map)
+      }),
+      map.on('mouseenter', layer, () => { map.getCanvas().style.cursor = 'pointer' }),
+      map.on('mouseleave', layer, () => { map.getCanvas().style.cursor = '' }),
+    ]
+    cleanup(() => {
+      unwatch()
+      popup?.remove()
+      events.forEach(event => event.unsubscribe())
+      if (map.getLayer(layer)) map.removeLayer(layer)
+      if (map.getSource(source)) map.removeSource(source)
+    })
+  }, { flush: 'sync' })
 
-        if (!map.getSource('metro-stops')) {
-            const data = filteredGeoJSON();
-            map.addSource('metro-stops', {
-                type: 'geojson',
-                data,
-            });
-
-            map.addLayer({
-                id: 'metro-stops-layer',
-                type: 'symbol',
-                source: 'metro-stops',
-                layout: badgeLayout(map, 'metro-', badges, badgeKey('line', badges)),
-            });
-
-            map.on('click', 'metro-stops-layer', (e) => {
-                const props = e.features?.[0]?.properties ?? {};
-                const color = METRO_STOP_COLORS[props.line] || '#f39c12';
-                activePopup?.remove();
-                activePopup = new maplibregl.Popup()
-                    .setLngLat(e.lngLat)
-                    .setHTML(`
-                        <div style="font-family:system-ui;min-width:180px">
-                            <h3 style="margin:0 0 4px 0;color:${color}">${props.line}</h3>
-                            <p style="margin:0;font-size:0.9rem;font-weight:600">${props.stop_name}</p>
-                            <small style="color:#718096">Stop ID: ${props.stop_id}</small>
-                        </div>
-                    `)
-                    .addTo(map);
-            });
-            map.on('mouseenter', 'metro-stops-layer', () => { map.getCanvas().style.cursor = 'pointer'; });
-            map.on('mouseleave', 'metro-stops-layer', () => { map.getCanvas().style.cursor = ''; });
-        } else {
-            updateSource(map);
-        }
-    }
-
-    const toggleMetroStops = async (map: MapLibreMap | null) => {
-        if (!map) return;
-        showMetroStops.value = !showMetroStops.value;
-        try {
-            await ensureLayer(map);
-        } catch (e) {
-            // Revert toggle so UI state stays consistent with actual layer state
-            showMetroStops.value = !showMetroStops.value;
-            console.error('[MetroStops] Failed to load stops:', e);
-            return;
-        }
-        const layer = map.getLayer('metro-stops-layer');
-        if (layer) {
-            map.setLayoutProperty('metro-stops-layer', 'visibility', showMetroStops.value ? 'visible' : 'none');
-        }
-    };
-
-    const toggleStopLine = async (lineId: string, map: MapLibreMap | null) => {
-        if (!map) return;
-        if (activeStopLines.value.includes(lineId)) {
-            activeStopLines.value = activeStopLines.value.filter(id => id !== lineId);
-        } else {
-            activeStopLines.value.push(lineId);
-        }
-        if (showMetroStops.value) {
-            try {
-                await ensureLayer(map);
-            } catch (e) {
-                console.error('[MetroStops] Failed to update stop line filter:', e);
-            }
-        }
-    };
-
-    return {
-        showMetroStops,
-        activeStopLines,
-        METRO_LINES,
-        toggleMetroStops,
-        toggleStopLine,
-    };
+  function toggleMetroStops() { showMetroStops.value = !showMetroStops.value }
+  function toggleStopLine(line: string) {
+    const lines = activeStopLines.value
+    activeStopLines.value = lines.includes(line) ? lines.filter(l => l !== line) : [...lines, line]
+  }
+  return { showMetroStops, activeStopLines, METRO_LINES, toggleMetroStops, toggleStopLine }
 }

@@ -25,7 +25,7 @@ services:
       PGPASSWORD: local-only
     volumes:
       - type: bind
-        source: ../../backups/geopulse.dump
+        source: ${GEOPULSE_SNAPSHOT:-../../backups/geopulse.dump}
         target: /snapshot.dump
         read_only: true
         bind:
@@ -53,6 +53,7 @@ services:
         condition: service_completed_successfully
     environment:
       LOCAL_MAP: "1"
+      METRO_REFRESH: ${METRO_REFRESH:-1}
       CADASTRE_ENABLED: ${CADASTRE_ENABLED:-1}
       LOCAL_RENTAL_REVIEW: "1"
       DATABASE_URL: postgres://postgres:local-only@database:5432/geopulse?sslmode=disable
