@@ -4,6 +4,7 @@ import maplibregl, {
   type ExpressionSpecification,
 } from 'maplibre-gl'
 import TilesAPI from '@/api/tiles'
+import { stationAt } from './metroPopup'
 import { tr } from '@/language'
 import { createLayerToggle, popupHeader, popupWrap } from './mapLayerUtils'
 
@@ -69,6 +70,7 @@ function ensureZones(map: LibreMap) {
   }
   let popup: maplibregl.Popup | undefined
   map.on('click', fills, (e) => {
+    if (stationAt(map, e.point)) return
     // The feature order is arbitrary across tiles and overlapping facilities.
     const band = bands.find((m) =>
       e.features?.some((f) => Number(f.properties.score) === m),

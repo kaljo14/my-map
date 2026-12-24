@@ -1,5 +1,6 @@
 import { computed, nextTick, ref, shallowRef, watch, type ShallowRef } from 'vue'
 import maplibregl, { type GeoJSONSource, type LayerSpecification, type Map as LibreMap } from 'maplibre-gl'
+import { stationAt } from './metroPopup'
 import { lang } from '@/language'
 import type { Period, Project, Station } from '@/data/metro/projects'
 import type { Position } from '@/data/metro/locations'
@@ -129,6 +130,7 @@ export function useMetroPlans(mapRef: ShallowRef<LibreMap | null>) {
         { unsubscribe: stop }, { unsubscribe: close },
         map.on('style.load', sync),
         map.on('click', layerIds, e => {
+          if (stationAt(map, e.point)) return
           const props = e.features?.[0]?.properties
           const project = selected.value.find(p => p.id === props?.project)
           if (!project) return

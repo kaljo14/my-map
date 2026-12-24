@@ -1,0 +1,61 @@
+import type { Language } from '@/language'
+
+// English labels from Sofia Traffic GTFS translations.txt, 24 December 2026.
+// Match the actual feed name, so a change of name never inherits an old translation.
+const names: Record<string, string> = {
+  'Обеля': 'Obelya',
+  'Сливница': 'Slivnitsa',
+  'Люлин': 'Lyulin',
+  'Западен парк': 'Zapaden park',
+  'Вардар': 'Vardar',
+  'Константин Величков': 'Konstantin Velichkov',
+  'Опълченска': 'Opalchenska',
+  'Сердика': 'Serdica',
+  'СУ „Св. Климент Охридски“': 'SU Sv. Kliment Ohridski',
+  'Стадион Васил Левски': 'Vasil Levski Stadium',
+  'Ф. Жолио-Кюри': 'F. Joliot-Curie',
+  'Г. М. Димитров': 'G. M. Dimitrov',
+  'Мусагеница': 'Musagenitsa',
+  'Младост I': 'Mladost I',
+  'Александър Малинов': 'Aleksandar Malinov',
+  'Акад. Александър Теодоров-Балан': 'Akad. Aleksandar Teodorov-Balan',
+  'Бизнес парк': 'Business Park',
+  'Младост III': 'Mladost III',
+  'ИЕЦ - Цариградско шосе': 'IEC - Tsarigradsko shose',
+  'Дружба': 'Druzhba',
+  'Искърско шосе': 'Iskarsko shose',
+  'Софийска Света гора': 'Sofiyska Sveta gora',
+  'Летище София': 'Sofia Airport',
+  'Ломско шосе': 'Lomsko shose',
+  'Бели Дунав': 'Beli Dunav',
+  'Надежда': 'Nadezhda',
+  'Хан Кубрат': 'Han Kubrat',
+  'Княгиня Мария Луиза': 'Knyaginya Maria Luisa',
+  'Централна жп гара': 'Central Railway Station',
+  'Лъвов мост': 'Lavov most',
+  'Сердика II': 'Serdica II',
+  'Национален дворец на културата': 'National Palace of Culture',
+  'Европейски съюз': 'European Union',
+  'Джеймс Баучер': 'James Bourchier',
+  'Витоша': 'Vitosha',
+  'Генерал Владимир Вазов': 'General Vladimir Vazov',
+  'Бесарабия': 'Besarabia',
+  'Стадион Георги Аспарухов': 'Georgi Asparuhov Stadium',
+  'Хаджи Димитър': 'Hadzhi Dimitar',
+  'Театрална': 'Teatralna',
+  'Орлов мост': 'Orlov most',
+  'Патриарх Евтимий': 'Patriarh Evtimiy',
+  'Национален дворец на културата II': 'National Palace of Culture II',
+  'Медицински университет': 'Medical University',
+  'България': 'Bulgaria',
+  'Цар Борис III': 'Tsar Boris III',
+  'Овча купел': 'Ovcha kupel',
+  'Мизия': 'Moesia',
+  'Овча купел 2': 'Ovcha kupel 2',
+  'Горна баня': 'Gorna banya',
+}
+const labels = new Map(Object.entries(names).map(([bg, en]) => [bg.toUpperCase(), { bg, en }]))
+
+export function stationName(name: string, language: Language) {
+  return labels.get(name.toUpperCase())?.[language] ?? name
+}
