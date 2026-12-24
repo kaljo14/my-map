@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import LanguageSwitcher from '@/components/LanguageSwitcher.vue'
+import { tr } from '@/language'
 import AppSelect from '@/components/ui/AppSelect.vue'
 import { readMonitor, monitorQuery } from '@/api/monitorLink'
 import { accountId, isAuthenticated } from '@/services/auth'
@@ -479,18 +481,18 @@ const advancedFilters = computed(() => !!data.value?.coverage || !!(
 const propertyChips = computed(() => {
   const f = filters.value
   const labels = {
-    query: 'Search “' + f.query + '”',
+    query: tr('Search “') + f.query + '”',
     source: f.source ? portalName(f.source as Portal) : '',
-    type: f.type,
+    type: tr(f.type),
     district: f.district,
-    location: f.location ? (f.location === 'mapped' ? 'Mapped' : 'No pin') : '',
-    max: 'Max €' + f.max,
-    min: 'Min ' + f.min + ' m²',
-    rate: 'Max €' + f.rate + '/m²',
-    min_price: 'Min €' + f.min_price,
-    max_area: 'Max ' + f.max_area + ' m²',
-    min_rate: 'Min €' + f.min_rate + '/m²',
-    vat: 'VAT ' + f.vat,
+    location: f.location ? (f.location === 'mapped' ? tr('Mapped') : tr('No pin')) : '',
+    max: tr('Max €') + f.max,
+    min: tr('Min ') + f.min + tr(' m²'),
+    rate: tr('Max €') + f.rate + tr('/m²'),
+    min_price: tr('Min €') + f.min_price,
+    max_area: tr('Max ') + f.max_area + tr(' m²'),
+    min_rate: tr('Min €') + f.min_rate + tr('/m²'),
+    vat: tr(f.vat || 'unknown'),
   }
   return (Object.keys(labels) as Array<keyof typeof labels>)
     .filter(key => f[key] !== '' && f[key] != null)
@@ -709,7 +711,7 @@ watch(selected, id => {
 function coverage(rows: AddressOffer[], areas: Map<string, AddressOffer[]>) {
   const pins = mapped(rows)
   const grouped = [...areas.values()].reduce((sum, group) => sum + group.length, 0)
-  return pins + ' pins · ' + grouped + ' area only · ' + (rows.length - pins - grouped) + ' unmatched'
+  return pins + tr(' pins · ') + grouped + tr(' area only · ') + (rows.length - pins - grouped) + tr(' unmatched')
 }
 const activeCoverage = computed(() => coverage(active.value, activeAreas.value))
 const changedCoverage = computed(() => coverage(changed.value, changedAreas.value))
@@ -722,11 +724,11 @@ const counts = computed(() =>
 )
 function scanProgress(source: Portal) {
   const progress = data.value?.scan_progress?.[source]
-  if (!progress) return 'Running'
+  if (!progress) return tr('Running')
   const { phase, done, expected } = progress
-  if (phase === 'waiting') return `Recovery scheduled after ${done} min`
-  if (phase === 'recovering') return 'Recovering'
-  if (phase === 'retrying') return `Retrying request (${done}/${expected})`
+  if (phase === 'waiting') return `${tr('Recovery scheduled after')} ${done} ${tr('min')}`
+  if (phase === 'recovering') return tr('Recovering')
+  if (phase === 'retrying') return `${tr('Retrying request')} (${done}/${expected})`
   return `${done}/${expected} ${phase}`
 }
 const health = computed(() =>
@@ -740,13 +742,13 @@ const health = computed(() =>
       updating: status === 'running' && !!clock && !stale,
       state:
         status === 'failed'
-          ? 'Failed'
+          ? tr('Failed')
           : status === 'running'
             ? scanProgress(source)
             : !clock
-              ? 'No scan'
+              ? tr('No scan')
               : stale
-                ? 'Stale'
+                ? tr('Stale')
                 : 'Complete',
     }
   }),
@@ -867,7 +869,7 @@ watch(sharedQuery, query => {
 }, { flush: 'post' })
 
 const portalOptions = computed(() => [{ value: '', label: 'All portals' }, ...portals.value.map(value => ({ value, label: portalName(value) }))])
-const typeOptions = computed(() => [{ value: '', label: 'All property types' }, ...types.value.map(value => ({ value, label: value }))])
+const typeOptions = computed(() => [{ value: '', label: 'All property types' }, ...types.value.map(value => ({ value, label: tr(value) }))])
 const changeOptions = computed(() => [{ value: '', label: 'All changes' }, ...counts.value.map(c => ({ value: c.id, label: c.name }))])
 </script>
 <template>
@@ -881,10 +883,11 @@ const changeOptions = computed(() => [{ value: '', label: 'All changes' }, ...co
           :to="url(id, true)"
           :class="{ chosen: page === id }"
           :aria-current="page === id ? 'page' : undefined"
-          >{{ label }}<sup v-if="id === 'watchlist' && updates.length">{{ updates.length }}</sup></RouterLink
+          >{{ tr(label) }}<sup v-if="id === 'watchlist' && updates.length">{{ updates.length }}</sup></RouterLink
         >
-        <a v-if="localInspector" href="http://127.0.0.1:8891/" target="_blank" rel="noopener">Inspector ↗</a>
+        <a v-if="localInspector" href="http://127.0.0.1:8891/" target="_blank" rel="noopener">{{ tr('Inspector ↗') }}</a>
       </nav>
+      <LanguageSwitcher />
       <RouterLink class="full-map-link" :to="{ name: 'map' }">
         <span class="material-symbols-outlined" aria-hidden="true">layers</span>
         {{ $t('workspace.fullMap') }}
@@ -893,56 +896,55 @@ const changeOptions = computed(() => [{ value: '', label: 'All changes' }, ...co
     <main>
       <div class="heading">
         <div>
-          <small>SOFIA &nbsp; / &nbsp; {{ sale ? 'SALES' : 'RENTALS' }}</small>
-          <h1>{{ pages[page] }}</h1>
+          <small>{{ tr(tr('SOFIA')) + ' / ' }} {{ sale ? tr('SALES') : tr('RENTALS') }}</small>
+          <h1>{{ tr(pages[page]) }}</h1>
         </div>
         <div class="tools">
-          <AppSelect v-model="sale" aria-label="Market"
+          <AppSelect v-model="sale" :aria-label="tr('Market')"
             :options="[
-              { value: false, label: 'Rentals' },
-              { value: true, label: 'Properties for sale' },
+              { value: false, label: tr('Rentals') },
+              { value: true, label: tr('Properties for sale') },
             ]" />
-          <AppSelect v-model="period" aria-label="Activity period"
+          <AppSelect v-model="period" :aria-label="tr('Activity period')"
             :options="[
-              { value: '1', label: 'Last 24 hours' },
-              { value: 'today', label: 'Today' },
-              { value: '7', label: 'Last 7 days' },
-              { value: '30', label: 'Last 30 days' },
-              { value: '90', label: 'Last 90 days' },
-              { value: '180', label: 'Last 180 days' },
-              { value: '365', label: 'Last 365 days' },
-              { value: 'all', label: 'All scans' },
-              { value: 'custom', label: 'Custom dates' },
+              { value: '1', label: tr('Last 24 hours') },
+              { value: 'today', label: tr('Today') },
+              { value: '7', label: tr('Last 7 days') },
+              { value: '30', label: tr('Last 30 days') },
+              { value: '90', label: tr('Last 90 days') },
+              { value: '180', label: tr('Last 180 days') },
+              { value: '365', label: tr('Last 365 days') },
+              { value: 'all', label: tr('All scans') },
+              { value: 'custom', label: tr('Custom dates') },
             ]" />
           <template v-if="period === 'custom'"
-            ><input type="date" v-model="start" :max="end" aria-label="From" /><input
+            ><input type="date" v-model="start" :max="end" :aria-label="tr('From')" /><input
               type="date"
               v-model="end"
               :min="start"
-              aria-label="Through"
+              :aria-label="tr('Through')"
           /></template>
-          <button aria-label="Refresh" @click="refresh" :disabled="busy">↻</button>
+          <button :aria-label="tr('Refresh')" @click="refresh" :disabled="busy">↻</button>
         </div>
       </div>
-      <p v-if="storageError" role="alert">Browser storage unavailable. Changes may not persist.</p>
-      <p v-if="invalidDates" role="alert">Choose valid start and end dates in chronological order.</p>
+      <p v-if="storageError" role="alert">{{ tr('Browser storage unavailable. Changes may not persist.') }}</p>
+      <p v-if="invalidDates" role="alert">{{ tr('Choose valid start and end dates in chronological order.') }}</p>
       <p v-else-if="error" role="alert">
-        Refresh failed. {{ page === 'analytics' && loadedView !== 'analytics' ? 'Analytics unavailable for these filters.' : data ? 'Showing the last loaded data.' : 'Market unavailable.' }}
-        <button @click="refresh()">Retry</button>
+        {{ tr('Refresh failed.') }} {{ page === 'analytics' && loadedView !== 'analytics' ? tr('Analytics unavailable for these filters.') : data ? tr('Showing the last loaded data.') : tr('Market unavailable.') }}
+        <button @click="refresh()">{{ tr('Retry') }}</button>
       </p>
       <MapLoader v-else-if="!data" :label="$t('loading.listings')" />
       <MapLoader v-if="busy && data" variant="inline" :label="$t('loading.updatingListings')" />
       <template v-if="data">
         <p v-if="selected && !current" role="status">
-          {{ detailsLoading ? 'Opening listing…' : 'This listing is unavailable.' }}
-          <button @click="selected = ''">Dismiss</button>
+          {{ detailsLoading ? tr('Opening listing…') : tr('This listing is unavailable.') }}
+          <button @click="selected = ''">{{ tr('Dismiss') }}</button>
         </p>
         <div v-if="notifications.length" role="status" class="tools strip">
           <button class="primary" @click="openAlerts">
-            {{ prefs.alerts === 'daily' ? 'Daily summary' : 'Watchlist' }} · {{ notifications.length }} new
-            changes · Review unread →
+            {{ prefs.alerts === 'daily' ? tr('Daily summary') : tr('Watchlist') }} · {{ notifications.length }} {{ tr('new changes · Review unread →') }}
           </button>
-          <button @click="prefs.pending = []">Dismiss</button>
+          <button @click="prefs.pending = []">{{ tr('Dismiss') }}</button>
         </div>
         <p
           v-if="
@@ -953,99 +955,99 @@ const changeOptions = computed(() => [{ value: '', label: 'All changes' }, ...co
           "
           class="warning"
         >
-          No completed scans for this period and portal selection. Change counts have no coverage.
+          {{ tr('No completed scans for this period and portal selection. Change counts have no coverage.') }}
         </p>
         <details v-if="page === 'analytics' && analyticsHealth.some(h => h.state !== 'Complete')" class="warning">
-          <summary>Partial coverage · {{ analyticsHealth.filter(h => h.state !== 'Complete').length }} of {{ analyticsHealth.length }} portals delayed or updating</summary>
-          <p v-for="h in analyticsHealth" :key="h.source">{{ portalName(h.source) }} · {{ h.state }}
-            <span v-if="h.clock"> · Last success {{ sofiaDate(h.clock) }} Sofia</span>
+          <summary>{{ tr('Partial coverage ·') }} {{ analyticsHealth.filter(h => h.state !== 'Complete').length }} {{ tr('of') }} {{ analyticsHealth.length }} {{ tr('portals delayed or updating') }}</summary>
+          <p v-for="h in analyticsHealth" :key="h.source">{{ portalName(h.source) }} · {{ tr(h.state) }}
+            <span v-if="h.clock"> {{ tr('· Last success') }} {{ sofiaDate(h.clock) }} {{ tr('Sofia') }}</span>
           </p>
-          <button v-if="analyticsHealth.some(h => h.clock)" @click="latestPeriod">Use 30 days ending at latest scan</button>
+          <button v-if="analyticsHealth.some(h => h.clock)" @click="latestPeriod">{{ tr('Use 30 days ending at latest scan') }}</button>
         </details>
         <p v-else-if="page !== 'analytics' && health.some((h) => h.state !== 'Complete')" role="status" class="warning">
-          {{ health.some(h => !h.updating && h.state !== 'Complete') ? 'Partial coverage' : 'Updating' }} ·
+          {{ health.some(h => !h.updating && h.state !== 'Complete') ? tr('Partial coverage') : tr('Updating') }} ·
           <span v-for="h in health.filter((h) => h.state !== 'Complete')" :key="h.source"
-            >{{ portalName(h.source) }} — {{ h.state }}
-            <small v-if="h.clock">· Last success {{ sofiaDate(h.clock) }} Sofia</small> &nbsp;</span
+            >{{ portalName(h.source) }} — {{ tr(h.state) }}
+            <small v-if="h.clock">{{ tr('· Last success') }} {{ sofiaDate(h.clock) }} {{ tr('Sofia') }}</small> {{ ' ' }}</span
           >
         </p>
         <div class="tools filters">
           <button :aria-expanded="filtersOpen" aria-controls="property-filters" @click="filtersOpen = !filtersOpen">
-            Filters {{ filtersOpen ? '−' : '+' }}
+            {{ tr('Filters') }} {{ filtersOpen ? '−' : '+' }}
           </button>
-          <button @click="clear">Reset</button>
+          <button @click="clear">{{ tr('Reset') }}</button>
           <button v-for="chip in propertyChips" :key="chip.key" class="filter-chip"
-            :aria-label="'Remove ' + chip.label" @click="filters[chip.key] = ''">
+            :aria-label="tr('Remove ') + chip.label" @click="filters[chip.key] = ''">
             {{ chip.label }} ×
           </button>
-          <button v-if="filters.polygon?.length" class="filter-chip" aria-label="Clear area"
-            @click="filters.polygon = []">Drawn area ×</button>
+          <button v-if="filters.polygon?.length" class="filter-chip" :aria-label="tr('Clear area')"
+            @click="filters.polygon = []">{{ tr('Drawn area ×') }}</button>
           <div v-show="filtersOpen" id="property-filters" class="tools">
-            <AppSelect v-model="filters.source" aria-label="Source"
+            <AppSelect v-model="filters.source" :aria-label="tr('Source')"
               :options="portalOptions" />
-            <AppSelect v-model="filters.type" aria-label="Property type" @open="loadFacets"
+            <AppSelect v-model="filters.type" :aria-label="tr('Property type')" @open="loadFacets"
               :options="typeOptions" />
             <DistrictSelect v-model="filters.district" :names="districts" @open="loadFacets" />
-            <AppSelect v-model="filters.location" aria-label="Location"
+            <AppSelect v-model="filters.location" :aria-label="tr('Location')"
               :options="[
                 { value: '', label: 'All locations' },
-                { value: 'mapped', label: 'Mapped' },
-                { value: 'none', label: 'No pin' },
+                { value: 'mapped', label: tr('Mapped') },
+                { value: 'none', label: tr('No pin') },
               ]" />
-            <input v-if="advancedFilters" v-model="filters.min_price" type="number" min="0" placeholder="Min €" aria-label="Minimum price" />
+            <input v-if="advancedFilters" v-model="filters.min_price" type="number" min="0" :placeholder="tr('Min €')" :aria-label="tr('Minimum price')" />
             <input
               v-model="filters.max"
               type="number"
               min="0"
-              placeholder="Max €"
-              aria-label="Maximum price"
+              :placeholder="tr('Max €')"
+              :aria-label="tr('Maximum price')"
             />
             <input
               v-model="filters.min"
               type="number"
               min="0"
-              placeholder="Min m²"
-              aria-label="Minimum area"
+              :placeholder="tr('Min m²')"
+              :aria-label="tr('Minimum area')"
             />
-            <input v-if="advancedFilters" v-model="filters.max_area" type="number" min="0" placeholder="Max m²" aria-label="Maximum area" />
-            <input v-if="advancedFilters" v-model="filters.min_rate" type="number" min="0" placeholder="Min €/m²" aria-label="Minimum price per square metre" />
+            <input v-if="advancedFilters" v-model="filters.max_area" type="number" min="0" :placeholder="tr('Max m²')" :aria-label="tr('Maximum area')" />
+            <input v-if="advancedFilters" v-model="filters.min_rate" type="number" min="0" :placeholder="tr('Min €/m²')" :aria-label="tr('Minimum price per square metre')" />
             <input
               v-model="filters.rate"
               type="number"
               min="0"
-              placeholder="Max €/m²"
-              aria-label="Maximum price per square metre"
+              :placeholder="tr('Max €/m²')"
+              :aria-label="tr('Maximum price per square metre')"
             />
-            <AppSelect v-if="advancedFilters" v-model="filters.vat" aria-label="VAT terms"
+            <AppSelect v-if="advancedFilters" v-model="filters.vat" :aria-label="tr('VAT terms')"
               :options="[
                 { value: '', label: 'All VAT terms' },
-                { value: 'included', label: 'VAT included' },
-                { value: 'excluded', label: 'VAT excluded' },
-                { value: 'unknown', label: 'VAT unknown' },
+                { value: 'included', label: tr('VAT included') },
+                { value: 'excluded', label: tr('VAT excluded') },
+                { value: 'unknown', label: tr('VAT unknown') },
               ]" />
-            <input v-model="searchName" placeholder="Search name" aria-label="Search name" />
-            <button @click="save" :disabled="!searchName.trim()">Save property filters</button>
+            <input v-model="searchName" :placeholder="tr('Search name')" :aria-label="tr('Search name')" />
+            <button @click="save" :disabled="!searchName.trim()">{{ tr('Save property filters') }}</button>
           </div>
         </div>
         <details v-if="page === 'analytics'" class="analytics-saved">
-          <summary>Saved analytics views ({{ prefs.analytics?.length ?? 0 }})</summary>
+          <summary>{{ tr('Saved analytics views (') }}{{ prefs.analytics?.length ?? 0 }})</summary>
           <div class="tools">
-            <input v-model="analyticsName" placeholder="View name" aria-label="Analytics view name" maxlength="60" />
-            <button :disabled="!analyticsName.trim() || invalidDates" @click="saveAnalytics">Save this view</button>
-            <small>Stores up to 20 views with filters, period and comparison on this device. Reuse a name to replace it.</small>
+            <input v-model="analyticsName" :placeholder="tr('View name')" :aria-label="tr('Analytics view name')" maxlength="60" />
+            <button :disabled="!analyticsName.trim() || invalidDates" @click="saveAnalytics">{{ tr('Save this view') }}</button>
+            <small>{{ tr('Stores up to 20 views with filters, period and comparison on this device. Reuse a name to replace it.') }}</small>
           </div>
           <div class="tools" v-for="(item, index) in prefs.analytics" :key="item.name">
             <RouterLink :to="{ path: '/monitor/analytics', query: item.query }" @click="compare = item.compare">
               {{ item.name }}
             </RouterLink>
-            <button :aria-label="'Remove view ' + item.name" @click="prefs.analytics?.splice(index, 1)">×</button>
+            <button :aria-label="tr('Remove view ') + item.name" @click="prefs.analytics?.splice(index, 1)">×</button>
           </div>
         </details>
         <NeighborhoodPrices v-if="sale && filters.district" :district="filters.district" :kind="filters.type" :version="data.version" />
         <div v-if="page === 'overview'" class="metrics">
           <button @click="showInventory">
-            <span>Active now</span><strong>{{ active.length }}</strong
-            ><small>{{ data.unplaced ?? 0 }} without pins</small>
+            <span>{{ tr('Active now') }}</span><strong>{{ active.length }}</strong
+            ><small>{{ data.unplaced ?? 0 }} {{ tr('without pins') }}</small>
           </button>
           <button
             v-for="metric in counts.filter((c) => ['new', 'cut', 'increase', 'withdrawn', 'relisted'].includes(c.id))"
@@ -1053,52 +1055,52 @@ const changeOptions = computed(() => [{ value: '', label: 'All changes' }, ...co
             @click="activity(metric.id)"
             :data-kind="metric.id"
           >
-            <span>{{ metric.name }}</span
+            <span>{{ tr(metric.name) }}</span
             ><strong>{{ metric.count }}</strong
-            ><small>View events →</small>
+            ><small>{{ tr('View events →') }}</small>
           </button>
         </div>
         <div v-if="page === 'overview' || page === 'activity'" :class="{ columns: page === 'overview' }">
           <section>
             <div class="heading">
               <h2>
-                {{ page === 'overview' ? 'Latest activity' : filtered.length + ' loaded events' }}
-                <small>· {{ filtered.filter((e) => !reviewed.has(e.id)).length }} unread</small>
+                {{ page === 'overview' ? tr('Latest activity') : filtered.length + tr(' loaded events') }}
+                <small>· {{ filtered.filter((e) => !reviewed.has(e.id)).length }} {{ tr('unread') }}</small>
               </h2>
-              <button v-if="page === 'overview'" @click="activity()">All activity →</button>
+              <button v-if="page === 'overview'" @click="activity()">{{ tr('All activity →') }}</button>
               <div v-else class="tools">
-                <button @click="showChangedListings">View listings</button>
-                <button @click="reviewAll">Mark results reviewed</button>
+                <button @click="showChangedListings">{{ tr('View listings') }}</button>
+                <button @click="reviewAll">{{ tr('Mark results reviewed') }}</button>
               </div>
             </div>
             <div v-if="page === 'activity'" class="tools">
-              <AppSelect v-model="kind" aria-label="Change type"
+              <AppSelect v-model="kind" :aria-label="tr('Change type')"
                 :options="changeOptions" />
               <input
                 v-model="percent"
                 type="number"
                 min="0"
-                placeholder="Min change %"
-                aria-label="Minimum percentage change"
+                :placeholder="tr('Min change %')"
+                :aria-label="tr('Minimum percentage change')"
               />
-              <label><input v-model="unread" type="checkbox" /> Unread only</label>
-              <label><input v-model="watched" type="checkbox" /> Watched only</label>
+              <label><input v-model="unread" type="checkbox" /> {{ tr('Unread only') }}</label>
+              <label><input v-model="watched" type="checkbox" /> {{ tr('Watched only') }}</label>
             </div>
             <div v-for="e in visible" :key="e.id" class="row" :class="{ seen: reviewed.has(e.id) }">
               <button class="event" @click="openEvent(e)">
                 <span
-                  ><b class="tag" :data-kind="eventType(e)">{{ labels[eventType(e)] }}</b
+                  ><b class="tag" :data-kind="eventType(e)">{{ tr(labels[eventType(e)]) }}</b
                   ><small>{{ sofiaDate(e.at) }}</small></span
                 >
                 <span
                   ><OfferPhoto :offer="offer(e)" thumbnail />
-                  <b>{{ category(offer(e)) }} · {{ offer(e).neighborhood || 'Sofia' }}</b>
+                  <b>{{ tr(category(offer(e))) }} · {{ offer(e).neighborhood || tr('Sofia') }}</b>
                   <small
                     >{{ portalName(e.source) }}
-                    {{ mapOffer(offer(e)) ? '' : '· No pin' }}</small
+                    {{ mapOffer(offer(e)) ? '' : tr('· No pin') }}</small
                   >
                   <small v-if="e.kind === 'terms_changed'">{{
-                    changes(e).join(' · ') || 'Listing refreshed'
+                    changes(e).join(' · ') || tr('Listing refreshed')
                   }}</small>
                 </span>
                 <span class="money">
@@ -1109,40 +1111,40 @@ const changeOptions = computed(() => [{ value: '', label: 'All changes' }, ...co
               </button>
               <button
                 class="icon"
-                :aria-label="reviewed.has(e.id) ? 'Mark unread' : 'Mark reviewed'"
-                :title="reviewed.has(e.id) ? 'Mark unread' : 'Mark reviewed'"
+                :aria-label="reviewed.has(e.id) ? tr('Mark unread') : tr('Mark reviewed')"
+                :title="reviewed.has(e.id) ? tr('Mark unread') : tr('Mark reviewed')"
                 @click="toggle(prefs.reviewed, e.id)"
               >
                 {{ reviewed.has(e.id) ? '✓' : '●' }}
               </button>
             </div>
             <p v-if="!visible.length" class="empty">
-              No matching events in the available scans. Try a longer period or reset filters.
+              {{ tr('No matching events in the available scans. Try a longer period or reset filters.') }}
             </p>
             <button v-if="page === 'activity' && pageCursor" :disabled="busy" @click="more">
-              Show more
+              {{ tr('Show more') }}
             </button>
             <p class="foot">
-              Sofia time · First seen is the first observation. Withdrawal does not confirm a transaction.
+              {{ tr('Sofia time · First seen is the first observation. Withdrawal does not confirm a transaction.') }}
             </p>
           </section>
           <aside v-if="page === 'overview'">
             <section>
               <div class="heading">
-                <h2>{{ sale ? 'Active listings' : 'Active listings by neighborhood' }}</h2>
-                <button v-if="!regionalSales" @click="openPreviewMap">Open map →</button>
+                <h2>{{ sale ? tr('Active listings') : tr('Active listings by neighborhood') }}</h2>
+                <button v-if="!regionalSales" @click="openPreviewMap">{{ tr('Open map →') }}</button>
               </div>
-              <label v-if="sale" class="overview-region">Region
-                <AppSelect v-model="regionalSales" aria-label="Sales region"
+              <label v-if="sale" class="overview-region">{{ tr('Region') }}
+                <AppSelect v-model="regionalSales" :aria-label="tr('Sales region')"
                   :options="[
-                    { value: false, label: 'Sofia city' },
-                    { value: true, label: 'Sofia Oblast' },
+                    { value: false, label: tr('Sofia city') },
+                    { value: true, label: tr('Sofia Oblast') },
                   ]" />
               </label>
               <RegionalSales v-if="regionalSales && sale" :key="accountId" />
               <details v-else :key="String(sale)" @toggle="requestedAreas = ($event.currentTarget as HTMLDetailsElement).open">
-                <summary>Show neighborhood counts</summary>
-                <p v-if="areasFailed">Neighborhood counts unavailable. Close and reopen to retry.</p>
+                <summary>{{ tr('Show neighborhood counts') }}</summary>
+                <p v-if="areasFailed">{{ tr('Neighborhood counts unavailable. Close and reopen to retry.') }}</p>
                 <MapLoader v-else-if="requestedAreas && !overviewAreas"
                   variant="inline" :label="$t('loading.neighborhoods')" />
                 <div v-for="area in overviewAreas" :key="area.neighborhood" class="source">
@@ -1153,11 +1155,11 @@ const changeOptions = computed(() => [{ value: '', label: 'All changes' }, ...co
             </section>
             <section>
               <details>
-                <summary>Portal scans · Last success in Sofia</summary>
+                <summary>{{ tr('Portal scans · Last success in Sofia') }}</summary>
                 <div class="source" v-for="h in health" :key="h.source">
                   <b>{{ portalName(h.source) }}</b
                   ><small>{{ h.clock ? sofiaDate(h.clock) : '—' }}</small
-                  ><span :class="{ bad: !h.updating && h.state !== 'Complete' }">{{ h.state }}</span>
+                  ><span :class="{ bad: !h.updating && h.state !== 'Complete' }">{{ tr(h.state) }}</span>
                 </div>
               </details>
             </section>
@@ -1169,7 +1171,7 @@ const changeOptions = computed(() => [{ value: '', label: 'All changes' }, ...co
               :end="end"
             />
             <button class="primary" @click="activity('', true)">
-              Watchlist · {{ updates.length }} unread changes →
+              {{ tr('Watchlist ·') }} {{ updates.length }} {{ tr('unread changes →') }}
             </button>
           </aside>
         </div>
@@ -1199,16 +1201,16 @@ const changeOptions = computed(() => [{ value: '', label: 'All changes' }, ...co
           @district="district"
         >
           <template #chart-filters>
-            <div class="chart-filters" role="group" aria-label="Filters for all analytics">
-              <label>Price &amp; inventory portal
-                <AppSelect v-model="filters.source" aria-label="Price &amp; inventory portal"
+            <div class="chart-filters" role="group" :aria-label="tr('Filters for all analytics')">
+              <label>{{ tr('Price & inventory portal') }}
+                <AppSelect v-model="filters.source" :aria-label="tr('Price & inventory portal')"
                   :options="portalOptions" />
               </label>
-              <label>Property type
-                <AppSelect v-model="filters.type" @open="loadFacets" aria-label="Property type"
+              <label>{{ tr('Property type') }}
+                <AppSelect v-model="filters.type" @open="loadFacets" :aria-label="tr('Property type')"
                   :options="typeOptions" />
               </label>
-              <div>Neighborhood
+              <div>{{ tr('Neighborhood') }}
                 <DistrictSelect v-model="filters.district" :names="districts" @open="loadFacets" />
               </div>
             </div>
@@ -1225,14 +1227,14 @@ const changeOptions = computed(() => [{ value: '', label: 'All changes' }, ...co
                 }
               "
             >
-              Active now
+              {{ tr('Active now') }}
             </button>
-            <button :class="{ primary: !inventory }" @click="inventory = false">Changes</button>
+            <button :class="{ primary: !inventory }" @click="inventory = false">{{ tr('Changes') }}</button>
             <small v-if="!inventory && (unread || watched || percent)"
-              >{{ unread ? 'Unread · ' : '' }}{{ watched ? 'Watched · ' : ''
-              }}{{ percent ? 'Minimum ' + percent + '%' : '' }}</small
+              >{{ unread ? tr('Unread · ') : '' }}{{ watched ? 'Watched · ' : ''
+              }}{{ percent ? tr('Minimum ') + percent + '%' : '' }}</small
             >
-            <AppSelect v-if="!inventory" v-model="kind" aria-label="Map change"
+            <AppSelect v-if="!inventory" v-model="kind" :aria-label="tr('Map change')"
               :options="changeOptions" />
             <template v-if="page === 'map'">
               <button
@@ -1244,30 +1246,29 @@ const changeOptions = computed(() => [{ value: '', label: 'All changes' }, ...co
                 {{ v }}
               </button>
             </template>
-            <small v-if="neighborhoodOverview">{{ data.active ?? '…' }} active offers · Select a neighborhood to view listings</small>
+            <small v-if="neighborhoodOverview">{{ data.active ?? '…' }} {{ tr('active offers · Select a neighborhood to view listings') }}</small>
             <small v-else>{{ inventory ? activeCoverage : changedCoverage }}</small>
           </div>
           <section v-else>
             <div class="heading">
-              <h2>Saved searches</h2>
-              <button @click="activity('', true)">{{ updates.length }} unread · View activity →</button>
+              <h2>{{ tr('Saved searches') }}</h2>
+              <button @click="activity('', true)">{{ updates.length }} {{ tr('unread · View activity →') }}</button>
             </div>
             <div class="tools">
               <label
-                >In-app alerts
-                <AppSelect v-model="prefs.alerts" @change="resetAlerts" aria-label="In-app alerts"
+                >{{ tr('In-app alerts') }}
+                <AppSelect v-model="prefs.alerts" @change="resetAlerts" :aria-label="tr('In-app alerts')"
                   :options="[
-                    { value: 'off', label: 'Off' },
-                    { value: 'live', label: 'On each refresh' },
-                    { value: 'daily', label: 'Daily summary' },
+                    { value: 'off', label: tr('Off') },
+                    { value: 'live', label: tr('On each refresh') },
+                    { value: 'daily', label: tr('Daily summary') },
                   ]" />
               </label>
               <small
-                >Checked when this market is open. Daily summaries appear on the first refresh of a new Sofia
-                day.</small
+                >{{ tr('Checked when this market is open. Daily summaries appear on the first refresh of a new Sofia day.') }}</small
               >
             </div>
-            <p>Star offers or save a search under Filters. Stored on this browser for this market.</p>
+            <p>{{ tr('Star offers or save a search under Filters. Stored on this browser for this market.') }}</p>
             <div v-for="(s, i) in prefs.searches" :key="i" class="tools">
               <button
                 @click="
@@ -1279,23 +1280,23 @@ const changeOptions = computed(() => [{ value: '', label: 'All changes' }, ...co
               >
                 {{ s.name }}
               </button>
-              <button @click="prefs.searches.splice(i, 1)">Remove</button>
+              <button @click="prefs.searches.splice(i, 1)">{{ tr('Remove') }}</button>
             </div>
           </section>
           <div :class="{ split: page === 'map' && mode === 'split' }">
             <section v-if="page !== 'map' || mode !== 'map'" ref="resultsPane" class="results">
               <div v-show="!inPanel || !current">
                 <div class="result-heading">
-                  <h2 v-if="neighborhoodOverview">Neighborhood totals</h2>
-                  <h2 v-else aria-live="polite">{{ results.length }} loaded offers</h2>
-                  <small v-if="split && !neighborhood && !neighborhoodOverview">In map view</small>
+                  <h2 v-if="neighborhoodOverview">{{ tr('Neighborhood totals') }}</h2>
+                  <h2 v-else aria-live="polite">{{ results.length }} {{ tr('loaded offers') }}</h2>
+                  <small v-if="split && !neighborhood && !neighborhoodOverview">{{ tr('In map view') }}</small>
                 </div>
                 <button v-if="split && (neighborhood || picked)" class="map-choice" @click="neighborhood ? chooseNeighborhood('') : resetMapSelection()">
-                  {{ neighborhood ? neighborhood + ' · All matching listings' : 'Nearest to selection first' }} ×
+                  {{ neighborhood ? neighborhood + tr(' · All matching listings') : tr('Nearest to selection first') }} ×
                 </button>
-                <p v-if="split && neighborhood && !results.length && !busy" class="foot">No matches in this area with the current filters.</p>
+                <p v-if="split && neighborhood && !results.length && !busy" class="foot">{{ tr('No matches in this area with the current filters.') }}</p>
                 <p v-else-if="split && !neighborhood && !results.length" class="foot">
-                  {{ neighborhoodOverview ? 'Select a neighborhood for all its offers, including those without pins.' : 'Move the map or zoom out.' }} <button @click="mode = 'list'">All filtered offers</button>
+                  {{ neighborhoodOverview ? tr('Select a neighborhood for all its offers, including those without pins.') : tr('Move the map or zoom out.') }} <button @click="mode = 'list'">{{ tr('All filtered offers') }}</button>
                 </p>
                 <div
                   v-for="o in results"
@@ -1307,30 +1308,30 @@ const changeOptions = computed(() => [{ value: '', label: 'All changes' }, ...co
                 >
                   <button class="cardrow" @click="selected = key(o)">
                     <OfferPhoto :offer="o" thumbnail />
-                    <b>{{ category(o) }} · {{ o.neighborhood || 'Sofia' }}</b>
+                    <b>{{ tr(category(o)) }} · {{ o.neighborhood || tr('Sofia') }}</b>
                     <small
                       >{{ portalName(o.source) }}<template v-if="areaLabel(o)"> · {{ areaLabel(o) }}</template>
-                      {{ mapOffer(o) ? '' : '· No pin' }}</small
+                      {{ mapOffer(o) ? '' : tr('· No pin') }}</small
                     >
                     {{ rentLabel(o, sale) }}
                     <small v-if="flags.has(key(o))">{{
-                      labels[flags.get(key(o)) as keyof typeof labels]
+                      tr(labels[flags.get(key(o)) as keyof typeof labels])
                     }}</small>
                     <small
-                      >{{ o.lifecycle }}
-                      {{ o.missing_count && o.lifecycle === 'active' ? '· Missing from last scan' : '' }}</small
+                      >{{ tr(o.lifecycle ?? '') }}
+                      {{ o.missing_count && o.lifecycle === 'active' ? tr('· Missing from last scan') : '' }}</small
                     >
                   </button>
                   <button
                     class="icon"
-                    aria-label="Watch offer"
+                    :aria-label="tr('Watch offer')"
                     :aria-pressed="prefs.stars.includes(key(o))"
                     @click="toggle(prefs.stars, key(o))"
                   >
                     {{ prefs.stars.includes(key(o)) ? '★' : '☆' }}
                   </button>
                 </div>
-                <button v-if="pageCursor" :disabled="busy" @click="more">Show more</button>
+                <button v-if="pageCursor" :disabled="busy" @click="more">{{ tr('Show more') }}</button>
               </div>
             </section>
             <MarketMap
@@ -1775,7 +1776,7 @@ const changeOptions = computed(() => [{ value: '', label: 'All changes' }, ...co
     padding: 13px;
   }
 }
-@media (max-width: 780px) {
+@media (max-width: 980px) {
   .monitor header {
     flex-wrap: wrap;
     padding-top: 12px;

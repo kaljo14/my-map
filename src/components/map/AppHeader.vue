@@ -13,9 +13,9 @@
 
     <slot />
     <div class="header-right">
-      <button type="button" class="auth-btn map-help" @click="$emit('help')">Map help</button>
-      <a v-if="localGuest" href="http://127.0.0.1:8891/" target="_blank" rel="noopener">Inspector ↗</a>
-      <div v-if="localGuest">Local guest</div>
+      <button type="button" class="auth-btn map-help" @click="$emit('help')">{{ tr('Map help') }}</button>
+      <a v-if="localGuest" href="http://127.0.0.1:8891/" target="_blank" rel="noopener">{{ tr('Inspector ↗') }}</a>
+      <div v-if="localGuest">{{ tr('Local guest') }}</div>
       <div v-else class="auth-controls">
         <RouterLink v-if="!isSignedIn" to="/sign-in" class="auth-btn login">
           {{ $t('common.login') }}
@@ -27,6 +27,7 @@
 </template>
 
 <script setup lang="ts">
+import { tr } from '@/language'
 import { UserButton, useAuth } from '@clerk/vue'
 import { useRouter } from 'vue-router'
 

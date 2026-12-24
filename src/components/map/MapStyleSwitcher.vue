@@ -1,15 +1,16 @@
 <template>
   <button
     class="dark-toggle"
-    :title="isDarkMap ? 'Switch to light map' : 'Switch to dark map'"
+    :title="isDarkMap ? tr('Switch to light map') : tr('Switch to dark map')"
     @click="toggle"
   >
     <span class="material-symbols-outlined" aria-hidden="true">{{ isDarkMap ? 'light_mode' : 'dark_mode' }}</span>
-    <span class="label-text">{{ isDarkMap ? 'Light' : 'Dark' }}</span>
+    <span class="label-text">{{ isDarkMap ? tr('Light') : tr('Dark') }}</span>
   </button>
 </template>
 
 <script setup lang="ts">
+import { tr } from '@/language'
 import { baseLayers, isDarkMap } from '@/stores/mapConfig';
 
 const emit = defineEmits<{ switch: [name: string] }>();

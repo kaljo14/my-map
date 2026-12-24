@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/language'
 withDefaults(defineProps<{
   label: string
   variant?: 'panel' | 'screen' | 'cover' | 'inline'
@@ -18,6 +19,6 @@ withDefaults(defineProps<{
         <span class="map-loader__pin"></span>
       </div>
     </template>
-    <span class="map-loader__label">{{ label }}</span>
+    <span class="map-loader__label">{{ tr(label) }}</span>
   </component>
 </template>

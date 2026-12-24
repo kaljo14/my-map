@@ -126,6 +126,7 @@
 </template>
 
 <script setup lang="ts">
+import { tr } from '@/language'
 import { driver } from 'driver.js';
 import 'driver.js/dist/driver.css';
 import { useRoute } from 'vue-router';
@@ -201,11 +202,15 @@ function startTour() {
   isSidebarOpen.value = true;
   tour = driver({
     showProgress: true,
+    nextBtnText: tr('Next'),
+    prevBtnText: tr('Previous'),
+    doneBtnText: tr('Done'),
+    progressText: '{{current}} / {{total}}',
     disableActiveInteraction: true,
     steps: [
-      { element: '.dock nav', popover: { title: 'Map controls', description: 'Select Listings, Layers or Tools. Select the same tab again to return to the map.' } },
-      { element: '.dock nav button:nth-child(2)', popover: { title: 'Layers', description: 'Find businesses, transport and planning data. Use the active layer chips to turn individual layers off.' } },
-      { element: '.dock nav button:nth-child(3)', popover: { title: 'Tools', description: 'Draw an area for analysis or drop pins to compare locations.' } },
+      { element: '.dock nav', popover: { title: tr('Map controls'), description: tr('Select Listings, Layers or Tools. Select the same tab again to return to the map.') } },
+      { element: '.dock nav button:nth-child(2)', popover: { title: tr('Layers'), description: tr('Find businesses, transport and planning data. Use the active layer chips to turn individual layers off.') } },
+      { element: '.dock nav button:nth-child(3)', popover: { title: tr('Tools'), description: tr('Draw an area for analysis or drop pins to compare locations.') } },
     ],
     onDestroyed() {
       isSidebarOpen.value = wasOpen && !isMobile.value;

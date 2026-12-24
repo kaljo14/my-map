@@ -1,3 +1,4 @@
+import { tr } from '@/language'
 import type { ExpressionSpecification } from 'maplibre-gl';
 import TilesAPI from '@/api/tiles';
 import { gradientBar } from './mapLayerUtils';
@@ -89,8 +90,8 @@ export const CHOROPLETH_LAYERS: SofiaPlanChoroplethDef[] = [
             title: 'Metro Catchment',
             scoreHtml: (score, label) => `
                 ${label ? `<div style="font-size:12px;color:#64748b;margin-bottom:6px">${label}</div>` : ''}
-                <div style="font-size:28px;font-weight:700;color:#3182bd">${score.toLocaleString()}<span style="font-size:14px;color:#64748b;font-weight:400"> m</span></div>
-                <div style="font-size:11px;color:#94a3b8;margin-top:4px">Catchment radius</div>
+                <div style="font-size:28px;font-weight:700;color:#3182bd">${score.toLocaleString()}<span style="font-size:14px;color:#64748b;font-weight:400">${tr(' m')}</span></div>
+                <div style="font-size:11px;color:#94a3b8;margin-top:4px">${tr('Catchment radius')}</div>
                 ${gradientBar('linear-gradient(to right,#f7fbff,#9ecae1,#3182bd,#08306b)', ['400 m', '1,200 m', '2,000 m'])}`,
         },
     },
@@ -131,7 +132,7 @@ export const CHOROPLETH_LAYERS: SofiaPlanChoroplethDef[] = [
             scoreHtml: (score, label) => `
                 ${label ? `<div style="font-size:12px;color:#64748b;margin-bottom:6px">${label}</div>` : ''}
                 <div style="font-size:28px;font-weight:700;color:#41ab5d">${score.toLocaleString()}</div>
-                <div style="font-size:11px;color:#94a3b8;margin-top:4px">Turnover index (2016)</div>
+                <div style="font-size:11px;color:#94a3b8;margin-top:4px">${tr('Turnover index (2016)')}</div>
                 ${gradientBar('linear-gradient(to right,#e5f5e0,#41ab5d,#005a32)', ['0', '7,000', '14,500'])}`,
         },
     },
@@ -180,11 +181,11 @@ export const CHOROPLETH_LAYERS: SofiaPlanChoroplethDef[] = [
                 return `
                     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
                         <div style="background:#f8fafc;padding:8px;border-radius:6px">
-                            <div style="font-size:11px;color:#64748b;margin-bottom:3px">Floor Area Ratio</div>
+                            <div style="font-size:11px;color:#64748b;margin-bottom:3px">${tr('Floor Area Ratio')}</div>
                             <div style="font-size:20px;font-weight:700;color:#525252">FAR ${far}</div>
                         </div>
                         <div style="background:#f8fafc;padding:8px;border-radius:6px">
-                            <div style="font-size:11px;color:#64748b;margin-bottom:3px">Max Height</div>
+                            <div style="font-size:11px;color:#64748b;margin-bottom:3px">${tr('Max Height')}</div>
                             <div style="font-size:20px;font-weight:700;color:#525252">${maxHeight}</div>
                         </div>
                     </div>
@@ -289,7 +290,7 @@ export const CHOROPLETH_LAYERS: SofiaPlanChoroplethDef[] = [
             scoreHtml: (score, label) => `
                 ${label ? `<div style="font-size:12px;color:#64748b;margin-bottom:6px">${label}</div>` : ''}
                 <div style="font-size:28px;font-weight:700;color:#41ab5d">${score.toLocaleString()}<span style="font-size:14px;color:#64748b;font-weight:400"> potential residents</span></div>
-                <div style="font-size:11px;color:#94a3b8;margin-top:4px">At 30 m\u00B2/person</div>
+                <div style="font-size:11px;color:#94a3b8;margin-top:4px">${tr('At 30 m²/person')}</div>
                 ${gradientBar('linear-gradient(to right,#f7fcf0,#addd8e,#41ab5d,#004529)', ['0', '40,000', '80,000'])}`,
         },
     },
@@ -310,7 +311,7 @@ export const CHOROPLETH_LAYERS: SofiaPlanChoroplethDef[] = [
             scoreHtml: (score, label) => `
                 ${label ? `<div style="font-size:12px;color:#64748b;margin-bottom:6px">${label}</div>` : ''}
                 <div style="font-size:28px;font-weight:700;color:#2171b5">${score.toLocaleString()}<span style="font-size:14px;color:#64748b;font-weight:400"> density index</span></div>
-                <div style="font-size:11px;color:#94a3b8;margin-top:4px">Current residential load</div>
+                <div style="font-size:11px;color:#94a3b8;margin-top:4px">${tr('Current residential load')}</div>
                 ${gradientBar('linear-gradient(to right,#eff3ff,#4292c6,#084594)', ['Low', 'Medium', 'High'])}`,
         },
     },
@@ -339,14 +340,14 @@ export const CHOROPLETH_LAYERS: SofiaPlanChoroplethDef[] = [
                     :                { text: 'High', color: '#006837' };
                 return `
                     ${label ? `<div style="font-size:13px;font-weight:600;color:#1e293b;margin-bottom:2px">${label}</div>` : ''}
-                    ${district ? `<div style="font-size:11px;color:#64748b;margin-bottom:10px">${district} district</div>` : ''}
+                    ${district ? `<div style="font-size:11px;color:#64748b;margin-bottom:10px">${district} ${tr('district')}</div>` : ''}
                     <div style="display:flex;align-items:baseline;gap:6px;margin-bottom:6px">
                         <span style="font-size:32px;font-weight:700;color:${rating.color}">${score}</span>
-                        <span style="font-size:13px;color:#64748b">health service facilities</span>
+                        <span style="font-size:13px;color:#64748b">${tr('health service facilities')}</span>
                     </div>
-                    <div style="display:inline-block;padding:3px 10px;border-radius:12px;background:${rating.color}22;border:1px solid ${rating.color}66;color:${rating.color};font-size:12px;font-weight:600;margin-bottom:10px">${rating.text} coverage</div>
+                    <div style="display:inline-block;padding:3px 10px;border-radius:12px;background:${rating.color}22;border:1px solid ${rating.color}66;color:${rating.color};font-size:12px;font-weight:600;margin-bottom:10px">${tr(rating.text)} ${tr('coverage')}</div>
                     <div style="font-size:11px;color:#475569;line-height:1.6;margin-bottom:4px">
-                        <b>What is counted:</b> pharmacies, opticians, and medical laboratories within the planning unit (GE).
+                        <b>${tr('What is counted:')}</b> pharmacies, opticians, and medical laboratories within the planning unit (GE).
                     </div>
                     <div style="font-size:11px;color:#94a3b8;line-height:1.5;margin-bottom:8px">
                         Source: \u041E\u041F \u201E\u0421\u043E\u0444\u0438\u044F\u043F\u043B\u0430\u043D\u201C \u2014 Programme for Sofia 2020\u20132027, analysis I.7.1. Points georeferenced from official national registers (\u041D\u0421\u0418, \u041D\u0417\u041E\u041A).
@@ -380,14 +381,14 @@ export const CHOROPLETH_LAYERS: SofiaPlanChoroplethDef[] = [
                     :                { text: 'High', color: '#bd0026' };
                 return `
                     ${label ? `<div style="font-size:13px;font-weight:600;color:#1e293b;margin-bottom:2px">${label}</div>` : ''}
-                    ${district ? `<div style="font-size:11px;color:#64748b;margin-bottom:10px">${district} district</div>` : ''}
+                    ${district ? `<div style="font-size:11px;color:#64748b;margin-bottom:10px">${district} ${tr('district')}</div>` : ''}
                     <div style="display:flex;align-items:baseline;gap:6px;margin-bottom:6px">
                         <span style="font-size:32px;font-weight:700;color:${rating.color}">${score}</span>
-                        <span style="font-size:13px;color:#64748b">health infrastructure points</span>
+                        <span style="font-size:13px;color:#64748b">${tr('health infrastructure points')}</span>
                     </div>
-                    <div style="display:inline-block;padding:3px 10px;border-radius:12px;background:${rating.color}22;border:1px solid ${rating.color}66;color:${rating.color};font-size:12px;font-weight:600;margin-bottom:10px">${rating.text} density</div>
+                    <div style="display:inline-block;padding:3px 10px;border-radius:12px;background:${rating.color}22;border:1px solid ${rating.color}66;color:${rating.color};font-size:12px;font-weight:600;margin-bottom:10px">${tr(rating.text)} ${tr('density')}</div>
                     <div style="font-size:11px;color:#475569;line-height:1.6;margin-bottom:4px">
-                        <b>What is counted:</b> licensed medical treatment facilities \u2014 hospitals, diagnostic-consultative centres (\u0414\u041A\u0426), GP and specialist doctor practices, dental practices, and emergency services within the planning unit (GE).
+                        <b>${tr('What is counted:')}</b> licensed medical treatment facilities \u2014 hospitals, diagnostic-consultative centres (\u0414\u041A\u0426), GP and specialist doctor practices, dental practices, and emergency services within the planning unit (GE).
                     </div>
                     <div style="font-size:11px;color:#94a3b8;line-height:1.5;margin-bottom:8px">
                         The highest value in Sofia (192) is the Medical Academy complex in \u0422\u0440\u0438\u0430\u0434\u0438\u0446\u0430, which concentrates 8 specialised hospitals on one campus. Areas with 0 points have no registered medical treatment facilities. Source: \u041E\u041F \u201E\u0421\u043E\u0444\u0438\u044F\u043F\u043B\u0430\u043D\u201C \u2014 Programme for Sofia 2020\u20132027, analysis I.7.1 (data as of 2021).
@@ -477,7 +478,7 @@ export const CHOROPLETH_LAYERS: SofiaPlanChoroplethDef[] = [
                     <span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#93c4e8;border:2px solid #2e75b6"></span>
                     Low Probability
                 </div>
-                ${label ? `<div style="font-size:12px;color:#64748b;margin-top:4px">Zone: <span style="font-weight:600;color:#1e293b">${label}</span></div>` : ''}
+                ${label ? `<div style="font-size:12px;color:#64748b;margin-top:4px">${tr('Zone: ')}<span style="font-weight:600;color:#1e293b">${label}</span></div>` : ''}
                 <div style="margin-top:10px;padding:8px 10px;background:#f0f9ff;border-radius:8px;border-left:3px solid #93c4e8">
                     <div style="font-size:11px;color:#475569;line-height:1.5">Area with low flood probability — risk exists but less frequent flood events expected.</div>
                 </div>`,
@@ -506,7 +507,7 @@ export const CHOROPLETH_LAYERS: SofiaPlanChoroplethDef[] = [
                     <span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#2e75b6;border:2px solid #1f4e79"></span>
                     Medium Probability
                 </div>
-                ${label ? `<div style="font-size:12px;color:#64748b;margin-top:4px">Zone: <span style="font-weight:600;color:#1e293b">${label}</span></div>` : ''}
+                ${label ? `<div style="font-size:12px;color:#64748b;margin-top:4px">${tr('Zone: ')}<span style="font-weight:600;color:#1e293b">${label}</span></div>` : ''}
                 <div style="margin-top:10px;padding:8px 10px;background:#eff6ff;border-radius:8px;border-left:3px solid #2e75b6">
                     <div style="font-size:11px;color:#475569;line-height:1.5">Area with medium flood probability — significant flood events expected at moderate recurrence intervals.</div>
                 </div>`,
@@ -535,7 +536,7 @@ export const CHOROPLETH_LAYERS: SofiaPlanChoroplethDef[] = [
                     <span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#dbeafe;border:2px solid #93c4e8"></span>
                     High Probability
                 </div>
-                ${label ? `<div style="font-size:12px;color:#64748b;margin-top:4px">Zone: <span style="font-weight:600;color:#1e293b">${label}</span></div>` : ''}
+                ${label ? `<div style="font-size:12px;color:#64748b;margin-top:4px">${tr('Zone: ')}<span style="font-weight:600;color:#1e293b">${label}</span></div>` : ''}
                 <div style="margin-top:10px;padding:8px 10px;background:#fff1f2;border-radius:8px;border-left:3px solid #e11d48">
                     <div style="font-size:11px;color:#9f1239;font-weight:500;line-height:1.5">\u26A0\uFE0F High-frequency flood area. Frequent flood events expected. Exercise caution for planning decisions.</div>
                 </div>`,

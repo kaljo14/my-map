@@ -1,3 +1,4 @@
+import { tr } from '@/language'
 import { ref, watch } from 'vue';
 import maplibregl, { type Map as MapLibreMap } from 'maplibre-gl';
 import TilesAPI from '@/api/tiles';
@@ -78,16 +79,16 @@ export function useOsmPois() {
         div.className = 'poi-legend maplibregl-ctrl';
 
         const rows = LEGEND_ENTRIES.map(e => `
-            <div class="poi-legend-row" data-key="${e.key}" title="Filter to ${e.label}">
+            <div class="poi-legend-row" data-key="${e.key}" title="${tr('Filter to')} ${tr(e.label)}">
                 ${badgeSvg(categories[e.key], 20)}
-                <span class="poi-legend-label">${e.label}</span>
+                <span class="poi-legend-label">${tr(e.label)}</span>
             </div>
         `).join('');
 
         div.innerHTML = `
-            <div class="poi-legend-title">OSM POIs</div>
+            <div class="poi-legend-title">${tr('OSM POIs')}</div>
             ${rows}
-            <div class="poi-legend-clear" style="display:none"><span class="material-symbols-outlined" style="font-size:14px;vertical-align:middle">close</span> Show all</div>
+            <div class="poi-legend-clear" style="display:none"><span class="material-symbols-outlined" style="font-size:14px;vertical-align:middle">close</span> ${tr('Show all')}</div>
         `;
 
         div.querySelectorAll<HTMLElement>('.poi-legend-row').forEach(row => {

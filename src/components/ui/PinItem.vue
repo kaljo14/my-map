@@ -2,14 +2,15 @@
   <div class="pin-item">
     <div class="pin-index-dot" :class="`dot-${index}`">{{ index }}</div>
     <div class="pin-item-info">
-      <span class="pin-item-label">{{ label }}</span>
+      <span class="pin-item-label">{{ tr(label) }}</span>
       <span class="pin-item-coords">{{ lat.toFixed(4) }}, {{ lng.toFixed(4) }}</span>
     </div>
-    <button class="pin-remove-btn" title="Remove pin" @click="$emit('remove')"><span class="material-symbols-outlined">close</span></button>
+    <button class="pin-remove-btn" :title="tr('Remove pin')" @click="$emit('remove')"><span class="material-symbols-outlined">close</span></button>
   </div>
 </template>
 
 <script setup lang="ts">
+import { tr } from '@/language'
 defineProps<{
   index: number;
   label: string;

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/language'
 import AppSelect from '@/components/ui/AppSelect.vue'
 import SaleChoice from './SaleChoice.vue'
 import MapLoader from '@/components/ui/MapLoader.vue'
@@ -63,12 +64,12 @@ async function search() {
     hits.value = results.slice(0, 20)
     searchStatus.value =
       results.length > 20
-        ? 'First 20 buildings. Narrow the address.'
+        ? tr('First 20 buildings. Narrow the address.')
         : results.length
-          ? 'Select a result to inspect it.'
-          : 'No results in the current dataset.'
+          ? tr('Select a result to inspect it.')
+          : tr('No results in the current dataset.')
   } catch {
-    if (!task.signal.aborted) searchStatus.value = 'Search unavailable. Try again.'
+    if (!task.signal.aborted) searchStatus.value = tr('Search unavailable. Try again.')
   } finally {
     if (searchTask === task) searching.value = false
   }
@@ -90,17 +91,17 @@ function evidence(u: CadastralUnit) {
   const values = [
     u.kind === 'other' ? u.purpose : u.kind,
     u.floor && 'floor ' + u.floor,
-    u.area && Number(u.area.toFixed(2)) + ' m²',
+    u.area && Number(u.area.toFixed(2)) + tr(' m²'),
   ]
   if (u.area && comparable.value)
-    values.push('Δ ' + Number((u.area - props.offer.area_sqm!).toFixed(2)) + ' m²')
+    values.push('Δ ' + Number((u.area - props.offer.area_sqm!).toFixed(2)) + tr(' m²'))
   if (
     u.kind === 'apartment' &&
     ['Shop', 'Office', 'Bar & Restaurant', 'Workshop / warehouse'].includes(category(props.offer))
   )
-    values.push('Use differs')
+    values.push(tr('Use differs'))
   if (props.offer.floor != null && u.floor && !u.floor.split(', ').includes(String(props.offer.floor)))
-    values.push('Check floor')
+    values.push(tr('Check floor'))
   return values.filter(Boolean).join(' · ')
 }
 watch(
@@ -137,15 +138,15 @@ async function save() {
     const refreshed = (response.ok || response.status === 409) && await props.refresh?.()
     message.value = response.ok
       ? !refreshed
-        ? 'Saved. Refresh to reload offers.'
-        : 'Decision saved.'
+        ? tr('Saved. Refresh to reload offers.')
+        : tr('Decision saved.')
       : response.status === 403
-        ? 'Invalid reviewer key.'
+        ? tr('Invalid reviewer key.')
         : response.status === 409
-          ? 'Data changed. Recheck the selection.'
-          : 'Decision could not be saved.'
+          ? tr('Data changed. Recheck the selection.')
+          : tr('Decision could not be saved.')
   } catch {
-    message.value = 'Could not reach GeoPulse. Refresh before retrying.'
+    message.value = tr('Could not reach GeoPulse. Refresh before retrying.')
   } finally {
     key.value = ''
     busy.value = false
@@ -159,49 +160,49 @@ async function save() {
       <a :href="addressLink(offer.url)" target="_blank" rel="noopener noreferrer"
         >{{ portalName(offer.source) }} ↗</a
       >
-      <button v-if="!inline" @click="emit('end')">End review</button>
+      <button v-if="!inline" @click="emit('end')">{{ tr('End review') }}</button>
     </div>
-    <strong>{{ category(offer) }} · {{ areaLabel(offer) }} · {{ rentLabel(offer, sale) }}</strong>
+    <strong>{{ tr(category(offer)) }} · {{ areaLabel(offer) }} · {{ rentLabel(offer, sale) }}</strong>
     <span
-      >{{ offer.neighborhood || 'Sofia' }}{{ offer.floor != null ? ' · Floor ' + offer.floor : '' }} ·
+      >{{ offer.neighborhood || tr('Sofia') }}{{ offer.floor != null ? tr(' · Floor ') + offer.floor : '' }} ·
       {{ locationLabel(match) }}</span
     >
-    <small v-if="sale && match.candidates.length">Approximate portal pin · Up to 25 candidates within 25 m. No unit confirmed.</small>
-    <small v-if="match.shared">Other offers share this pin.</small>
-    <small v-if="match.building_id">Linked to {{ match.unit_id || match.building_id }}</small>
-    <small v-else-if="offer.hiddenPin">Search by published address or ID, or select a building.</small>
+    <small v-if="sale && match.candidates.length">{{ tr('Approximate portal pin · Up to 25 candidates within 25 m. No unit confirmed.') }}</small>
+    <small v-if="match.shared">{{ tr('Other offers share this pin.') }}</small>
+    <small v-if="match.building_id">{{ tr('Linked to') }} {{ match.unit_id || match.building_id }}</small>
+    <small v-else-if="offer.hiddenPin">{{ tr('Search by published address or ID, or select a building.') }}</small>
     <small v-else-if="match.status === 'land'"
-      >Parcel boundaries are unavailable. The map shows neighborhood context only.</small
+      >{{ tr('Parcel boundaries are unavailable. The map shows neighborhood context only.') }}</small
     >
     <small v-else-if="offer.lat == null"
-      >No portal pin. Search by published address or ID, or select a building.</small
+      >{{ tr('No portal pin. Search by published address or ID, or select a building.') }}</small
     >
     <div class="line" v-else>
-      <button v-if="!inline" @click="emit('pin')">Original pin</button>
+      <button v-if="!inline" @click="emit('pin')">{{ tr('Original pin') }}</button>
       <small>{{
-        match.candidates.length ? (inline ? 'Unverified candidates' : 'Amber outlines · unverified') : 'No candidate within 25 m'
+        match.candidates.length ? (inline ? tr('Unverified candidates') : tr('Amber outlines · unverified')) : tr('No candidate within 25 m')
       }}</small>
     </div>
-    <AppSelect v-if="match.candidates.length" aria-label="Candidate buildings"
-      :model-value="selected?.building_id || ''" placeholder="Inspect a nearby building"
+    <AppSelect v-if="match.candidates.length" :aria-label="tr('Candidate buildings')"
+      :model-value="selected?.building_id || ''" :placeholder="tr('Inspect a nearby building')"
       @update:model-value="emit('open', match.candidates.find(c => c.building_id === $event)!)"
       :options="match.candidates.map(c => ({
         value: c.building_id,
-        label: (c.covers ? 'Contains pin' : c.distance + ' m') + ' · ' + (c.address || 'No address') + ' · ' + c.building_id,
+        label: (c.covers ? tr('Contains pin') : c.distance + tr(' m')) + ' · ' + (c.address || tr('No address')) + ' · ' + c.building_id,
       }))" />
     <details v-if="match.status !== 'land'" :open="offer.lat == null && !building">
-      <summary>Find by address or cadastral ID</summary>
+      <summary>{{ tr('Find by address or cadastral ID') }}</summary>
       <form @submit.prevent="search">
         <input
           v-model="query"
           type="search"
-          aria-label="Cadastral address or ID"
-          placeholder="Любен Каравелов 62 or ID"
+          :aria-label="tr('Cadastral address or ID')"
+          :placeholder="tr('Любен Каравелов 62 or ID')"
           required
           minlength="3"
           maxlength="120"
         />
-        <button>Search cadastre</button>
+        <button>{{ tr('Search cadastre') }}</button>
       </form>
       <MapLoader v-if="searching" variant="inline" :label="$t('loading.search')" />
       <small v-else-if="searchStatus" role="status">{{ searchStatus }}</small>
@@ -211,13 +212,13 @@ async function save() {
     </details>
     <small
       v-if="match.status !== 'land' && building && !selected && match.building_id !== building.building_id"
-      >Manually selected building outside the shortlist.</small
+      >{{ tr('Manually selected building outside the shortlist.') }}</small
     >
-    <small v-if="!sameVersion">Dataset changed. Refresh the listing before reviewing.</small>
+    <small v-if="!sameVersion">{{ tr('Dataset changed. Refresh the listing before reviewing.') }}</small>
     <SaleChoice :begin="beginChoice" v-if="sale && match.status !== 'land'" :offer="offer" :building="building" @open="emit('open', $event)" />
     <small v-if="unit">{{ evidence(unit) }}</small>
     <details v-else-if="hints.length" class="hints">
-      <summary>{{ hints.length }} within 3% of listed area · unverified</summary>
+      <summary>{{ hints.length }} {{ tr('within 3% of listed area · unverified') }}</summary>
       <button v-for="u in hints" :key="u.id" @click="emit('choose', u.id)">
         {{ u.id }} · {{ evidence(u) }}
       </button>
@@ -226,23 +227,23 @@ async function save() {
       v-if="!sale && local && refresh && match.status !== 'land' && sameVersion && (building || match.revision)"
       class="decision"
     >
-      <summary>Review decision{{ match.rejected ? ' · ' + match.rejected + ' rejected' : '' }}</summary>
+      <summary>{{ tr('Review decision') }}{{ match.rejected ? ' · ' + match.rejected + tr(' rejected') : '' }}</summary>
       <form @submit.prevent="save">
-        <AppSelect v-model="action" aria-label="Decision" required
+        <AppSelect v-model="action" :aria-label="tr('Decision')" required
           :options="[
-            ...(building ? [{ value: 'confirm', label: 'Confirm ' + (unit?.id || building.building_id) }] : []),
-            ...(selected && !match.building_id ? [{ value: 'reject', label: 'Reject this building' }] : []),
-            ...(match.revision ? [{ value: 'clear', label: 'Reset all decisions for this offer' }] : []),
+            ...(building ? [{ value: 'confirm', label: tr('Confirm ') + (unit?.id || building.building_id) }] : []),
+            ...(selected && !match.building_id ? [{ value: 'reject', label: tr('Reject this building') }] : []),
+            ...(match.revision ? [{ value: 'clear', label: tr('Reset all decisions for this offer') }] : []),
           ]" />
         <small
-          >Require independent evidence. A nearby pin or similar area alone cannot confirm a property.</small
+          >{{ tr('Require independent evidence. A nearby pin or similar area alone cannot confirm a property.') }}</small
         >
-        <textarea v-model="reason" placeholder="Evidence and reason" required minlength="5" maxlength="800" />
-        <small>Get the local key with <code>docker compose exec api cat /tmp/rental-review.key</code></small>
-        <input v-model="key" type="password" autocomplete="off" placeholder="Local reviewer key" required />
+        <textarea v-model="reason" :placeholder="tr('Evidence and reason')" required minlength="5" maxlength="800" />
+        <small>{{ tr('Get the local key with') }} <code>docker compose exec api cat /tmp/rental-review.key</code></small>
+        <input v-model="key" type="password" autocomplete="off" :placeholder="tr('Local reviewer key')" required />
         <button :disabled="busy || (!building && action !== 'clear')">
           <MapLoader v-if="busy" variant="inline" :label="$t('loading.saving')" />
-          <template v-else>Save decision</template>
+          <template v-else>{{ tr('Save decision') }}</template>
         </button>
       </form>
     </details>

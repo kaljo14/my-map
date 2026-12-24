@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr, regionalLocale } from '@/language'
 import AppSelect from '@/components/ui/AppSelect.vue'
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import type { ExpressionSpecification, Map as LibreMap } from 'maplibre-gl'
@@ -17,9 +18,9 @@ import {
 const props = defineProps<{ market: MarketPage; sale: boolean; hasActivity: boolean; historyQuery?: URLSearchParams; source?: Portal }>()
 const emit = defineEmits<{ district: [name: string] }>()
 const id = useId()
-const unit = computed(() => props.sale ? '€/m²' : '€/m²/month')
-const number = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 2 })
-const format = (value: number | null | undefined) => value == null ? '—' : number.format(value)
+const unit = computed(() => props.sale ? tr('€/m²') : tr('€/m²/month'))
+const number = computed(() => new Intl.NumberFormat(regionalLocale.value, { maximumFractionDigits: 2 }))
+const format = (value: number | null | undefined) => value == null ? '—' : number.value.format(value)
 const districts = computed(() => props.market.districts ?? [])
 const byName = computed(() => new Map(districts.value.map(row => [row.name, row])))
 const boundaries = computed(() => listingDistricts([...byName.value.keys()]))
@@ -150,7 +151,7 @@ const stopMap = watch(canvas, async (element, _, onCleanup) => {
       },
     })
     map = instance
-    instance.getCanvas().setAttribute('aria-label', 'Sofia neighborhood map')
+    instance.getCanvas().setAttribute('aria-label', tr('Sofia neighborhood map'))
     instance.getCanvas().setAttribute('aria-describedby', `${id}-map-help`)
     instance.addControl(new NavigationControl({ showCompass: false }))
     instance.on('load', paint)
@@ -192,40 +193,37 @@ onBeforeUnmount(stopMap)
 
 <template>
   <section class="neighborhoods" :aria-labelledby="`${id}-title`">
-    <h2 :id="`${id}-title`">Neighborhood intelligence</h2>
+    <h2 :id="`${id}-title`">{{ tr('Neighborhood intelligence') }}</h2>
     <p>
-      Active listings and asking prices use the latest inventory. First seen, withdrawn and cut counts use the selected period.
-      Median asking rates ({{ unit }}) use the priced sample, excluding price ranges, starting
-      prices and unknown areas. These are advertised prices, not transactions; VAT and property mix may differ.
+      {{ tr('Active listings and asking prices use the latest inventory. First seen, withdrawn and cut counts use the selected period. Median asking rates (') }}{{ tr(unit) }}{{ tr(') use the priced sample, excluding price ranges, starting prices and unknown areas. These are advertised prices, not transactions; VAT and property mix may differ.') }}
     </p>
-    <p v-if="!districts.length" role="status">No neighborhood data for these filters.</p>
+    <p v-if="!districts.length" role="status">{{ tr('No neighborhood data for these filters.') }}</p>
     <template v-else>
       <div class="tools">
         <button type="button" :aria-expanded="mapOpen" :aria-controls="`${id}-map`" @click="mapOpen = !mapOpen">
-          {{ mapOpen ? 'Hide neighborhood map' : 'Show neighborhood map' }}
+          {{ mapOpen ? tr('Hide neighborhood map') : tr('Show neighborhood map') }}
         </button>
       </div>
       <div v-show="mapOpen" :id="`${id}-map`" class="map-panel">
         <template v-if="mapOpen">
           <label>
-            Map color
-            <AppSelect v-model="metric" aria-label="Map color"
-              :options="[{ value: 'median', label: 'Median ask (' + unit + ')' }, { value: 'count', label: 'Active listings' }]" />
+            {{ tr('Map color') }}
+            <AppSelect v-model="metric" :aria-label="tr('Map color')"
+              :options="[{ value: 'median', label: tr('Median ask (') + unit + ')' }, { value: 'count', label: tr('Active listings') }]" />
           </label>
           <p :id="`${id}-map-help`">
-            Choose a colored or matched area to view listings, or use its name in the table.
-            Outlined areas are selected for comparison.
+            {{ tr('Choose a colored or matched area to view listings, or use its name in the table. Outlined areas are selected for comparison.') }}
           </p>
           <div ref="canvas" class="map-canvas"></div>
-          <p v-if="mapStatus === 'loading'" role="status">Loading SofiaPlan boundaries…</p>
-          <p v-else-if="mapStatus === 'failed'" role="status">SofiaPlan boundaries unavailable. Use the table below.</p>
+          <p v-if="mapStatus === 'loading'" role="status">{{ tr('Loading SofiaPlan boundaries…') }}</p>
+          <p v-else-if="mapStatus === 'failed'" role="status">{{ tr('SofiaPlan boundaries unavailable. Use the table below.') }}</p>
           <p v-else class="map-readout">
             <template v-if="hoverRow">
-              {{ hoverRow.name }} · {{ format(hoverRow.count) }} active ·
-              {{ hoverRow.median == null ? 'Median unavailable' : `${format(hoverRow.median)} ${unit}` }}
-              ({{ format(hoverRow.n) }} priced)
+              {{ hoverRow.name }} · {{ format(hoverRow.count) }} {{ tr('active ·') }}
+              {{ hoverRow.median == null ? tr('Median unavailable') : `${format(hoverRow.median)} ${unit}` }}
+              ({{ format(hoverRow.n) }} {{ tr('priced)') }}
             </template>
-            <template v-else>Point to a matched area for its values.</template>
+            <template v-else>{{ tr('Point to a matched area for its values.') }}</template>
           </p>
           <div class="legend">
             <span v-if="scale.min != null && scale.min !== scale.max" class="scale">
@@ -239,44 +237,43 @@ onBeforeUnmount(stopMap)
               <i :style="{ backgroundColor: mapColors[1] }" aria-hidden="true"></i>
               {{ format(scale.min) }} {{ metric === 'median' ? unit : 'active' }}
             </span>
-            <span v-else>No mapped values for this metric.</span>
+            <span v-else>{{ tr('No mapped values for this metric.') }}</span>
             <span>
               <i :style="{ backgroundColor: noDataColor }" aria-hidden="true"></i>
-              {{ metric === 'median' ? `No usable median or fewer than ${minMapSample} priced` : 'No matched count' }}
+              {{ metric === 'median' ? `${tr('No usable median or fewer than')} ${minMapSample} ${tr('priced')}` : tr('No matched count') }}
             </span>
           </div>
         </template>
       </div>
-      <p v-if="noBoundary">{{ noBoundary }} {{ noBoundary === 1 ? 'area has' : 'areas have' }} no matched boundary and appear only in the table.</p>
+      <p v-if="noBoundary">{{ noBoundary }} {{ noBoundary === 1 ? tr('area has') : tr('areas have') }} {{ tr('no matched boundary and appear only in the table.') }}</p>
       <p :id="`${id}-samples`">
-        Small priced samples (under {{ minMapSample }}) are marked in the table and not colored on the price map.
-        A dash means unavailable, not zero. Listings without a saved pin can still count toward neighborhood totals.
+        {{ tr('Small priced samples (under') }} {{ minMapSample }}{{ tr(') are marked in the table and not colored on the price map. A dash means unavailable, not zero. Listings without a saved pin can still count toward neighborhood totals.') }}
       </p>
       <div class="tools">
-        <label v-if="!onlySelected">Search neighborhoods <input ref="searchInput" v-model="query" type="search" /></label>
+        <label v-if="!onlySelected">{{ tr('Search neighborhoods') }} <input ref="searchInput" v-model="query" type="search" /></label>
         <label>
           <input ref="selectedFilter" v-model="onlySelected" type="checkbox" :disabled="!selected.length" />
-          Show selected only
+          {{ tr('Show selected only') }}
         </label>
-        <span role="status">{{ selected.length }} of {{ compareLimit }} selected</span>
+        <span role="status">{{ selected.length }} {{ tr('of') }} {{ compareLimit }} {{ tr('selected') }}</span>
       </div>
-      <ul v-if="selected.length" class="selection" aria-label="Selected neighborhoods">
+      <ul v-if="selected.length" class="selection" :aria-label="tr('Selected neighborhoods')">
         <li v-for="name in selected" :key="name">
-          <button type="button" :aria-label="`Remove ${name} from comparison`" @click="select(name, true)">{{ name }} ×</button>
+          <button type="button" :aria-label="`${tr('Remove ')}${name} ${tr('from comparison')}`" @click="select(name, true)">{{ name }} ×</button>
         </li>
       </ul>
       <NeighborhoodHistory v-if="selected.length >= 2 && historyQuery"
         :names="selected" :query="historyQuery" :source="props.source" :sale="sale" />
-      <p v-if="!rows.length" role="status">No neighborhoods match your search.</p>
-      <div v-else class="table-wrap" tabindex="0" role="region" aria-label="Neighborhood comparison table">
+      <p v-if="!rows.length" role="status">{{ tr('No neighborhoods match your search.') }}</p>
+      <div v-else class="table-wrap" tabindex="0" role="region" :aria-label="tr('Neighborhood comparison table')">
         <table :aria-describedby="`${id}-samples`">
           <thead>
             <tr>
-              <th scope="col">Compare</th>
+              <th scope="col">{{ tr('Compare') }}</th>
               <th v-for="column in extended ? [...columns, ...extraColumns] : columns" :key="column.key" scope="col"
                 :aria-sort="sortColumn === column.key ? (ascending ? 'ascending' : 'descending') : undefined">
                 <button type="button" @click="sort(column.key)">
-                  {{ column.label }}
+                  {{ tr(column.label) }}
                   <span aria-hidden="true">{{ sortColumn === column.key ? (ascending ? '↑' : '↓') : '↕' }}</span>
                 </button>
               </th>
@@ -295,13 +292,13 @@ onBeforeUnmount(stopMap)
                 <button type="button" :aria-label="`View listings in ${row.name}`" @click="emit('district', row.name)">
                   {{ row.name }} ↗
                 </button>
-                <small v-if="!mappedNames.has(row.name)">No matched boundary</small>
+                <small v-if="!mappedNames.has(row.name)">{{ tr('No matched boundary') }}</small>
               </th>
               <td>{{ format(row.count) }}</td>
               <td>{{ format(row.median) }}</td>
               <td>
                 {{ format(row.n) }}
-                <small v-if="row.n > 0 && row.n < minMapSample">Small sample</small>
+                <small v-if="row.n > 0 && row.n < minMapSample">{{ tr('Small sample') }}</small>
               </td>
               <td>{{ format(row.unpinned) }}</td>
               <template v-if="extended">

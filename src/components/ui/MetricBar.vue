@@ -1,6 +1,6 @@
 <template>
   <div class="metric-row">
-    <span class="metric-label">{{ label }}</span>
+    <span class="metric-label">{{ tr(label) }}</span>
     <div class="metric-bar-track">
       <div class="metric-bar-fill" :style="{ width: value + '%', background: barColor }"></div>
     </div>
@@ -9,6 +9,7 @@
 </template>
 
 <script setup lang="ts">
+import { tr } from '@/language'
 import { computed } from 'vue';
 
 const props = defineProps<{

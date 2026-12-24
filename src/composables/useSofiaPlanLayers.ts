@@ -1,3 +1,4 @@
+import { tr } from '@/language'
 import { ref, computed, type Ref } from 'vue';
 import maplibregl, { type Map as MapLibreMap } from 'maplibre-gl';
 import TilesAPI from '@/api/tiles';
@@ -368,11 +369,11 @@ export function useSofiaPlanLayers() {
                     </div>` : ''}
                     ${pct != null ? `
                     <div style="margin-bottom:10px">
-                        <div style="font-size:11px;color:#64748b;margin-bottom:2px">Rank within neighbourhood</div>
+                        <div style="font-size:11px;color:#64748b;margin-bottom:2px">${tr('Rank within neighbourhood')}</div>
                         <div style="font-size:30px;font-weight:700;color:${pctColor};line-height:1">${pct}<span style="font-size:16px">%</span></div>
                         <div style="font-size:11px;color:#94a3b8">top ${100 - pct}% of streets here</div>
                     </div>` : ''}
-                    <div style="font-size:11px;color:#64748b;margin-bottom:2px">Global integration score</div>
+                    <div style="font-size:11px;color:#64748b;margin-bottom:2px">${tr('Global integration score')}</div>
                     <div style="font-size:18px;font-weight:600;color:#475569">${score}</div>
                     ${gradientBar('linear-gradient(to right,#313695,#74add1,#ffffbf,#f46d43,#a50026)', ['Lowest', 'Mid', 'Highest'])}
                 `))

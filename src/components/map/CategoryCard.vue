@@ -14,8 +14,8 @@
     </div>
 
     <div class="category-meta">
-      <span v-if="category.avgRating > 0" class="meta-rating"><span class="material-symbols-outlined" style="font-size:10px;vertical-align:middle;line-height:1">star</span> {{ category.avgRating.toFixed(1) }} avg</span>
-      <span class="meta-pct">{{ Math.round(category.count / totalCount * 100) }}% of area</span>
+      <span v-if="category.avgRating > 0" class="meta-rating"><span class="material-symbols-outlined" style="font-size:10px;vertical-align:middle;line-height:1">star</span> {{ category.avgRating.toFixed(1) }} {{ tr('avg') }}</span>
+      <span class="meta-pct">{{ Math.round(category.count / totalCount * 100) }}{{ tr('% of area') }}</span>
     </div>
 
     <div v-if="category.topPlaces.length > 0" class="top-places">
@@ -28,13 +28,14 @@
         <span v-if="place.rating" class="place-rating"><span class="material-symbols-outlined" style="font-size:10px;vertical-align:middle;line-height:1">star</span> {{ place.rating.toFixed(1) }}</span>
       </div>
       <span v-if="category.count > category.topPlaces.length" class="places-more">
-        +{{ category.count - category.topPlaces.length }} more
+        +{{ category.count - category.topPlaces.length }} {{ tr('more') }}
       </span>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import { tr } from '@/language'
 import type { Place } from '@/api/places';
 
 interface CategoryStat {

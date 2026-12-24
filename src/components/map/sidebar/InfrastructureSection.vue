@@ -1,7 +1,7 @@
 <template>
-  <SidebarSection title="Infrastructure" :default-open="false" icon="route">
+  <SidebarSection :title="tr('Infrastructure')" :default-open="false" icon="route">
     <div class="toggle-row-group">
-      <ToggleRow label="Metro Lines" variant="sidebar" :model-value="store.metro.showMetroVector" @toggle="store.toggleMetroVector()">
+      <ToggleRow :label="tr('Metro Lines')" variant="sidebar" :model-value="store.metro.showMetroVector" @toggle="store.toggleMetroVector()">
         <template #icon>
           <span class="material-symbols-outlined">train</span>
         </template>
@@ -13,7 +13,7 @@
         @change="store.toggleMetroLine($event)"
       />
 
-      <ToggleRow label="Metro Stops" variant="sidebar" :model-value="store.metroStops.showMetroStops" @toggle="store.toggleMetroStops()">
+      <ToggleRow :label="tr('Metro Stops')" variant="sidebar" :model-value="store.metroStops.showMetroStops" @toggle="store.toggleMetroStops()">
         <template #icon>
           <span class="material-symbols-outlined">subway</span>
         </template>
@@ -25,7 +25,7 @@
         @change="store.toggleStopLine($event)"
       />
 
-      <ToggleRow label="Transit Stops" variant="sidebar" :model-value="store.transitStops.showTransitStops" @toggle="store.toggleTransitStops()">
+      <ToggleRow :label="tr('Transit Stops')" variant="sidebar" :model-value="store.transitStops.showTransitStops" @toggle="store.toggleTransitStops()">
         <template #icon>
           <span class="material-symbols-outlined">directions_bus</span>
         </template>
@@ -37,17 +37,17 @@
         @change="store.toggleTransitType($event)"
       />
 
-      <ToggleRow label="Walk Score Network" variant="sidebar" :model-value="store.pedestrian.showPedestrianNetwork" @toggle="store.togglePedestrianNetwork()">
+      <ToggleRow :label="tr('Walk Score Network')" variant="sidebar" :model-value="store.pedestrian.showPedestrianNetwork" @toggle="store.togglePedestrianNetwork()">
         <template #icon>
           <span class="material-symbols-outlined">directions_walk</span>
         </template>
       </ToggleRow>
-      <ToggleRow label="OSM POIs" variant="sidebar" :model-value="store.osmPois.showOsmPois" @toggle="store.toggleOsmPois()">
+      <ToggleRow :label="tr('OSM POIs')" variant="sidebar" :model-value="store.osmPois.showOsmPois" @toggle="store.toggleOsmPois()">
         <template #icon>
           <span class="material-symbols-outlined">pin_drop</span>
         </template>
       </ToggleRow>
-      <ToggleRow label="Parking Zones" variant="sidebar" :model-value="store.parking.showParkingZones" @toggle="store.toggleParkingZones()">
+      <ToggleRow :label="tr('Parking Zones')" variant="sidebar" :model-value="store.parking.showParkingZones" @toggle="store.toggleParkingZones()">
         <template #icon>
           <span class="material-symbols-outlined">local_parking</span>
         </template>
@@ -60,7 +60,7 @@
           @click="store.toggleBlueZone()"
         >
           <span class="parking-legend-swatch"></span>
-          <span class="parking-legend-label">Blue Zone</span>
+          <span class="parking-legend-label">{{ tr('Blue Zone') }}</span>
         </button>
         <button
           class="parking-filter-pill"
@@ -69,7 +69,7 @@
           @click="store.toggleGreenZone()"
         >
           <span class="parking-legend-swatch"></span>
-          <span class="parking-legend-label">Green Zone</span>
+          <span class="parking-legend-label">{{ tr('Green Zone') }}</span>
         </button>
       </div>
     </div>
@@ -77,6 +77,7 @@
 </template>
 
 <script setup lang="ts">
+import { tr } from '@/language'
 import { computed } from 'vue';
 import SidebarSection from '../SidebarSection.vue';
 import ToggleRow from '../../ui/ToggleRow.vue';

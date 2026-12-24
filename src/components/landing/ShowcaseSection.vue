@@ -19,7 +19,7 @@
               <span class="material-symbols-outlined">square_foot</span>
             </div>
             <div class="fb-content">
-              <div class="fb-value">m²</div>
+              <div class="fb-value">{{ tr('m²') }}</div>
               <div class="fb-label">{{ t.map.area }}</div>
             </div>
           </div>
@@ -69,7 +69,7 @@
           <div class="float-badge badge-bl">
             <div class="fb-dot-amber"></div>
             <div class="fb-content">
-              <div class="fb-value">€/m²</div>
+              <div class="fb-value">{{ tr('€/m²') }}</div>
               <div class="fb-label">{{ t.map.unit }}</div>
             </div>
           </div>
@@ -81,7 +81,7 @@
                 <span class="dot yellow"></span>
                 <span class="dot green"></span>
               </div>
-              <span class="map-url">lonctus.com/map &middot; {{ t.stats.cityName }}</span>
+              <span class="map-url">{{ 'lonctus.com/map ·' }} {{ t.stats.cityName }}</span>
             </div>
             <img
               src="/rental-map.png"
@@ -99,6 +99,7 @@
 </template>
 
 <script setup lang="ts">
+import { tr } from '@/language'
 import { ref, computed, onMounted } from 'vue'
 import type { LandingTranslations } from '@/composables/useLandingTranslations'
 

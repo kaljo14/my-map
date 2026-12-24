@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/language'
 import AppSelect from '@/components/ui/AppSelect.vue'
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { Map as LibreMap, Marker, NavigationControl } from 'maplibre-gl'
@@ -194,7 +195,7 @@ function draw() {
       const leaves = index.value.getLeaves(p.cluster_id, Infinity)
       const ids = leaves.map(i => key(i.properties.offer))
       node.dataset.ids = ids.join(',')
-      node.setAttribute('aria-label', p.point_count + ' offers · show in list')
+      node.setAttribute('aria-label', p.point_count + tr(' offers · show in list'))
       node.onclick = () => {
         if (!map || draft.value) return
         const first = leaves[0]!.geometry.coordinates
@@ -216,7 +217,7 @@ function draw() {
       node.textContent =
         ({ cut: '↓ ', increase: '↑ ', withdrawn: '× ', new: '+ ', relisted: '↻ ' }[flag] ?? '') +
         rentLabel(o, props.sale)
-      node.title = category(o) + ' · ' + (o.neighborhood || 'Sofia')
+      node.title = tr(category(o)) + ' · ' + (o.neighborhood || tr('Sofia'))
       node.setAttribute('aria-label', node.title + ' · ' + node.textContent)
       node.onclick = () => {
         if (draft.value) return
@@ -308,7 +309,7 @@ onBeforeUnmount(() => {
 
 const districtOptions = computed(() => [
   { value: '', label: 'All neighborhoods and towns' },
-  ...props.districts.map(value => ({ value, label: value })),
+  ...props.districts.map(value => ({ value, label: tr(value) })),
 ])
 </script>
 <template>
@@ -316,7 +317,7 @@ const districtOptions = computed(() => [
     <div ref="el" class="canvas" :inert="!ready"></div>
     <button v-for="label in labels" :key="label.name" class="area-count" type="button"
       :disabled="!!draft" :title="label.name" @click="neighborhood = label.name"
-      :aria-label="label.name + ', ' + label.count + ' offers'"
+      :aria-label="label.name + ', ' + label.count + tr(' offers')"
       :style="{ left: label.x + 'px', top: label.y + 'px', fontSize: label.size + 'px',
         clipPath: 'circle(' + label.radius + 'px)' }">{{ label.count }}</button>
     <MapLoader v-if="!ready && !error" variant="cover" :label="$t('loading.map')" />
@@ -327,8 +328,8 @@ const districtOptions = computed(() => [
       v-if="!editable && (ready || error)"
       class="expand-map"
       type="button"
-      title="Open full map"
-      aria-label="Open full map"
+      :title="tr('Open full map')"
+      :aria-label="tr('Open full map')"
       @click="emit('expand')"
     >
       <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -339,20 +340,20 @@ const districtOptions = computed(() => [
     <div v-if="editable && ready" class="drawtools">
       <template v-if="draft">
         <button @click="apply" :disabled="draft.length < 3">
-          {{ draft.length < 3 ? 'Tap 3+ points · ' + draft.length : 'Apply area' }}
+          {{ draft.length < 3 ? tr('Tap 3+ points · ') + draft.length : tr('Apply area') }}
         </button>
-        <button @click="draft.pop()">Undo</button><button @click="draft = null">Cancel</button>
+        <button @click="draft.pop()">{{ tr('Undo') }}</button><button @click="draft = null">{{ tr('Cancel') }}</button>
       </template>
-      <button v-else-if="polygon?.length" @click="emit('area', [])">Clear area</button>
-      <button v-else @click="draft = []">Draw area</button>
+      <button v-else-if="polygon?.length" @click="emit('area', [])">{{ tr('Clear area') }}</button>
+      <button v-else @click="draft = []">{{ tr('Draw area') }}</button>
     </div>
     <div v-if="ready && districts.length && !draft" class="area-picker">
-      <AppSelect v-model="neighborhood" aria-label="Listings by neighborhood or town"
+      <AppSelect v-model="neighborhood" :aria-label="tr('Listings by neighborhood or town')"
         :options="districtOptions" />
-      <small v-if="neighborhood && !selectedBounds">Filtered by name · no unique outline</small>
-      <small v-if="areaUnavailable" role="status">Boundaries unavailable · use the menu</small>
+      <small v-if="neighborhood && !selectedBounds">{{ tr('Filtered by name · no unique outline') }}</small>
+      <small v-if="areaUnavailable" role="status">{{ tr('Boundaries unavailable · use the menu') }}</small>
     </div>
-    <span v-if="error" class="map-error" role="status">Basemap unavailable · use the list</span>
+    <span v-if="error" class="map-error" role="status">{{ tr('Basemap unavailable · use the list') }}</span>
   </div>
 </template>
 <style scoped>

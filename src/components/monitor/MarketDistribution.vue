@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr, regionalLocale } from '@/language'
 import { computed, ref } from 'vue'
 import type { MarketPage } from '@/api/monitor'
 
@@ -12,16 +13,16 @@ const percentiles = computed(() => {
   const p = props.market.pricing
   return [p?.p10, p?.low, p?.median, p?.high, p?.p90]
 })
-const format = (n: number | null | undefined) => n?.toLocaleString('en-GB', {maximumFractionDigits:2}) ?? '—'
-const label = (b: typeof bins.value[number]) => `${format(b.low)} – ${format(b.high)} ${props.unit} · ${format(b.count)} listings`
+const format = (n: number | null | undefined) => n?.toLocaleString(regionalLocale.value, {maximumFractionDigits:2}) ?? '—'
+const label = (b: typeof bins.value[number]) => `${format(b.low)} – ${format(b.high)} ${props.unit} · ${format(b.count)} ${tr('listings')}`
 </script>
 <template>
   <section class="distribution">
-    <h2>Asking price distribution · {{ unit }}</h2>
-    <p>Latest active inventory · {{ format(market.pricing?.priced) }} fixed rates with a known area. VAT terms may differ.</p>
+    <h2>{{ tr('Asking price distribution ·') }} {{ tr(unit) }}</h2>
+    <p>{{ tr('Latest active inventory ·') }} {{ format(market.pricing?.priced) }} {{ tr('fixed rates with a known area. VAT terms may differ.') }}</p>
     <dl>
       <div v-for="(n, i) in percentiles" :key="i">
-        <dt>{{ ['10th', '25th', 'Median', '75th', '90th'][i] }}</dt>
+        <dt>{{ [tr('10th'), tr('25th'), tr('Median'), tr('75th'), tr('90th')][i] }}</dt>
         <dd>{{ format(n) }}</dd>
       </div>
     </dl>
@@ -36,30 +37,29 @@ const label = (b: typeof bins.value[number]) => `${format(b.low)} – ${format(b
       <output>{{ label(bin) }}</output>
     </template>
     <details v-if="market.vat?.length">
-      <summary>Compare VAT terms</summary>
+      <summary>{{ tr('Compare VAT terms') }}</summary>
       <p v-for="v in market.vat" :key="v.terms">
-        VAT {{ v.terms || 'unknown' }} · {{ format(v.count) }} active · {{ format(v.n) }} priced ·
-        Median {{ format(v.median) }} {{ unit }} · Middle 50% {{ format(v.low) }} – {{ format(v.high) }}
+        {{ tr('VAT') }} {{ tr(v.terms || 'unknown') }} · {{ format(v.count) }} {{ tr('active ·') }} {{ format(v.n) }} {{ tr('priced · Median') }} {{ format(v.median) }} {{ tr(unit) }} {{ tr('· Middle 50%') }} {{ format(v.low) }} – {{ format(v.high) }}
       </p>
     </details>
     <details v-if="market.by_type?.length">
-      <summary>Compare property types</summary>
+      <summary>{{ tr('Compare property types') }}</summary>
       <button v-for="t in market.by_type" :key="t.category" class="category" @click="$emit('category', t.category)">
-        {{ t.category }} · {{ format(t.count) }} active · {{ format(t.n) }} priced · Median {{ format(t.median) }} {{ unit }} ↗
+        {{ tr(t.category) }} · {{ format(t.count) }} {{ tr('active ·') }} {{ format(t.n) }} {{ tr('priced · Median') }} {{ format(t.median) }} {{ tr(unit) }} ↗
       </button>
     </details>
     <template v-if="market.duration">
-      <h3>Observed listing duration</h3>
+      <h3>{{ tr('Observed listing duration') }}</h3>
       <dl>
         <div v-for="(n, i) in market.duration" :key="i">
-          <dt>{{ ['Under 7 days', '7–29 days', '30–89 days', '90+ days'][i] }}</dt>
+          <dt>{{ [tr('Under 7 days'), tr('7–29 days'), tr('30–89 days'), tr('90+ days')][i] }}</dt>
           <dd>{{ format(n) }}</dd>
         </div>
       </dl>
-      <p>First to last live observation, including gaps. Recently added portals may have very short histories.</p>
+      <p>{{ tr('First to last live observation, including gaps. Recently added portals may have very short histories.') }}</p>
     </template>
     <p v-if="market.lifecycle">
-      {{ format(market.lifecycle.missing) }} of {{ format(market.lifecycle.active) }} active listings were missing from recent scans and have not yet been withdrawn.
+      {{ format(market.lifecycle.missing) }} {{ tr('of') }} {{ format(market.lifecycle.active) }} {{ tr('active listings were missing from recent scans and have not yet been withdrawn.') }}
     </p>
   </section>
 </template>

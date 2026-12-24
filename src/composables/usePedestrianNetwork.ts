@@ -1,3 +1,4 @@
+import { tr } from '@/language'
 import { ref } from 'vue';
 import maplibregl, { type Map as MapLibreMap } from 'maplibre-gl';
 import TilesAPI from '@/api/tiles';
@@ -19,10 +20,10 @@ export function usePedestrianNetwork() {
         const div = document.createElement('div');
         div.className = 'walk-legend maplibregl-ctrl';
         div.innerHTML = `
-            <div class="walk-legend-title">Walk Score</div>
+            <div class="walk-legend-title">${tr('Walk Score')}</div>
             <div class="walk-legend-gradient"></div>
             <div class="walk-legend-labels">
-                <span>Low</span><span>Med</span><span>High</span>
+                <span>${tr('Low')}</span><span>${tr('Med')}</span><span>${tr('High')}</span>
             </div>
         `;
         return div;
@@ -62,12 +63,12 @@ export function usePedestrianNetwork() {
                     <div style="font-family:system-ui,sans-serif;min-width:180px">
                         <div style="font-weight:700;margin-bottom:8px;font-size:15px">🚶 Pedestrian Street</div>
                         <div style="display:flex;flex-direction:column;gap:4px;font-size:13px">
-                            <div><span style="color:#64748b">Type:</span> <strong>${props.highway ?? '—'}</strong></div>
-                            <div><span style="color:#64748b">Walk score:</span> <strong>${score.toFixed(1)}/100</strong></div>
+                            <div><span style="color:#64748b">${tr('Type:')}</span> <strong>${props.highway ?? '—'}</strong></div>
+                            <div><span style="color:#64748b">${tr('Walk score:')}</span> <strong>${score.toFixed(1)}/100</strong></div>
                         </div>
                         <div style="margin-top:10px;height:8px;border-radius:4px;background:linear-gradient(to right,#d73027,#fee08b,#1a9850)"></div>
                         <div style="display:flex;justify-content:space-between;font-size:10px;color:#94a3b8;margin-top:2px">
-                            <span>Low</span><span>Medium</span><span>High</span>
+                            <span>${tr('Low')}</span><span>${tr('Medium')}</span><span>${tr('High')}</span>
                         </div>
                     </div>
                 `)

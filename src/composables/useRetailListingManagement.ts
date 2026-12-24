@@ -1,3 +1,4 @@
+import { tr } from '@/language'
 import { ref } from 'vue';
 import RetailListingsAPI, { type CreateRetailListingRequest } from '@/api/retailListings';
 import type { Map as MapLibreMap } from 'maplibre-gl';
@@ -39,7 +40,7 @@ export function useRetailListingManagement(
             await refresh(mapInstance.value);
         } catch (error) {
             console.error('Failed to save retail listing:', error);
-            alert('Failed to save listing. Please try again.');
+            alert(tr('Failed to save listing. Please try again.'));
             return;
         }
 
@@ -55,7 +56,7 @@ export function useRetailListingManagement(
             await refresh(mapInstance.value);
         } catch (error) {
             console.error('Failed to delete retail listing:', error);
-            alert('Failed to delete listing. Please try again.');
+            alert(tr('Failed to delete listing. Please try again.'));
         }
     };
 

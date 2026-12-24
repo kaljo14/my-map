@@ -7,13 +7,13 @@
     </div>
     <div v-if="!term" class="chips">
       <button v-for="item in active" :key="item.group + item.label" :disabled="item.disabled"
-        :title="item.group" :aria-label="item.group + ', ' + item.label + ' ×'" @click="item.toggle()">{{ item.label }} ×</button>
+        :title="item.group" :aria-label="item.group + ', ' + item.label + ' ×'" @click="item.toggle()">{{ tr(item.label) }} ×</button>
     </div>
     <div v-else class="matches">
       <p v-if="!matches.length">{{ $t('workspace.empty') }}</p>
       <button v-for="item in matches" :key="item.group + item.label" :disabled="item.disabled"
         :aria-pressed="item.active" @click="item.toggle()">
-        <span>{{ item.label }}<small>{{ item.group }}</small></span>
+        <span>{{ tr(item.label) }}<small>{{ item.group }}</small></span>
         {{ item.active ? '✓' : '+' }}
       </button>
     </div>
@@ -22,6 +22,7 @@
 </template>
 
 <script setup lang="ts">
+import { tr } from '@/language'
 import { computed, provide, ref, shallowReactive } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { layerIndex, type LayerEntry } from './layerIndex'

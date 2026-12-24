@@ -1,3 +1,4 @@
+import { tr, regionalLocale } from '@/language'
 import { districtKey, inside, type Vertex } from './districts'
 export { inside, type Vertex } from './districts'
 import { checkPortalListings } from './portalPins'
@@ -76,7 +77,7 @@ function positiveAmount(value: Snapshot[string] | undefined) {
   const amount = Number(value)
   return Number.isFinite(amount) && amount > 0 ? amount : null
 }
-export function snapshotPrice(v: Snapshot | null, sale: boolean, fallback = 'On request') {
+export function snapshotPrice(v: Snapshot | null, sale: boolean, fallback = tr('On request')) {
   if (v?.price_usd != null) return rentLabel({ price_usd: Number(v.price_usd) }, sale)
   return v?.price_eur == null
     ? fallback
@@ -87,7 +88,7 @@ export function changeLabel(e: Event) {
   if (!change) return ''
   const sign = change.amount > 0 ? '+' : '−'
   const symbol = change.currency === 'USD' ? '$' : '€'
-  return sign + symbol + Math.abs(change.amount).toLocaleString() +
+  return sign + symbol + Math.abs(change.amount).toLocaleString(regionalLocale.value) +
     ' · ' + sign + Math.abs(change.percent).toFixed(1) + '%'
 }
 

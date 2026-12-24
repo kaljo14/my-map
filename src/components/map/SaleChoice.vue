@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/language'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { saleChoice, saleChoiceKey, saleReviewDetail } from '@/api/saleChoice'
 import { searchCadastre, type CadastralBuildingKey, type PropertyHit } from '@/api/cadastre'
@@ -99,13 +100,13 @@ function remove() {
 
 <template>
   <div v-if="storageKey" class="choice">
-    <small>Personal building choice · Unverified · This browser only</small>
-    <button v-if="saved" @click="verify(saved, false)">Open saved building {{ saved }}</button>
-    <small v-else-if="raw !== null">Listing or dataset changed, or the choice is unreadable. Review the building again.</small>
-    <button v-if="raw !== null" @click="remove">Remove saved building</button>
+    <small>{{ tr('Personal building choice · Unverified · This browser only') }}</small>
+    <button v-if="saved" @click="verify(saved, false)">{{ tr('Open saved building') }} {{ saved }}</button>
+    <small v-else-if="raw !== null">{{ tr('Listing or dataset changed, or the choice is unreadable. Review the building again.') }}</small>
+    <button v-if="raw !== null" @click="remove">{{ tr('Remove saved building') }}</button>
     <button v-if="building && building.version === offer.resolution?.version && building.building_id !== saved"
-      @click="verify(building.building_id, true)">{{ raw !== null ? 'Replace with this building' : 'Save this building' }}</button>
-    <small v-if="status" role="status">{{ status }}</small>
+      @click="verify(building.building_id, true)">{{ raw !== null ? tr('Replace with this building') : tr('Save this building') }}</button>
+    <small v-if="status" role="status">{{ tr(status) }}</small>
   </div>
 </template>
 

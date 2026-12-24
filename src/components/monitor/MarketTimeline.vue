@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr, regionalLocale } from '@/language'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { linePath, markerPaths, metrics, summarize, timeline, type Interval, type Metric, type TimelineRow } from './marketTimeline'
 
@@ -30,11 +31,11 @@ onMounted(() => {
 })
 onUnmounted(() => observer?.disconnect())
 
-const number = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 1 })
+const number = computed(() => new Intl.NumberFormat(regionalLocale.value, { maximumFractionDigits: 1 }))
 const format = (value: number | null, metric: Metric) =>
-  value === null ? 'No data' : (metric === 'median' ? '€' : '') + number.format(value)
+  value === null ? tr('No data') : (metric === 'median' ? '€' : '') + number.value.format(value)
 function dates(rows: TimelineRow[]) {
-  if (!rows.length) return 'No comparison data'
+  if (!rows.length) return tr('No comparison data')
   return rows.length === 1 ? rows[0]!.day : `${rows[0]!.day} – ${rows[rows.length - 1]!.day}`
 }
 function open(row: TimelineRow, key: Metric) {
@@ -44,9 +45,9 @@ function open(row: TimelineRow, key: Metric) {
 }
 
 const panels = computed<{ title: string; keys: Metric[] }[]>(() => [
-  { title: props.sale ? 'Sale price (€/m²)' : 'Monthly rent (€/m²)', keys: ['median'] },
-  { title: 'Inventory', keys: ['active'] },
-  { title: 'Movement', keys: ['new', 'withdrawn', 'relisted', 'cut', 'increase'] },
+  { title: props.sale ? tr('Sale price (€/m²)') : tr('Monthly rent (€/m²)'), keys: ['median'] },
+  { title: tr('Inventory'), keys: ['active'] },
+  { title: tr('Movement'), keys: ['new', 'withdrawn', 'relisted', 'cut', 'increase'] },
 ].slice(props.showHistory ? 0 : 2) as { title: string; keys: Metric[] }[])
 const comparing = computed(() => !!props.previous?.length)
 const periods = computed(() => comparing.value ? ['current', 'previous'] as const : ['current'] as const)
@@ -91,22 +92,22 @@ function inspect(event: MouseEvent, chart: typeof charts.value[number], click = 
 </script>
 
 <template>
-  <section ref="root" class="timeline" aria-label="Market timeline">
+  <section ref="root" class="timeline" :aria-label="tr('Market timeline')">
     <div class="controls">
       <button v-for="unit in intervals" :key="unit" type="button" :aria-pressed="interval === unit"
-        @click="interval = unit">{{ unit }}</button>
+        @click="interval = unit">{{ tr(unit) }}</button>
     </div>
     <template v-if="active && selection">
-      <p>Gaps indicate missing observations. Hover to preview, select a date to inspect.
-        <template v-if="interval !== 'Daily'">Last available daily price and inventory; totals for movement. Hollow points show partial coverage.</template>
-        <template v-if="comparing">Dashed lines compare the same days from the start of the previous period.</template>
+      <p>{{ tr('Gaps indicate missing observations. Hover to preview, select a date to inspect.') }}
+        <template v-if="interval !== 'Daily'">{{ tr('Last available daily price and inventory; totals for movement. Hollow points show partial coverage.') }}</template>
+        <template v-if="comparing">{{ tr('Dashed lines compare the same days from the start of the previous period.') }}</template>
       </p>
       <article v-for="chart in charts" :key="chart.title" :aria-label="chart.title">
         <div class="controls">
           <h3>{{ chart.title }}</h3>
           <button v-for="key in chart.keys" :key="key" type="button" :aria-pressed="!hidden.has(key)"
             @click="hidden.has(key) ? hidden.delete(key) : hidden.add(key)">
-            <i :style="{ background: metrics[key].color }" />{{ metrics[key].label }}
+            <i :style="{ background: metrics[key].color }" />{{ tr(metrics[key].label) }}
           </button>
         </div>
         <template v-if="chart.hasData">
@@ -131,37 +132,37 @@ function inspect(event: MouseEvent, chart: typeof charts.value[number], click = 
             <span v-if="groups.length > 1">{{ groups.at(-1)?.current.at(-1)?.day }}</span>
           </div>
           <div v-for="period in periods" :key="period" class="readout">
-            <b>{{ period === 'previous' ? 'Previous · ' : '' }}{{ dates(active[period]) }}</b>
+            <b>{{ period === 'previous' ? tr('Previous · ') : '' }}{{ dates(active[period]) }}</b>
             <template v-for="line in chart.lines" :key="line.period + line.key">
               <button v-if="line.period === period && line.values[cursor]" type="button"
                 :disabled="interval !== 'Daily' || line.values[cursor].value === null"
                 :style="{ color: line.color }" @click="open(active[period][0]!, line.key)">
-                {{ metrics[line.key].label }}: {{ format(line.values[cursor].value, line.key) }}
-                <template v-if="line.values[cursor].partial && line.values[cursor].value !== null"> (partial)</template>
+                {{ tr(metrics[line.key].label) }}: {{ format(line.values[cursor].value, line.key) }}
+                <template v-if="line.values[cursor].partial && line.values[cursor].value !== null"> {{ tr('(partial)') }}</template>
               </button>
             </template>
           </div>
         </template>
-        <p v-else>{{ chart.lines.length ? 'No observations in this period.' : 'Select a series to display.' }}</p>
+        <p v-else>{{ chart.lines.length ? tr('No observations in this period.') : tr('Select a series to display.') }}</p>
       </article>
-      <label class="picker">Inspect {{ dates(selection.current) }}
+      <label class="picker">{{ tr('Inspect') }} {{ dates(selection.current) }}
         <input v-model.number="selected" type="range" min="0" :max="groups.length - 1"
           :disabled="groups.length === 1" :aria-valuetext="dates(selection.current)" @input="hover = undefined" />
       </label>
       <div v-for="period in periods" :key="period" class="observations">
-        <h3>{{ period === 'previous' ? 'Previous period' : 'Daily observations' }}</h3>
+        <h3>{{ period === 'previous' ? tr('Previous period') : tr('Daily observations') }}</h3>
         <div v-for="row in selection[period]" :key="row.day" class="readout">
-          <b>{{ row.day }} · {{ row.completed }} scans</b>
+          <b>{{ row.day }} · {{ row.completed }} {{ tr('scans') }}</b>
           <template v-for="(metric, key) in metrics" :key="key">
             <button v-if="!hidden.has(key) && (showHistory || (key !== 'median' && key !== 'active'))" type="button" :disabled="row[key] === null"
-              :aria-label="`${row.day}, ${metric.label}: ${format(row[key], key)}`" @click="open(row, key)">
-              {{ metric.label }}: {{ format(row[key], key) }}
+              :aria-label="`${row.day}, ${tr(metric.label)}: ${format(row[key], key)}`" @click="open(row, key)">
+              {{ tr(metric.label) }}: {{ format(row[key], key) }}
             </button>
           </template>
         </div>
       </div>
     </template>
-    <p v-else>No observations in this period.</p>
+    <p v-else>{{ tr('No observations in this period.') }}</p>
   </section>
 </template>
 

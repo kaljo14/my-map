@@ -1,22 +1,13 @@
 <script setup lang="ts">
-import { useI18n } from 'vue-i18n'
-
-const { locale } = useI18n()
-
-const toggleLocale = () => {
-    const nextLocale = locale.value === 'en' ? 'bg' : 'en'
-    locale.value = nextLocale
-}
+import { lang, toggleLang } from '@/language'
 </script>
 
 <template>
-  <button
-    @click="toggleLocale"
-    class="lang-btn"
-    :title="$t('common.language', 'Language')"
-  >
+  <button type="button" class="lang-btn" @click="toggleLang"
+    :title="lang === 'bg' ? 'Switch to English' : 'Превключи на български'"
+    :aria-label="lang === 'bg' ? 'Switch to English' : 'Превключи на български'">
     <span class="material-symbols-outlined" aria-hidden="true">language</span>
-    <span class="lang-code">{{ locale }}</span>
+    <span class="lang-code">{{ lang === 'bg' ? 'EN' : 'БГ' }}</span>
   </button>
 </template>
 
@@ -29,7 +20,7 @@ const toggleLocale = () => {
   border-radius: 7px;
   border: 1px solid rgba(245, 240, 232, 0.12);
   background: transparent;
-  color: #8a7e72;
+  color: inherit;
   font-size: 0.75rem;
   font-weight: 500;
   cursor: pointer;

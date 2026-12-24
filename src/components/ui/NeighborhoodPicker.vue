@@ -17,7 +17,7 @@
         @click="$emit('update:modelValue', [])"
         style="display:inline-flex;align-items:center;gap:2px;padding:2px 7px;background:#fce7f3;border:none;border-radius:4px;cursor:pointer;font-size:11px;font-weight:600;color:#be185d"
       >
-        <span class="material-symbols-outlined" style="font-size:12px">delete_sweep</span>Clear all
+        <span class="material-symbols-outlined" style="font-size:12px">delete_sweep</span>{{ tr('Clear all') }}
       </button>
     </div>
 
@@ -27,7 +27,7 @@
       <input
         v-model="query"
         type="text"
-        :placeholder="modelValue.length ? `Add more… (${modelValue.length} selected)` : 'Search neighbourhood…'"
+        :placeholder="modelValue.length ? `${tr('Add more…')} (${modelValue.length} ${tr('selected')})` : tr('Search neighbourhood…')"
         @focus="open = true"
         @blur="onBlur"
         style="width:100%;box-sizing:border-box;padding:5px 8px 5px 28px;font-size:12px;border:1px solid #e2e8f0;border-radius:6px;outline:none;background:#f8fafc;color:#1e293b"
@@ -59,11 +59,12 @@
     <div
       v-if="open && !filtered.length"
       style="position:absolute;z-index:1000;left:12px;right:12px;background:#fff;border:1px solid #e2e8f0;border-radius:6px;padding:8px 10px;font-size:12px;color:#94a3b8;margin-top:2px"
-    >No results</div>
+    >{{ tr('No results') }}</div>
   </div>
 </template>
 
 <script setup lang="ts">
+import { tr } from '@/language'
 import { ref, computed } from 'vue';
 
 const props = defineProps<{

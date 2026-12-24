@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/language'
 import { computed, ref } from 'vue'
 import { districtMatches, districtOptions } from '@/api/districts'
 
@@ -43,9 +44,9 @@ function close() {
     <div class="field">
       <input
         type="search"
-        aria-label="Neighborhood"
+        :aria-label="tr('Neighborhood')"
         :value="open ? query : selected"
-        placeholder="Neighborhood · BG / EN"
+        :placeholder="tr('Neighborhood · BG / EN')"
         autocomplete="off"
         @focus="showOptions"
         @click="showOptions"
@@ -55,7 +56,7 @@ function close() {
       <button
         v-if="selected"
         type="button"
-        aria-label="Clear neighborhood"
+        :aria-label="tr('Clear neighborhood')"
         @click="choose('')"
       >
         ×
@@ -63,7 +64,7 @@ function close() {
     </div>
     <!-- Safari blurs the search field before a button click unless focus stays here. -->
     <div v-if="open" class="choices" @mousedown.prevent>
-      <button type="button" @click="choose('')">All neighborhoods</button>
+      <button type="button" @click="choose('')">{{ tr('All neighborhoods') }}</button>
       <button
         v-for="name in options"
         :key="name"
@@ -74,7 +75,7 @@ function close() {
         {{ name }}
       </button>
       <small v-if="!options.length">{{
-        names.length ? 'No matching neighborhood' : 'No neighborhoods loaded'
+        names.length ? tr('No matching neighborhood') : tr('No neighborhoods loaded')
       }}</small>
     </div>
   </div>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr, regionalLocale } from '@/language'
 import { computed, defineAsyncComponent, ref } from 'vue'
 import { useMarketHistory } from './useMarketHistory'
 import { useMarketTrends } from './useMarketTrends'
@@ -33,8 +34,8 @@ defineEmits<{
 }>()
 
 const coverage = computed(() => props.market.listing_coverage)
-const number = new Intl.NumberFormat('en-GB')
-const percent = new Intl.NumberFormat('en-GB', { style: 'percent', maximumFractionDigits: 1 })
+const number = computed(() => new Intl.NumberFormat(regionalLocale.value))
+const percent = computed(() => new Intl.NumberFormat(regionalLocale.value, { style: 'percent', maximumFractionDigits: 1 }))
 
 const historyPortalCount = () => props.market.coverage?.length ?? 0
 const { rows: history, status, reload } = useMarketHistory(
@@ -61,13 +62,13 @@ const cards = computed(() => (Object.keys(movementLabels) as Movement[]).map(key
   const current = observedTotal(days.value, key)
   const prior = priorDays.value ? observedTotal(priorDays.value, key) : null
   const delta = comparable.value && current != null && prior != null ? current - prior : null
-  return { key, title: movementLabels[key], current, prior, delta }
+  return { key, title: tr(movementLabels[key]), current, prior, delta }
 }))
 function download() {
-  const file = new Blob(['\ufeff', analyticsCsv(days.value, props.sale, source.value ?? 'All portals')], { type: 'text/csv;charset=utf-8' })
+  const file = new Blob(['\ufeff', analyticsCsv(days.value, props.sale, source.value ?? tr('All portals'))], { type: 'text/csv;charset=utf-8' })
   const a = document.createElement('a')
   a.href = URL.createObjectURL(file)
-  a.download = `sofia-${props.sale ? 'sales' : 'rentals'}-${days.value[0]?.day}-${days.value.at(-1)?.day}.csv`
+  a.download = `sofia-${props.sale ? tr('sales') : tr('rentals')}-${days.value[0]?.day}-${days.value.at(-1)?.day}.csv`
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }
@@ -83,186 +84,184 @@ const gapLabels = {
   unsupported: 'Historical pin, drawn area and watch filters are unavailable.',
 }
 const pricing = computed(() => props.market.pricing)
-const format = (n?: number | null) => n == null ? '—' : number.format(n)
+const format = (n?: number | null) => n == null ? '—' : number.value.format(n)
 const active = computed(() => coverage.value?.active ?? pricing.value?.offers)
-const unit = computed(() => props.sale ? '€/m²' : '€/m²/month')
+const unit = computed(() => props.sale ? tr('€/m²') : tr('€/m²/month'))
 const busiest = computed(() => districts.value.filter(d => d.n >= 10 && d.median != null)
   .sort((a,b) => b.count - a.count)[0])
 </script>
 <template>
   <div class="analytics">
     <div class="toolbar">
-      <h2>Market overview</h2>
-      <label v-if="range"><input v-model="compare" type="checkbox" /> Compare previous period</label>
-      <button type="button" :disabled="!days.length || status === 'loading'" @click="download">Export daily CSV ↓</button>
+      <h2>{{ tr('Market overview') }}</h2>
+      <label v-if="range"><input v-model="compare" type="checkbox" /> {{ tr('Compare previous period') }}</label>
+      <button type="button" :disabled="!days.length || status === 'loading'" @click="download">{{ tr('Export daily CSV ↓') }}</button>
     </div>
     <div class="snapshot" :class="{ expanded: pricing?.total_n != null }">
       <button @click="$emit('inventory')">
-        Active listings ↗
+        {{ tr('Active listings ↗') }}
         <b>{{ format(active) }}</b>
-        <small>Latest inventory · All dates</small>
+        <small>{{ tr('Latest inventory · All dates') }}</small>
       </button>
       <button @click="$emit('inventory')">
-        {{ pricing?.median != null ? 'Median' : 'Middle 50%' }} · {{ unit }} ↗
+        {{ pricing?.median != null ? tr('Median') : tr('Middle 50%') }} · {{ tr(unit) }} ↗
         <b v-if="pricing?.median != null">{{ format(pricing.median) }}</b>
         <b v-else>{{ format(pricing?.low) }} – {{ format(pricing?.high) }}</b>
-        <small>{{ format(pricing?.priced) }} priced · VAT may vary</small>
+        <small>{{ format(pricing?.priced) }} {{ tr('priced · VAT may vary') }}</small>
       </button>
       <button v-if="pricing?.total_n != null" @click="$emit('inventory')">
-        {{ sale ? 'Median asking price' : 'Median monthly rent' }} ↗
+        {{ sale ? tr('Median asking price') : tr('Median monthly rent') }} ↗
         <b>{{ pricing.total_median == null ? '—' : '€' + format(pricing.total_median) }}</b>
-        <small>{{ format(pricing.total_n) }} fixed EUR asks</small>
+        <small>{{ format(pricing.total_n) }} {{ tr('fixed EUR asks') }}</small>
       </button>
       <button @click="$emit('inventory')">
-        Median observed span ↗
-        <b>{{ pricing?.span === 0 ? 'Under 1 day' : `${format(pricing?.span)} days` }}</b>
-        <small>First to last observation, including gaps</small>
+        {{ tr('Median observed span ↗') }}
+        <b>{{ pricing?.span === 0 ? tr('Under 1 day') : `${format(pricing?.span)} ${tr('days')}` }}</b>
+        <small>{{ tr('First to last observation, including gaps') }}</small>
       </button>
     </div>
     <div class="toolbar">
-      <h2>Market activity</h2>
-      <small>{{ days[0]?.day }} – {{ days.at(-1)?.day }} · Sofia · {{ observed.length }} of {{ days.length }} days with scans</small>
+      <h2>{{ tr('Market activity') }}</h2>
+      <small>{{ days[0]?.day }} – {{ days.at(-1)?.day }} {{ tr('· Sofia ·') }} {{ observed.length }} {{ tr('of') }} {{ days.length }} {{ tr('days with scans') }}</small>
     </div>
-    <p v-if="!observed.length" role="status">No completed scans for this period. Try a longer period or check portal coverage.</p>
-    <p v-else-if="observed.length < days.length">Partial coverage. Counts include observed edits only. Blank dates lack comparable observations.</p>
+    <p v-if="!observed.length" role="status">{{ tr('No completed scans for this period. Try a longer period or check portal coverage.') }}</p>
+    <p v-else-if="observed.length < days.length">{{ tr('Partial coverage. Counts include observed edits only. Blank dates lack comparable observations.') }}</p>
     <div class="movement">
       <button v-for="card in cards" :key="card.key" :disabled="card.current == null"
         @click="$emit('activity', card.key)">
         {{ card.title }} ↗
         <b>{{ format(card.current) }}</b>
-        <small v-if="priorDays">Previous: {{ format(card.prior) }}
+        <small v-if="priorDays">{{ tr('Previous:') }} {{ format(card.prior) }}
           <template v-if="card.delta != null"> · {{ card.delta > 0 ? '+' : '' }}{{ format(card.delta) }}</template>
         </small>
       </button>
     </div>
-    <small>Price edits count separately. Withdrawals do not confirm a transaction.</small>
+    <small>{{ tr('Price edits count separately. Withdrawals do not confirm a transaction.') }}</small>
     <details v-if="market.reductions?.length">
-      <summary>Largest price cuts · {{ market.reductions.length }} listings</summary>
-      <p>Largest single reduction for each listing in the selected period. Open a listing to review its history.</p>
+      <summary>{{ tr('Largest price cuts ·') }} {{ market.reductions.length }} {{ tr('listings') }}</summary>
+      <p>{{ tr('Largest single reduction for each listing in the selected period. Open a listing to review its history.') }}</p>
       <button v-for="r in market.reductions" :key="`${r.portal}:${r.external_id}`" class="stat"
         @click="$emit('offer', `${r.portal}:${r.external_id}`)">
-        {{ format(r.largest) }}% · {{ r.neighborhood || 'Sofia' }} · {{ portalName(r.portal) }} #{{ r.external_id }}
+        {{ format(r.largest) }}% · {{ r.neighborhood || tr('Sofia') }} · {{ portalName(r.portal) }} #{{ r.external_id }}
         · {{ r.edits }} {{ r.edits === 1 ? 'cut' : 'cuts' }} ↗
       </button>
     </details>
-    <p v-if="comparing" role="status">Loading previous period…</p>
-    <p v-else-if="comparisonFailed" role="alert">Comparison unavailable. Toggle comparison to retry.</p>
-    <p v-else-if="priorDays">Previous: {{ priorDays[0]?.day }} – {{ priorDays.at(-1)?.day }} ·
-      {{ priorDays.filter(d => d.completed).length }} days with scans.
-      <template v-if="!comparable">Differences hidden because coverage is incomplete or varies.</template>
+    <p v-if="comparing" role="status">{{ tr('Loading previous period…') }}</p>
+    <p v-else-if="comparisonFailed" role="alert">{{ tr('Comparison unavailable. Toggle comparison to retry.') }}</p>
+    <p v-else-if="priorDays">{{ tr('Previous:') }} {{ priorDays[0]?.day }} – {{ priorDays.at(-1)?.day }} ·
+      {{ priorDays.filter(d => d.completed).length }} {{ tr('days with scans.') }}
+      <template v-if="!comparable">{{ tr('Differences hidden because coverage is incomplete or varies.') }}</template>
     </p>
     <div class="toolbar">
-      <h2>History</h2>
+      <h2>{{ tr('History') }}</h2>
       <slot name="chart-filters" />
     </div>
-    <small v-if="!market.coverage">Historical price and inventory data are unavailable on this API version. Activity is shown below.</small>
-    <p v-else-if="status === 'loading' || priorStatus === 'loading'" role="status">Loading portal snapshots…</p>
+    <small v-if="!market.coverage">{{ tr('Historical price and inventory data are unavailable on this API version. Activity is shown below.') }}</small>
+    <p v-else-if="status === 'loading' || priorStatus === 'loading'" role="status">{{ tr('Loading portal snapshots…') }}</p>
     <p v-else-if="status === 'failed' || priorStatus === 'failed'" role="alert">
-      Some portal snapshots could not load.
-      <button @click="status === 'failed' ? reload() : reloadPrior()">Retry history</button>
+      {{ tr('Some portal snapshots could not load.') }}
+      <button @click="status === 'failed' ? reload() : reloadPrior()">{{ tr('Retry history') }}</button>
     </p>
-    <small v-if="status === 'unsupported' || history.some(row => row.gap === 'unsupported')">{{ gapLabels.unsupported }}</small>
+    <small v-if="status === 'unsupported' || history.some(row => row.gap === 'unsupported')">{{ tr(gapLabels.unsupported) }}</small>
     <small v-else-if="status === 'empty' || (status === 'ready' && !history.some(row => !row.gap))" role="status">
-      No days have complete price and inventory data for {{ source ? portalName(source) : 'all portals' }}.
-      Try another portal or a longer period.
+      {{ tr('No days have complete price and inventory data for') }} {{ source ? portalName(source) : tr('all portals') }}{{ tr('. Try another portal or a longer period.') }}
     </small>
     <small v-else-if="status === 'ready'">
-      <template v-if="source">Price and inventory use the last complete daily snapshot from {{ portalName(source) }}.</template>
-      <template v-else>Price and inventory combine each portal’s last complete daily scan. Days with incomplete coverage are blank.</template>
-      Counts include duplicate ads. Select a day to open its activity.
+      <template v-if="source">{{ tr('Price and inventory use the last complete daily snapshot from') }} {{ portalName(source) }}.</template>
+      <template v-else>{{ tr('Price and inventory combine each portal’s last complete daily scan. Days with incomplete coverage are blank.') }}</template>
+      {{ tr('Counts include duplicate ads. Select a day to open its activity.') }}
     </small>
     <MarketTimeline :rows="days" :previous="priorDays" :sale="sale" :show-history="!!market.coverage"
       @day="$emit('day', $event)" @event="(date, kind) => $emit('event', date, kind)" />
     <MarketDistribution v-if="market.histogram?.length || market.vat?.length" :market="market" :unit="unit" @category="$emit('category', $event)" />
     <button v-if="busiest" class="insight" @click="$emit('district', busiest.name)">
-      Largest inventory among neighborhoods with at least 10 priced listings: <b>{{ busiest.name }}</b> ·
-      {{ format(busiest.count) }} active · median {{ format(busiest.median) }} {{ unit }} ({{ format(busiest.n) }} priced) ↗
+      {{ tr('Largest inventory among neighborhoods with at least 10 priced listings:') }} <b>{{ busiest.name }}</b> ·
+      {{ format(busiest.count) }} {{ tr('active · median') }} {{ format(busiest.median) }} {{ tr(unit) }} ({{ format(busiest.n) }} {{ tr('priced) ↗') }}
     </button>
     <NeighborhoodAnalytics :market="market" :sale="sale" :source="source"
       :history-query="status === 'empty' || status === 'unsupported' ? undefined : historyQuery"
       :has-activity="cards.some(c => c.current != null)" @district="$emit('district', $event)" />
     <details v-if="market.trends?.length || (!market.trends && market.coverage)"
       @toggle="trendsOpen = ($event.target as HTMLDetailsElement).open">
-      <summary>Same-listing price changes by portal</summary>
+      <summary>{{ tr('Same-listing price changes by portal') }}</summary>
       <template v-if="trendsOpen">
-        <p v-if="trendsStatus === 'loading'" role="status">Loading price changes…</p>
-        <p v-else-if="trendsStatus === 'stale'" role="status">New scans are available. Refresh analytics to see the latest price changes.</p>
+        <p v-if="trendsStatus === 'loading'" role="status">{{ tr('Loading price changes…') }}</p>
+        <p v-else-if="trendsStatus === 'stale'" role="status">{{ tr('New scans are available. Refresh analytics to see the latest price changes.') }}</p>
         <p v-else-if="trendsStatus === 'failed'" role="alert">
-          Price changes could not load. <button @click="reloadTrends">Retry</button>
+          {{ tr('Price changes could not load.') }} <button @click="reloadTrends">{{ tr('Retry') }}</button>
         </p>
-        <p v-else-if="trends && !trends.length">No price changes available for these filters.</p>
-        <p>Median net change in fixed EUR asks, including unchanged ads. Cuts and rises count separate edits.
-          Property filters apply to both snapshots. Each portal compares its last complete scans on the first and last Sofia dates.</p>
+        <p v-else-if="trends && !trends.length">{{ tr('No price changes available for these filters.') }}</p>
+        <p>{{ tr('Median net change in fixed EUR asks, including unchanged ads. Cuts and rises count separate edits. Property filters apply to both snapshots. Each portal compares its last complete scans on the first and last Sofia dates.') }}</p>
         <details v-for="trend in trends" :key="trend.source">
           <summary>
             {{ portalName(trend.source) }} · {{ trend.first_day }} → {{ trend.last_day }} ·
-            {{ trend.gap ? gapLabels[trend.gap] : `${trend.districts.length} comparable districts` }}
-            <span v-if="trend.missing_days"> · {{ trend.missing_days }} days without scans</span>
+            {{ trend.gap ? tr(gapLabels[trend.gap]) : `${trend.districts.length} ${tr('comparable districts')}` }}
+            <span v-if="trend.missing_days"> · {{ trend.missing_days }} {{ tr('days without scans') }}</span>
           </summary>
-          <p v-if="trend.first_at && trend.last_at">{{ sofiaDate(trend.first_at) }} → {{ sofiaDate(trend.last_at) }} Sofia</p>
+          <p v-if="trend.first_at && trend.last_at">{{ sofiaDate(trend.first_at) }} → {{ sofiaDate(trend.last_at) }} {{ tr('Sofia') }}</p>
           <div class="scanlog">
             <button v-for="d in trend.districts" :key="d.district" class="stat trend" @click="$emit('district', d.district)">
               <b>{{ d.district }} ↗</b>
-              <strong>{{ d.median_net > 0 ? '+' : '' }}{{ d.median_net }}% net</strong>
-              <span>{{ d.sample }} matched · {{ d.cuts }} cuts · {{ d.rises }} rises</span>
+              <strong>{{ d.median_net > 0 ? '+' : '' }}{{ d.median_net }}{{ tr('% net') }}</strong>
+              <span>{{ d.sample }} {{ tr('matched ·') }} {{ d.cuts }} {{ tr('cuts ·') }} {{ d.rises }} {{ tr('rises') }}</span>
             </button>
           </div>
         </details>
       </template>
     </details>
     <details @toggle="qualityOpen = ($event.target as HTMLDetailsElement).open">
-      <summary>Data quality &amp; scan history · {{ scans.length }} recent scans</summary>
+      <summary>{{ tr('Data quality & scan history ·') }} {{ scans.length }} {{ tr('recent scans') }}</summary>
       <template v-if="qualityOpen">
-      <h3>Daily scan coverage</h3>
+      <h3>{{ tr('Daily scan coverage') }}</h3>
       <p v-for="portal in market.coverage" :key="portal.source">
-        {{ portalName(portal.source) }} · {{ portal.days }} days · {{ portal.completed }} completed · {{ portal.failed }} failed
+        {{ portalName(portal.source) }} · {{ portal.days }} {{ tr('days ·') }} {{ portal.completed }} {{ tr('completed ·') }} {{ portal.failed }} {{ tr('failed') }}
         <template v-if="portal.first_day"> · {{ portal.first_day }} – {{ portal.last_day }}</template>
       </p>
-      <p>Each date opens its activity. Initial collections establish a baseline. No scan means the market was unobserved.</p>
+      <p>{{ tr('Each date opens its activity. Initial collections establish a baseline. No scan means the market was unobserved.') }}</p>
       <div class="calendar">
         <button v-for="row in days" :key="row.day" :disabled="!row.completed"
           :data-full="row.portals === portalCount" @click="$emit('day', row.day)">
           <b>{{ row.day }}</b>
-          <span>{{ row.completed ? `${row.portals}/${portalCount} portals · ${row.completed} scans` : 'No completed scan' }}</span>
-          <span v-if="row.baselines">{{ row.baselines }} initial</span>
+          <span>{{ row.completed ? `${row.portals}/${portalCount} ${tr('portals')} · ${row.completed} ${tr('scans')}` : tr('No completed scan') }}</span>
+          <span v-if="row.baselines">{{ row.baselines }} {{ tr('initial') }}</span>
         </button>
       </div>
-      <p>Prices exclude ranges, starting prices and unknown areas. {{ format((pricing?.offers ?? 0) - (pricing?.priced ?? 0)) }} active offers without a usable rate.</p>
-      <p v-if="!coverage">Pin coverage unavailable from this server.</p>
+      <p>{{ tr('Prices exclude ranges, starting prices and unknown areas.') }} {{ format((pricing?.offers ?? 0) - (pricing?.priced ?? 0)) }} {{ tr('active offers without a usable rate.') }}</p>
+      <p v-if="!coverage">{{ tr('Pin coverage unavailable from this server.') }}</p>
   <section v-if="coverage" class="coverage" aria-labelledby="coverage-title">
-    <h2 id="coverage-title">{{ sale ? 'Sale' : 'Rental' }} listing coverage</h2>
-    <p>All dates · Current property filters · Grouped duplicates count once</p>
+    <h2 id="coverage-title">{{ sale ? tr('Sale') : tr('Rental') }} {{ tr('listing coverage') }}</h2>
+    <p>{{ tr('All dates · Current property filters · Grouped duplicates count once') }}</p>
     <dl>
       <div>
-        <dt>Listings scraped</dt>
+        <dt>{{ tr('Listings scraped') }}</dt>
         <dd>{{ number.format(coverage.scraped) }}</dd>
-        <small>{{ number.format(coverage.scraped - coverage.active) }} withdrawn</small>
+        <small>{{ number.format(coverage.scraped - coverage.active) }} {{ tr('withdrawn') }}</small>
       </div>
       <div>
-        <dt>Active now</dt>
+        <dt>{{ tr('Active now') }}</dt>
         <dd>{{ number.format(coverage.active) }}</dd>
-        <button type="button" @click="$emit('inventory')">View inventory →</button>
+        <button type="button" @click="$emit('inventory')">{{ tr('View inventory →') }}</button>
       </div>
       <div>
-        <dt>Active with a saved pin</dt>
+        <dt>{{ tr('Active with a saved pin') }}</dt>
         <dd>{{ number.format(coverage.pinned) }}</dd>
-        <button type="button" @click="$emit('map')">Open map →</button>
+        <button type="button" @click="$emit('map')">{{ tr('Open map →') }}</button>
       </div>
     </dl>
     <div v-if="coverage.active" class="pin-summary">
-      <span>{{ percent.format(coverage.pinned / coverage.active) }} of active listings have saved coordinates</span>
-      <span>{{ number.format(coverage.active - coverage.pinned) }} without a pin</span>
+      <span>{{ percent.format(coverage.pinned / coverage.active) }} {{ tr('of active listings have saved coordinates') }}</span>
+      <span>{{ number.format(coverage.active - coverage.pinned) }} {{ tr('without a pin') }}</span>
       <div class="bar" aria-hidden="true">
         <i :style="{ width: (100 * coverage.pinned) / coverage.active + '%' }" />
       </div>
     </div>
-    <p v-else>No active listings match these filters.</p>
+    <p v-else>{{ tr('No active listings match these filters.') }}</p>
     <details v-if="market.portal_coverage?.length" class="portal-coverage">
-      <summary>Pin coverage by portal</summary>
-      <p>The map hides implausible coordinates. Reviewed pins are included in saved pins.</p>
+      <summary>{{ tr('Pin coverage by portal') }}</summary>
+      <p>{{ tr('The map hides implausible coordinates. Reviewed pins are included in saved pins.') }}</p>
       <div class="scanlog">
         <table>
-          <thead><tr><th>Portal</th><th>Active</th><th>Saved pins</th><th>Reviewed</th><th>Coverage</th></tr></thead>
+          <thead><tr><th>{{ tr('Portal') }}</th><th>{{ tr('Active') }}</th><th>{{ tr('Saved pins') }}</th><th>{{ tr('Reviewed') }}</th><th>{{ tr('Coverage') }}</th></tr></thead>
           <tbody>
             <tr v-for="row in market.portal_coverage" :key="row.portal">
               <th scope="row">{{ portalName(row.portal) }}</th>
@@ -276,14 +275,14 @@ const busiest = computed(() => districts.value.filter(d => d.n >= 10 && d.median
       </div>
     </details>
     <div v-if="coverage.active && byArea.total" class="areas">
-      <b>{{ number.format(byArea.total) }} more listings match a neighborhood</b>
+      <b>{{ number.format(byArea.total) }} {{ tr('more listings match a neighborhood') }}</b>
       <p>
-        {{ percent.format((coverage.pinned + byArea.total) / coverage.active) }} have a pin or a matching neighborhood.
-        {{ number.format(coverage.active - coverage.pinned - byArea.total) }} have neither.
+        {{ percent.format((coverage.pinned + byArea.total) / coverage.active) }} {{ tr('have a pin or a matching neighborhood.') }}
+        {{ number.format(coverage.active - coverage.pinned - byArea.total) }} {{ tr('have neither.') }}
       </p>
       <details>
-        <summary>Browse listings without pins by neighborhood ({{ byArea.areas.length }})</summary>
-        <p>Choose an area to see its boundary and listings. Individual addresses are unknown.</p>
+        <summary>{{ tr('Browse listings without pins by neighborhood (') }}{{ byArea.areas.length }})</summary>
+        <p>{{ tr('Choose an area to see its boundary and listings. Individual addresses are unknown.') }}</p>
         <div class="scanlog">
           <button v-for="area in byArea.areas" :key="area.name" type="button" @click="$emit('area', area.name)">
             <span>{{ area.name }}</span><span>{{ number.format(area.count) }} →</span>
@@ -293,19 +292,18 @@ const busiest = computed(() => districts.value.filter(d => d.n >= 10 && d.median
     </div>
   </section>
       <details>
-        <summary>Recent portal scans ({{ scans.length }})</summary>
+        <summary>{{ tr('Recent portal scans (') }}{{ scans.length }})</summary>
         <p>
-            Source totals before property filters. Observed rows can differ from active listings. Missing dates have no
-          observations.
+            {{ tr('Source totals before property filters. Observed rows can differ from active listings. Missing dates have no observations.') }}
         </p>
-        <p v-if="!scans.length">No scans in this period.</p>
+        <p v-if="!scans.length">{{ tr('No scans in this period.') }}</p>
         <div class="scanlog">
           <div v-for="(s, i) in scans" :key="i" class="scan">
             <b>{{ portalName(s.source) }}</b> · {{ sofiaDate(s.at) }}
             <template v-if="s.status === 'complete' && s.total != null">
               <span class="bar"><i :style="{ width: (100 * s.total) / peakScan + '%' }"></i></span>
-              {{ s.total }} observed · {{ s.unplaced ?? '—' }} without pins
-              <template v-if="s.baseline"> · Initial inventory</template>
+              {{ s.total }} {{ tr('observed ·') }} {{ s.unplaced ?? '—' }} {{ tr('without pins') }}
+              <template v-if="s.baseline"> {{ tr('· Initial inventory') }}</template>
             </template>
             <b v-else> · {{ s.status }}</b>
           </div>

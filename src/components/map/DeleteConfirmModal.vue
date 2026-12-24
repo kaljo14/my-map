@@ -1,7 +1,7 @@
 <template>
   <BaseModal
     :show="show"
-    title="Confirm Deletion"
+    :title="tr('Confirm Deletion')"
     stripe-gradient="linear-gradient(to right, #c05e3a, #a84e2e)"
     @cancel="$emit('cancel')"
   >
@@ -10,17 +10,18 @@
     </template>
 
     <div class="danger-block">
-      <p class="confirm-message">Are you sure you want to delete <strong>{{ shopName }}</strong>?</p>
-      <p class="confirm-warning">This action cannot be undone.</p>
+      <p class="confirm-message">{{ tr('Are you sure you want to delete') }} <strong>{{ shopName }}</strong>?</p>
+      <p class="confirm-warning">{{ tr('This action cannot be undone.') }}</p>
     </div>
 
     <template #confirm>
-      <button class="delete-btn" @click="$emit('confirm')">Delete</button>
+      <button class="delete-btn" @click="$emit('confirm')">{{ tr('Delete') }}</button>
     </template>
   </BaseModal>
 </template>
 
 <script setup lang="ts">
+import { tr } from '@/language'
 import BaseModal from '../ui/BaseModal.vue';
 
 defineProps<{

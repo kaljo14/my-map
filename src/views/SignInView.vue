@@ -1,12 +1,13 @@
 <template>
   <div class="signin-page">
+    <LanguageSwitcher style="position:fixed;top:12px;right:12px;z-index:10;color:white;background:#1c1e23" />
     <div class="brand-panel">
       <div class="brand-content">
         <div class="logo">
           <img src="/log.png" alt="Lonctus" class="logo-img" />
           <span class="logo-text">Lonctus</span>
         </div>
-        <p class="tagline">Visualize the city.<br />Find your next location.</p>
+        <p class="tagline">{{ tr('Visualize the city.') }}<br />{{ tr('Find your next location.') }}</p>
         <div class="decorative-grid" aria-hidden="true">
           <div v-for="i in 20" :key="i" class="grid-dot" />
         </div>
@@ -45,6 +46,8 @@
 </template>
 
 <script setup lang="ts">
+import LanguageSwitcher from '@/components/LanguageSwitcher.vue'
+import { tr } from '@/language'
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { SignIn, useAuth } from '@clerk/vue'

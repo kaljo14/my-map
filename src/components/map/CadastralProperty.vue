@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/language'
 import AppSelect from '@/components/ui/AppSelect.vue'
 import MapLoader from '@/components/ui/MapLoader.vue'
 import { computed, ref, shallowRef, watch } from 'vue'
@@ -129,7 +130,7 @@ function label(item: CadastralUnit) {
     item.entrance && t('cadastre.entranceValue', { value: item.entrance }),
     item.floor && t('cadastre.floorValue', { value: item.floor }),
     item.number && t('cadastre.numberValue', { value: item.number }),
-    item.area != null && n(item.area) + ' m²',
+    item.area != null && n(item.area) + tr(' m²'),
     item.id,
   ]
     .filter(Boolean)
@@ -142,7 +143,7 @@ function label(item: CadastralUnit) {
     <label v-if="floors.length" class="field">
       {{ t('cadastre.floor') }}
       <AppSelect v-model="floor" @change="unitId = ''"
-        :options="[{ value: '', label: t('cadastre.allFloors') }, ...floors.map(value => ({ value, label: value }))]" />
+        :options="[{ value: '', label: t('cadastre.allFloors') }, ...floors.map(value => ({ value, label: tr(value) }))]" />
       <small>{{
         t('cadastre.pickFloor', {
           value: displayedFloor,
@@ -176,7 +177,7 @@ function label(item: CadastralUnit) {
         >
         <template v-if="detail.footprint_area"
           ><dt>{{ t('cadastre.footprint') }}</dt>
-          <dd>{{ n(detail.footprint_area) }} m²</dd></template
+          <dd>{{ n(detail.footprint_area) }} {{ tr('m²') }}</dd></template
         >
       </template>
     </dl>
@@ -200,7 +201,7 @@ function label(item: CadastralUnit) {
         >
         <template v-if="unit.area != null"
           ><dt>{{ t('cadastre.area') }}</dt>
-          <dd>{{ n(unit.area) }} m²</dd></template
+          <dd>{{ n(unit.area) }} {{ tr('m²') }}</dd></template
         >
         <template v-else
           ><dt>{{ t('cadastre.area') }}</dt>

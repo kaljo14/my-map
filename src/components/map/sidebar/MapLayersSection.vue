@@ -1,8 +1,8 @@
 <template>
-  <SidebarSection title="Population & foot traffic" :default-open="false" icon="monitoring">
+  <SidebarSection :title="tr('Population & foot traffic')" :default-open="false" icon="monitoring">
     <div class="toggle-row-group">
       <ToggleRow
-        label="Population Density"
+        :label="tr('Population Density')"
         variant="sidebar"
         :model-value="store.population.showPopulationGrid"
         @toggle="store.togglePopulationGrid()"
@@ -12,7 +12,7 @@
         </template>
       </ToggleRow>
       <div v-if="store.population.showPopulationGrid" class="layer-filter-inline">
-        <span class="filter-inline-label">Density threshold</span>
+        <span class="filter-inline-label">{{ tr('Density threshold') }}</span>
         <div class="filter-inline-options">
           <button
             v-for="opt in densityOptions"
@@ -27,7 +27,7 @@
       </div>
 
       <ToggleRow
-        label="Analysis Grid"
+        :label="tr('Analysis Grid')"
         variant="sidebar"
         :model-value="store.analysisGrid.showAnalysisGrid"
         @toggle="store.toggleAnalysisGrid()"
@@ -38,7 +38,7 @@
       </ToggleRow>
 
       <ToggleRow
-        label="Pedestrian Sensors"
+        :label="tr('Pedestrian Sensors')"
         variant="sidebar"
         :model-value="store.pedestrianSensors.showPedestrianSensors"
         @toggle="store.togglePedestrianSensors()"
@@ -49,7 +49,7 @@
       </ToggleRow>
 
       <ToggleRow
-        label="Predicted Foot Traffic"
+        :label="tr('Predicted Foot Traffic')"
         variant="sidebar"
         :model-value="store.footTraffic.showFootTraffic"
         @toggle="store.toggleFootTraffic()"
@@ -60,7 +60,7 @@
       </ToggleRow>
 
       <ToggleRow
-        label="Ultimate Foot Traffic"
+        :label="tr('Ultimate Foot Traffic')"
         variant="sidebar"
         :model-value="store.ultimateFootTraffic.showUltimateFootTraffic"
         @toggle="store.toggleUltimateFootTraffic()"
@@ -71,7 +71,7 @@
       </ToggleRow>
 
       <ToggleRow
-        label="Opportunity Heatmap"
+        :label="tr('Opportunity Heatmap')"
         variant="sidebar"
         :model-value="store.opportunityHeatmap.showOpportunityHeatmap"
         @toggle="store.toggleOpportunityHeatmap()"
@@ -81,16 +81,16 @@
         </template>
       </ToggleRow>
       <div v-if="store.opportunityHeatmap.showOpportunityHeatmap" class="layer-filter-inline">
-        <span class="filter-inline-label">Category</span>
+        <span class="filter-inline-label">{{ tr('Category') }}</span>
         <div class="heatmap-pills">
           <button
             :class="['heatmap-pill', { active: store.opportunityHeatmap.activeCategory === 'barbershop' }]"
             @click="store.setHeatmapCategory('barbershop')"
-          ><span class="material-symbols-outlined" style="font-size:14px;line-height:1">content_cut</span> Barbershop</button>
+          ><span class="material-symbols-outlined" style="font-size:14px;line-height:1">content_cut</span> {{ tr('Barbershop') }}</button>
           <button
             :class="['heatmap-pill', { active: store.opportunityHeatmap.activeCategory === 'gym' }]"
             @click="store.setHeatmapCategory('gym')"
-          ><span class="material-symbols-outlined" style="font-size:14px;line-height:1">fitness_center</span> Gym</button>
+          ><span class="material-symbols-outlined" style="font-size:14px;line-height:1">fitness_center</span> {{ tr('Gym') }}</button>
         </div>
       </div>
     </div>
@@ -98,6 +98,7 @@
 </template>
 
 <script setup lang="ts">
+import { tr } from '@/language'
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import SidebarSection from '../SidebarSection.vue';

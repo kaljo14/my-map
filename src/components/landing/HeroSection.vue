@@ -22,7 +22,7 @@
         </h1>
 
         <div class="hero-logo-wrap">
-          <img src="/log.png" alt="Lonctus Graphic" class="hero-center-logo" />
+          <img src="/log.png" :alt="tr('Lonctus Graphic')" class="hero-center-logo" />
         </div>
 
         <p class="hero-sub">{{ t.hero.sub }}</p>
@@ -66,11 +66,12 @@
   <!-- Scroll indicator -->
   <div class="scroll-indicator" :class="{ hidden: scrolled }">
     <div class="scroll-line"></div>
-    <span>Scroll</span>
+    <span>{{ tr('Scroll') }}</span>
   </div>
 </template>
 
 <script setup lang="ts">
+import { tr } from '@/language'
 import { ref, computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import type { LandingTranslations } from '@/composables/useLandingTranslations'

@@ -21,7 +21,7 @@
 
           <div class="modal-actions">
             <button class="cancel-btn" @click="$emit('cancel')">
-              {{ cancelText ?? 'Cancel' }}
+              {{ cancelText ?? tr('Cancel') }}
             </button>
             <slot name="confirm" />
           </div>
@@ -32,6 +32,7 @@
 </template>
 
 <script setup lang="ts">
+import { tr } from '@/language'
 defineProps<{
   show: boolean;
   title: string;

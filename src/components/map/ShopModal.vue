@@ -1,7 +1,7 @@
 <template>
   <BaseModal
     :show="show"
-    title="Add Barbershop Location"
+    :title="tr('Add Barbershop Location')"
     stripe-gradient="linear-gradient(to right, #d97757, #c86843)"
     @cancel="$emit('cancel')"
   >
@@ -10,25 +10,26 @@
     </template>
 
     <div class="form-group">
-      <label>Barbershop Name:</label>
+      <label>{{ tr('Barbershop Name:') }}</label>
       <input
         :value="modelValue"
         type="text"
-        placeholder="e.g. Cool Cuts"
+        :placeholder="tr('e.g. Cool Cuts')"
         class="modal-input"
         @input="$emit('update:modelValue', ($event.target as HTMLInputElement).value)"
         @keyup.enter="$emit('save')"
       />
-      <span class="form-hint">First pin a location on the map, then name it here.</span>
+      <span class="form-hint">{{ tr('First pin a location on the map, then name it here.') }}</span>
     </div>
 
     <template #confirm>
-      <button class="save-btn" @click="$emit('save')">Save Barbershop</button>
+      <button class="save-btn" @click="$emit('save')">{{ tr('Save Barbershop') }}</button>
     </template>
   </BaseModal>
 </template>
 
 <script setup lang="ts">
+import { tr } from '@/language'
 import BaseModal from '../ui/BaseModal.vue';
 
 defineProps<{

@@ -1,3 +1,4 @@
+import { tr } from '@/language'
 import { ref } from 'vue';
 import maplibregl, { type Map as MapLibreMap } from 'maplibre-gl';
 import TilesAPI from '@/api/tiles';
@@ -110,7 +111,7 @@ function createLayer(cfg: LayerConfig) {
 
 function statBox(label: string, value: string): string {
     return `<div style="padding:8px 10px;border-radius:6px;background:rgba(100,116,139,0.08)">
-        <div style="font-size:10px;color:#94a3b8;text-transform:uppercase;letter-spacing:0.5px">${label}</div>
+        <div style="font-size:10px;color:#94a3b8;text-transform:uppercase;letter-spacing:0.5px">${tr(label)}</div>
         <div style="font-size:16px;font-weight:600;color:#e2e8f0;margin-top:2px">${value}</div>
     </div>`;
 }
@@ -136,10 +137,10 @@ function groceryPopup(props: Record<string, unknown>): string {
             ${statBox('Population', Math.round(pop).toLocaleString())}
         </div>
         ${stores > 0 ? `<div style="padding:10px 12px;border-radius:8px;background:rgba(100,116,139,0.10);margin-bottom:10px;text-align:center">
-            <div style="font-size:10px;color:#94a3b8;text-transform:uppercase;letter-spacing:0.5px">People per Store</div>
+            <div style="font-size:10px;color:#94a3b8;text-transform:uppercase;letter-spacing:0.5px">${tr('People per Store')}</div>
             <div style="font-size:28px;font-weight:800;color:${scoreColor(score)};margin-top:4px">${peoplePerStore.toLocaleString()}</div>
         </div>` : `<div style="padding:10px 12px;border-radius:8px;background:rgba(100,116,139,0.10);margin-bottom:10px;text-align:center">
-            <div style="font-size:10px;color:#94a3b8;text-transform:uppercase;letter-spacing:0.5px">No chain stores in this area</div>
+            <div style="font-size:10px;color:#94a3b8;text-transform:uppercase;letter-spacing:0.5px">${tr('No chain stores in this area')}</div>
             <div style="font-size:14px;color:#94a3b8;margin-top:4px">Nearest: ${nearest < 1000 ? nearest.toFixed(0) + ' m' : (nearest / 1000).toFixed(1) + ' km'}</div>
         </div>`}
         ${gradientBar(LEGEND_CSS, ['Underserved', '', 'Well served'])}

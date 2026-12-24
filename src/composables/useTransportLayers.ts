@@ -1,3 +1,4 @@
+import { tr } from '@/language'
 import { ref, computed } from 'vue';
 import maplibregl, { type Map as MapLibreMap } from 'maplibre-gl';
 import TilesAPI from '@/api/tiles';
@@ -111,7 +112,7 @@ export function useTransportLayers() {
                                <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${def.lineColor};margin-right:6px;vertical-align:middle"></span>
                                Route ${routeLabel}
                            </div>`
-                        : '<div style="font-size:12px;color:#64748b">No route info</div>'
+                        : `<div style="font-size:12px;color:#64748b">${tr('No route info')}</div>`
                     }
                 `))
                 .addTo(map);
@@ -261,7 +262,7 @@ export function useTransportLayers() {
                 .setHTML(popupWrap(`
                     ${popupHeader('train', 'Metro Access — 800 m')}
                     ${station ? `<div style="font-size:13px;color:#475569;margin-bottom:4px">${station}</div>` : ''}
-                    <div style="font-size:13px;font-weight:600;color:${COLOR.metro800}">Within 800 m of metro</div>
+                    <div style="font-size:13px;font-weight:600;color:${COLOR.metro800}">${tr('Within 800 m of metro')}</div>
                 `))
                 .addTo(map);
         });
@@ -315,7 +316,7 @@ export function useTransportLayers() {
                 .setHTML(popupWrap(`
                     ${popupHeader('train', 'Metro Access — 1200 m+')}
                     ${station ? `<div style="font-size:13px;color:#475569;margin-bottom:4px">${station}</div>` : ''}
-                    <div style="font-size:13px;font-weight:600;color:${COLOR.metro1200}">Within 1200 m+ of metro</div>
+                    <div style="font-size:13px;font-weight:600;color:${COLOR.metro1200}">${tr('Within 1200 m+ of metro')}</div>
                 `))
                 .addTo(map);
         });
@@ -373,7 +374,7 @@ export function useTransportLayers() {
                 .setHTML(popupWrap(`
                     ${popupHeader('train', 'Railway Station')}
                     ${name ? `<div style="font-size:14px;font-weight:600;color:#1e293b;margin-bottom:8px">${name}</div>` : ''}
-                    <div style="font-size:13px;color:#64748b">Annual passengers</div>
+                    <div style="font-size:13px;color:#64748b">${tr('Annual passengers')}</div>
                     <div style="font-size:24px;font-weight:700;color:${COLOR.railway}">${load}</div>
                 `))
                 .addTo(map);
@@ -418,8 +419,8 @@ export function useTransportLayers() {
                 .setHTML(popupWrap(`
                     ${popupHeader('pedal_bike', 'Built Cycling Network')}
                     ${props.label ? `<div style="font-size:13px;color:#475569;margin-bottom:4px">${props.label}</div>` : ''}
-                    ${props.direction ? `<div style="font-size:12px;color:#64748b">Direction: ${props.direction}</div>` : ''}
-                    ${props.length_m ? `<div style="font-size:12px;color:#64748b">Length: ${Number(props.length_m).toFixed(0)} m</div>` : ''}
+                    ${props.direction ? `<div style="font-size:12px;color:#64748b">${tr('Direction:')} ${props.direction}</div>` : ''}
+                    ${props.length_m ? `<div style="font-size:12px;color:#64748b">${tr('Length:')} ${Number(props.length_m).toFixed(0)}${tr(' m')}</div>` : ''}
                 `))
                 .addTo(map);
         });
@@ -463,7 +464,7 @@ export function useTransportLayers() {
                 .setHTML(popupWrap(`
                     ${popupHeader('pedal_bike', 'Built Cycling Network (alt)')}
                     ${props.label ? `<div style="font-size:13px;color:#475569;margin-bottom:4px">${props.label}</div>` : ''}
-                    ${props.direction ? `<div style="font-size:12px;color:#64748b">Direction: ${props.direction}</div>` : ''}
+                    ${props.direction ? `<div style="font-size:12px;color:#64748b">${tr('Direction:')} ${props.direction}</div>` : ''}
                 `))
                 .addTo(map);
         });
@@ -511,8 +512,8 @@ export function useTransportLayers() {
                 .setHTML(popupWrap(`
                     ${popupHeader('route', 'Planned Cycling Extension')}
                     ${props.label ? `<div style="font-size:14px;font-weight:600;color:#1e293b;margin-bottom:6px">${props.label}</div>` : ''}
-                    ${props.priority != null ? `<div style="font-size:12px;color:#64748b">Priority: ${props.priority}</div>` : ''}
-                    ${props.project != null ? `<div style="font-size:12px;color:#64748b">Project: ${props.project}</div>` : ''}
+                    ${props.priority != null ? `<div style="font-size:12px;color:#64748b">${tr('Priority:')} ${props.priority}</div>` : ''}
+                    ${props.project != null ? `<div style="font-size:12px;color:#64748b">${tr('Project:')} ${props.project}</div>` : ''}
                     ${props.note ? `<div style="font-size:12px;color:#64748b;margin-top:4px;font-style:italic">${props.note}</div>` : ''}
                 `))
                 .addTo(map);

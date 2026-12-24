@@ -1,3 +1,4 @@
+import { tr } from '@/language'
 import { ref, computed } from 'vue';
 import maplibregl, { type Map as MapLibreMap } from 'maplibre-gl';
 import TilesAPI from '@/api/tiles';
@@ -127,10 +128,10 @@ export function usePedestrianNetworkLayers() {
                 <span class="material-symbols-outlined" style="font-size:15px;vertical-align:middle;margin-right:4px">directions_walk</span>${label}
             </h3>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 16px;font-size:13px">
-                <div><span style="color:#64748b">Integration</span><br><strong>${score}</strong></div>
-                <div><span style="color:#64748b">Choice</span><br><strong>${choice}</strong></div>
-                <div><span style="color:#64748b">Connectivity</span><br><strong>${connectivity}</strong></div>
-                <div><span style="color:#64748b">Segment</span><br><strong>${segLen} m</strong></div>
+                <div><span style="color:#64748b">${tr('Integration')}</span><br><strong>${score}</strong></div>
+                <div><span style="color:#64748b">${tr('Choice')}</span><br><strong>${choice}</strong></div>
+                <div><span style="color:#64748b">${tr('Connectivity')}</span><br><strong>${connectivity}</strong></div>
+                <div><span style="color:#64748b">${tr('Segment')}</span><br><strong>${segLen} m</strong></div>
             </div>
             ${gradientBar('linear-gradient(to right,#313695,#74add1,#ffffbf,#f46d43,#a50026)', ['Low', 'Mid', 'High'])}
         `);
@@ -223,8 +224,8 @@ export function usePedestrianNetworkLayers() {
                     ${label ? `<div style="font-size:12px;color:#64748b;margin-bottom:2px">${label}</div>` : ''}
                     ${district ? `<div style="font-size:11px;color:#94a3b8;margin-bottom:8px">${district}</div>` : ''}
                     <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 16px;font-size:13px">
-                        <div><span style="color:#64748b">Integration</span><br><strong>${score}</strong></div>
-                        <div><span style="color:#64748b">Choice</span><br><strong>${choice}</strong></div>
+                        <div><span style="color:#64748b">${tr('Integration')}</span><br><strong>${score}</strong></div>
+                        <div><span style="color:#64748b">${tr('Choice')}</span><br><strong>${choice}</strong></div>
                     </div>
                     ${gradientBar('linear-gradient(to right,#313695,#74add1,#ffffbf,#f46d43,#a50026)', ['Low', 'Mid', 'High'])}
                 `))

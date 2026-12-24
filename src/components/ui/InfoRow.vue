@@ -1,13 +1,14 @@
 <template>
   <div class="info-row">
     <strong>
-      <span v-if="icon" class="material-symbols-outlined row-icon">{{ icon }}</span>{{ label }}
+      <span v-if="icon" class="material-symbols-outlined row-icon">{{ icon }}</span>{{ tr(label) }}
     </strong>
     <slot />
   </div>
 </template>
 
 <script setup lang="ts">
+import { tr } from '@/language'
 defineProps<{ label: string; icon?: string }>()
 </script>
 

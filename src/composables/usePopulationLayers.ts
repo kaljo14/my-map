@@ -1,3 +1,4 @@
+import { tr } from '@/language'
 import { ref } from 'vue';
 import maplibregl, { type Map as MapLibreMap } from 'maplibre-gl';
 import TilesAPI from '@/api/tiles';
@@ -87,18 +88,18 @@ export function usePopulationLayers() {
                 .setLngLat(e.lngLat)
                 .setHTML(`
                     <div style="font-family:system-ui,sans-serif;min-width:220px">
-                        <h3 style="margin:0 0 12px 0;border-bottom:1px solid #e2e8f0;padding-bottom:8px;color:#1e293b;font-size:16px">Grid Statistics</h3>
+                        <h3 style="margin:0 0 12px 0;border-bottom:1px solid #e2e8f0;padding-bottom:8px;color:#1e293b;font-size:16px">${tr('Grid Statistics')}</h3>
                         <div style="font-size:10px;color:#94a3b8;margin-bottom:8px">ID: ${props.grid_id || 'N/A'}</div>
                         <div style="margin-bottom:16px;padding:10px;border-radius:6px;border-left:3px solid #3288bd">
                             <div style="font-size:18px;font-weight:700;color:#0f172a;margin-bottom:4px">
-                                ${Number(total).toLocaleString()} <span style="font-size:12px;font-weight:400;color:#64748b">Residents</span>
+                                ${Number(total).toLocaleString()} <span style="font-size:12px;font-weight:400;color:#64748b">${tr('Residents')}</span>
                             </div>
                             <div style="display:flex;gap:12px;font-size:13px;color:#475569">
                                 <span><span class="material-symbols-outlined" style="font-size:14px;vertical-align:middle">man</span> ${Number(male).toLocaleString()}</span>
                                 <span><span class="material-symbols-outlined" style="font-size:14px;vertical-align:middle">woman</span> ${Number(female).toLocaleString()}</span>
                             </div>
                         </div>
-                        <h4 style="margin:0 0 8px 0;font-size:11px;text-transform:uppercase;letter-spacing:0.5px;color:#94a3b8">Age Distribution</h4>
+                        <h4 style="margin:0 0 8px 0;font-size:11px;text-transform:uppercase;letter-spacing:0.5px;color:#94a3b8">${tr('Age Distribution')}</h4>
                         ${ageBar('Youth (0-14)',  youth,  pctYouth,   '#4ade80')}
                         ${ageBar('Adult (15-64)', adult,  pctWorking, '#60a5fa')}
                         ${ageBar('Senior (65+)',  senior, pctSeniors, '#f472b6')}

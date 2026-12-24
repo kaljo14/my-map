@@ -6,7 +6,7 @@
         @click="toggleMenu" 
         class="main-btn"
         :class="{ active: menuOpen || showPopulationGrid }"
-        title="Population Grid Settings"
+        :title="tr('Population Grid Settings')"
       >
         <span class="material-symbols-outlined icon" aria-hidden="true">grid_view</span>
       </button>
@@ -69,6 +69,7 @@
 </template>
 
 <script setup lang="ts">
+import { tr } from '@/language'
 import { ref, computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import ToggleRow from '../ui/ToggleRow.vue';

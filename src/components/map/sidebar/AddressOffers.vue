@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr, regionalLocale } from '@/language'
 import AppSelect from '@/components/ui/AppSelect.vue'
 import ListingDistrict from '../ListingDistrict.vue'
 import NeighborhoodPrices from '@/components/NeighborhoodPrices.vue'
@@ -70,10 +71,10 @@ const down = computed(() => layer.changes.filter(o => eventType(o.event) === 'cu
 const neutral = computed(() => layer.changes.length - up.value - down.value);
 const tabs = computed(() => [
   ...(layer.oblast || layer.filters.district ? [{ id: 'inventory' as const, label: 'All', rows: layer.extra.inventory?.offers ?? [] }] : []),
-  { id: 'changes', label: 'Changes', rows: layer.changes },
-  { id: 'map', label: 'In view', rows: onMap.value },
-  { id: 'unplaced', label: 'No pin', rows: layer.unplaced },
-  { id: 'archive', label: 'Archive', rows: layer.archive },
+  { id: 'changes', label: tr('Changes'), rows: layer.changes },
+  { id: 'map', label: tr('In view'), rows: onMap.value },
+  { id: 'unplaced', label: tr('No pin'), rows: layer.unplaced },
+  { id: 'archive', label: tr('Archive'), rows: layer.archive },
 ] as const);
 const query = toRef(layer, 'search');
 const districtInput = ref(layer.districtSearch);
@@ -94,9 +95,9 @@ watch(() => layer.oblast ? layer.filters.settlement : layer.filters.district, na
 const globalSearch = computed(() => tab.value === 'unplaced' || tab.value === 'inventory');
 const limit = ref(50);
 watch([query, tab, layer.filters, () => layer.minimumCut, () => layer.districtSearch], () => { limit.value = 50; });
-const stamp = (value?: string | null) => value ? new Date(value).toLocaleString('en-GB', {
+const stamp = (value?: string | null) => value ? new Date(value).toLocaleString(regionalLocale.value, {
   timeZone: 'Europe/Sofia', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
-}) : 'No scan';
+}) : tr('No scan');
 const results = computed(() => {
   const match = query.value.toLowerCase().trim();
   const selected: (AddressOffer & { event?: MarketEvent })[] = tabs.value.find(t => t.id === tab.value)?.rows ?? [];
@@ -119,36 +120,36 @@ function locate(o: AddressOffer) {
 </script>
 
 <template>
-  <section class="rentals" aria-label="Sofia listings">
-    <div v-if="layer.sale" class="switches region" role="group" aria-label="Sales region">
-      <button :aria-pressed="!layer.oblast" @click="layer.setRegion(false)">Sofia city</button>
-      <button :aria-pressed="layer.oblast" @click="layer.setRegion(true)">Sofia Oblast</button>
+  <section class="rentals" :aria-label="tr('Sofia listings')">
+    <div v-if="layer.sale" class="switches region" role="group" :aria-label="tr('Sales region')">
+      <button :aria-pressed="!layer.oblast" @click="layer.setRegion(false)">{{ tr('Sofia city') }}</button>
+      <button :aria-pressed="layer.oblast" @click="layer.setRegion(true)">{{ tr('Sofia Oblast') }}</button>
     </div>
     <MapLoader v-if="layer.loading" variant="inline"
       :label="$t(layer.hasSnapshot ? 'loading.updatingListings' : 'loading.listings')" />
     <div v-else-if="layer.failed">
-      <p role="status">{{ layer.hasSnapshot ? 'Could not refresh. Showing the last loaded listings.' : 'Listings are temporarily unavailable.' }}</p>
-      <button class="locate" @click="retry">Retry</button>
+      <p role="status">{{ layer.hasSnapshot ? tr('Could not refresh. Showing the last loaded listings.') : tr('Listings are temporarily unavailable.') }}</p>
+      <button class="locate" @click="retry">{{ tr('Retry') }}</button>
     </div>
     <template v-if="layer.hasSnapshot">
-      <header><strong>{{ layer.inventoryCount }} {{ layer.sale ? 'properties for sale' : 'rentals' }}</strong> {{ layer.oblast ? 'Sofia Oblast' : 'Sofia' }} · Last success</header>
+      <header><strong>{{ layer.inventoryCount }} {{ layer.sale ? tr('properties for sale') : tr('rentals') }}</strong> {{ layer.oblast ? tr('Sofia Oblast') : tr('Sofia') }} {{ tr('· Last success') }}</header>
       <div v-for="(clock, source) in layer.clocks" :key="source" class="clock">
         <span>{{ portalName(source) }}
-          <small v-if="layer.scanStatus[source] === 'running'"> · Scanning</small>
-          <small v-if="layer.scanStatus[source] === 'failed'" class="up"> · Scan failed</small>
+          <small v-if="layer.scanStatus[source] === 'running'"> {{ tr('· Scanning') }}</small>
+          <small v-if="layer.scanStatus[source] === 'failed'" class="up"> {{ tr('· Scan failed') }}</small>
         </span><time>{{ stamp(clock) }}</time>
       </div>
     </template>
     <template v-if="layer.hasSnapshot">
       <template v-if="layer.oblast">
-        <p>{{ layer.inventoryCount - (layer.unplacedCount ?? 0) }} with coordinates · All includes listings without pins.</p>
-        <AppSelect v-if="layer.settlements.length" v-model="layer.filters.settlement" aria-label="Settlement"
+        <p>{{ layer.inventoryCount - (layer.unplacedCount ?? 0) }} {{ tr('with coordinates · All includes listings without pins.') }}</p>
+        <AppSelect v-if="layer.settlements.length" v-model="layer.filters.settlement" :aria-label="tr('Settlement')"
           :options="[{ value: '', label: 'All settlements' }, ...layer.settlements.map(a => ({ value: a.neighborhood, label: a.neighborhood + ' (' + a.count + ')' }))]" />
-        <button v-else class="locate" @click="layer.loadSettlements()">Load settlements</button>
+        <button v-else class="locate" @click="layer.loadSettlements()">{{ tr('Load settlements') }}</button>
       </template>
       <ListingDistrict v-else />
       <div class="filters">
-        <AppSelect v-model="layer.filters.source" aria-label="Listing portal"
+        <AppSelect v-model="layer.filters.source" :aria-label="tr('Listing portal')"
           :options="[
             { value: '', label: 'All portals' },
             { value: 'address', label: 'Address.bg' },
@@ -157,117 +158,117 @@ function locate(o: AddressOffer) {
             { value: 'home2u', label: 'Home2U' },
             { value: 'bgproperties', label: 'BulgarianProperties' },
           ]" />
-        <AppSelect v-model="layer.filters.kind" aria-label="Property type" @open="layer.loadKinds"
-          :options="[{ value: '', label: 'All types' }, ...layer.kinds.map(value => ({ value, label: value }))]" />
-        <input v-model.number="layer.filters.maxRent" type="number" min="0" :placeholder="layer.sale ? 'Max price €' : 'Max € / month'" aria-label="Maximum price in euros" />
-        <input v-model.number="layer.filters.minArea" type="number" min="0" placeholder="Min area m²" aria-label="Minimum area in square metres" />
+        <AppSelect v-model="layer.filters.kind" :aria-label="tr('Property type')" @open="layer.loadKinds"
+          :options="[{ value: '', label: 'All types' }, ...layer.kinds.map(value => ({ value, label: tr(value) }))]" />
+        <input v-model.number="layer.filters.maxRent" type="number" min="0" :placeholder="layer.sale ? tr('Max price €') : tr('Max € / month')" :aria-label="tr('Maximum price in euros')" />
+        <input v-model.number="layer.filters.minArea" type="number" min="0" :placeholder="tr('Min area m²')" :aria-label="tr('Minimum area in square metres')" />
       </div>
       <button v-if="Object.values(layer.filters).some(v => v !== '')" class="locate"
-        @click="Object.assign(layer.filters, {source:'',kind:'',district:'',settlement:'',maxRent:'',minArea:''})">Clear filters</button>
+        @click="Object.assign(layer.filters, {source:'',kind:'',district:'',settlement:'',maxRent:'',minArea:''})">{{ tr('Clear filters') }}</button>
       <NeighborhoodPrices v-if="layer.sale && !layer.oblast && layer.filters.district"
         :district="layer.filters.district" :kind="layer.filters.kind" :version="layer.publication" />
       <div class="switches">
         <button v-for="group in tabs" :key="group.id" :aria-pressed="tab === group.id"
-          @click="selectTab(group.id)">{{ group.label }}<b v-if="group.id === 'unplaced' && layer.unplacedCount != null"><br>{{ layer.unplacedCount + layer.hiddenPins.length }}</b>
+          @click="selectTab(group.id)">{{ tr(group.label) }}<b v-if="group.id === 'unplaced' && layer.unplacedCount != null"><br>{{ layer.unplacedCount + layer.hiddenPins.length }}</b>
           <b v-else-if="group.id === 'inventory'"><br>{{ layer.inventoryCount }}</b>
           <b v-else-if="group.id === 'map' || (group.id === 'archive' && extraPage) || (group.id === 'changes' && tab === 'changes' && extraPage)"><br>{{ group.rows.length }}</b>
         </button>
       </div>
-      <AppSelect v-if="tab === 'changes'" v-model="layer.minimumCut" aria-label="Minimum price cut"
+      <AppSelect v-if="tab === 'changes'" v-model="layer.minimumCut" :aria-label="tr('Minimum price cut')"
         :options="[
           { value: '', label: 'All price updates' },
-          { value: '0', label: 'All price cuts' },
-          ...[1, 3, 5, 10, 15, 20].map(pct => ({ value: String(pct), label: 'Cuts of ' + pct + '% or more' })),
+          { value: '0', label: tr('All price cuts') },
+          ...[1, 3, 5, 10, 15, 20].map(pct => ({ value: String(pct), label: tr('Cuts of ') + pct + tr('% or more') })),
         ]" />
       <p v-if="tab === 'unplaced' && layer.hiddenPins.length">
-        {{ layer.unplacedCount ?? '—' }} without coordinates · {{ layer.hiddenPins.length }} hidden pins from the loaded map
+        {{ layer.unplacedCount ?? '—' }} {{ tr('without coordinates ·') }} {{ layer.hiddenPins.length }} {{ tr('hidden pins from the loaded map') }}
       </p>
       <input v-if="globalSearch" v-model="districtInput" maxlength="64" type="search"
-        :placeholder="layer.oblast ? 'Settlement, type or ID' : 'District, type, address or ID'" aria-label="Search listings by location, type, address or ID" />
+        :placeholder="layer.oblast ? tr('Settlement, type or ID') : tr('District, type, address or ID')" :aria-label="tr('Search listings by location, type, address or ID')" />
       <p v-if="tab === 'changes' && extraPage">
-        <span class="up">↑ {{ up }} higher</span> · <span class="down">↓ {{ down }} lower</span>
-        <span v-if="neutral"> · {{ neutral }} other updates</span> · Loaded events
+        <span class="up">↑ {{ up }} {{ tr('higher') }}</span> · <span class="down">↓ {{ down }} {{ tr('lower') }}</span>
+        <span v-if="neutral"> · {{ neutral }} {{ tr('other updates') }}</span> {{ tr('· Loaded events') }}
       </p>
-      <p v-if="tab === 'archive'">Past listings · Last observed prices</p>
+      <p v-if="tab === 'archive'">{{ tr('Past listings · Last observed prices') }}</p>
       <div v-if="extraView && !extraPage">
         <p v-if="layer.extraFailed === extraView" role="status">
-          Could not load listings. <button class="locate" @click="loadExtra()">Retry</button>
+          {{ tr('Could not load listings.') }} <button class="locate" @click="loadExtra()">{{ tr('Retry') }}</button>
         </p>
         <MapLoader v-else variant="inline" :label="$t('loading.listings')" />
       </div>
       <template v-else>
-        <input v-if="!globalSearch" v-model="query" type="search" aria-label="Search listings" placeholder="Neighborhood or property type" />
+        <input v-if="!globalSearch" v-model="query" type="search" :aria-label="tr('Search listings')" :placeholder="tr('Neighborhood or property type')" />
         <button v-if="tab === 'map' && layer.picked" class="locate" @click="layer.picked = undefined">
-          Nearest to selection first ×
+          {{ tr('Nearest to selection first ×') }}
         </button>
         <div ref="rows" :key="tab + query + layer.districtSearch + JSON.stringify(layer.filters)" class="rows">
           <article v-for="o in visible" :class="{ picked: tab === 'map' && layer.picked?.ids.has(offerId(o)) }" :key="o.event?.id ?? offerId(o)">
             <OfferPhoto :offer="o" thumbnail interactive :sale="layer.sale" :oblast="layer.oblast" />
-            <small class="portal">{{ portalName(o.source) }}{{ o.vat && o.vat !== 'unknown' ? ' · VAT ' + o.vat : '' }}</small>
+            <small class="portal">{{ portalName(o.source) }}{{ o.vat && o.vat !== 'unknown' ? tr(' · VAT ') + tr(o.vat) : '' }}</small>
             <div>
-              <b>{{ o.neighborhood || 'Sofia' }}</b>
-              <b>{{ o.event ? 'Latest · ' : '' }}{{ rentLabel(o, layer.sale) }}</b>
+              <b>{{ o.neighborhood || tr('Sofia') }}</b>
+              <b>{{ o.event ? tr('Latest · ') : '' }}{{ rentLabel(o, layer.sale) }}</b>
             </div>
             <PriceEvent v-if="o.event" :event="o.event" :sale="layer.sale" />
             <div>
-              <span>{{ category(o) }} · {{ areaLabel(o) || 'Area unknown' }}</span>
-              <a v-if="addressLink(o.url, layer.oblast)" :href="addressLink(o.url, layer.oblast)" target="_blank" rel="noopener noreferrer">Original offer ↗</a>
+              <span>{{ tr(category(o)) }} · {{ areaLabel(o) || tr('Area unknown') }}</span>
+              <a v-if="addressLink(o.url, layer.oblast)" :href="addressLink(o.url, layer.oblast)" target="_blank" rel="noopener noreferrer">{{ tr('Original offer ↗') }}</a>
             </div>
             <small v-if="o.address_text">{{ o.address_text }}</small>
             <div v-if="o.price_per_sqm != null || o.floor != null">
-              <span v-if="o.price_per_sqm != null">€{{ Number(o.price_per_sqm).toFixed(2) }}/m²</span>
-              <span v-if="o.floor != null">{{ o.floor === 0 ? 'Ground floor' : o.floor === -1 ? 'Basement' : 'Floor ' + o.floor }}</span>
+              <span v-if="o.price_per_sqm != null">€{{ Number(o.price_per_sqm).toFixed(2) }}{{ tr('/m²') }}</span>
+              <span v-if="o.floor != null">{{ o.floor === 0 ? tr('Ground floor') : o.floor === -1 ? tr('Basement') : tr('Floor ') + o.floor }}</span>
             </div>
-            <small v-if="(tab === 'map' || (tab === 'inventory' && o.lat != null)) && !o.resolution">Approximate location</small>
-            <small v-if="tab === 'inventory' && o.lat == null">No coordinates</small>
-            <small v-if="o.hiddenPin">Portal pin hidden · {{ o.hiddenPin }}</small>
-            <small v-if="o.missing_count && tab !== 'archive'">Missing from latest scan</small>
-            <small v-if="tab === 'archive'">{{ o.lifecycle === 'withdrawn' ? 'Withdrawn' : 'Historical only' }} · Last seen {{ o.scraped_at && sofiaDate(o.scraped_at) }}</small>
+            <small v-if="(tab === 'map' || (tab === 'inventory' && o.lat != null)) && !o.resolution">{{ tr('Approximate location') }}</small>
+            <small v-if="tab === 'inventory' && o.lat == null">{{ tr('No coordinates') }}</small>
+            <small v-if="o.hiddenPin">{{ tr('Portal pin hidden ·') }} {{ tr(o.hiddenPin) }}</small>
+            <small v-if="o.missing_count && tab !== 'archive'">{{ tr('Missing from latest scan') }}</small>
+            <small v-if="tab === 'archive'">{{ o.lifecycle === 'withdrawn' ? tr('Withdrawn') : tr('Historical only') }} {{ tr('· Last seen') }} {{ o.scraped_at && sofiaDate(o.scraped_at) }}</small>
             <template v-if="tab !== 'archive'">
               <template v-for="(link, i) in o.reposts" :key="link">
                 <a v-if="addressLink(link, layer.oblast)" class="candidate" :href="addressLink(link, layer.oblast)" target="_blank" rel="noopener noreferrer">
-                  Matching ad {{ i + 1 }} ↗
+                  {{ tr('Matching ad') }} {{ i + 1 }} ↗
                 </a>
               </template>
               <template v-for="other in o.other_listings" :key="other.url">
                 <a v-if="addressLink(other.url, layer.oblast)" class="candidate" :href="addressLink(other.url, layer.oblast)" target="_blank" rel="noopener noreferrer">
-                  Also on {{ portalName(other.source) }} ↗
+                  {{ tr('Also on') }} {{ portalName(other.source) }} ↗
                 </a>
               </template>
               <a v-for="candidate in candidates.get(offerId(o))" :key="candidate.url"
                 class="candidate" :href="addressLink(candidate.url, layer.oblast)" target="_blank" rel="noopener noreferrer"
-                title="Similar listings nearby or matching district, type, area and price. Compare the original ads.">
-                Possible match · {{ portalName(candidate.source) }} ↗
+                :title="tr('Similar listings nearby or matching district, type, area and price. Compare the original ads.')">
+                {{ tr('Possible match ·') }} {{ portalName(candidate.source) }} ↗
               </a>
             </template>
             <SaleInspection v-if="layer.sale && !layer.oblast && tab !== 'archive'" :offer="o" :begin="beginInspection" @inspect="layer.inspect($event)" />
             <ComparableOffers :publication="extraPage?.version ?? layer.publication" v-if="!layer.oblast && tab !== 'archive' && o.lifecycle === 'active'" :offer="o" :sale="layer.sale" />
             <ListingHistory v-for="ad in [o, ...(o.other_listings ?? [])]" :key="key(ad)"
-              :label="o.other_listings?.length ? portalName(ad.source) + ' #' + ad.offer_id + ' · Price history' : 'Price history'"
+              :label="o.other_listings?.length ? portalName(ad.source) + ' #' + ad.offer_id + tr(' · Price history') : tr('Price history')"
               :sale="layer.sale" :history="layer.offerHistories.get(key(ad))"
               :loading="layer.historyLoading.has(key(ad))" :error="layer.historyError.has(key(ad))"
               @load="layer.loadHistory(ad)" />
             <template v-if="tab !== 'archive' && o.resolution && !(o.hiddenPin && o.resolution.status === 'land')">
-              <small>{{ locationLabel(o.resolution) }}{{ o.resolution.shared ? ' · Shared pin' : '' }}</small>
+              <small>{{ locationLabel(o.resolution) }}{{ o.resolution.shared ? tr(' · Shared pin') : '' }}</small>
               <button class="locate" @click="layer.inspect(o)">
-                {{ o.resolution.status === 'land' ? 'Show neighborhood' : o.resolution.unit_id ? 'Open unit' : o.resolution.building_id ? 'Open building' : 'Review on cadastre' }} →
+                {{ o.resolution.status === 'land' ? tr('Show neighborhood') : o.resolution.unit_id ? tr('Open unit') : o.resolution.building_id ? tr('Open building') : tr('Review on cadastre') }} →
               </button>
             </template>
-            <button v-if="tab !== 'archive' && o.lat != null && !o.resolution?.building_id" class="locate" @click="locate(o)">Show on map →</button>
+            <button v-if="tab !== 'archive' && o.lat != null && !o.resolution?.building_id" class="locate" @click="locate(o)">{{ tr('Show on map →') }}</button>
           </article>
           <button v-if="results.length > limit" class="locate" @click="limit += 50">
-            Show more ({{ results.length - limit }} remaining)
+            {{ tr('Show more (') }}{{ results.length - limit }} {{ tr('remaining)') }}
           </button>
           <button v-if="extraPage?.next_offer || extraPage?.next_event" class="locate"
-            :disabled="layer.extraLoading === extraView" @click="loadExtra(true)">Load next page</button>
+            :disabled="layer.extraLoading === extraView" @click="loadExtra(true)">{{ tr('Load next page') }}</button>
           <button v-if="tab === 'map' && layer.hasMorePins" class="locate"
-            :disabled="layer.loading" @click="layer.morePins()">Load more pins in view</button>
-          <p v-if="tab === 'map' && layer.clusters.length">Zoom in or select a cluster to see individual listings.</p>
-          <p v-else-if="!results.length">{{ tab === 'map' ? 'No matches in view. Move the map or zoom out.' : 'No matching listings' }}</p>
+            :disabled="layer.loading" @click="layer.morePins()">{{ tr('Load more pins in view') }}</button>
+          <p v-if="tab === 'map' && layer.clusters.length">{{ tr('Zoom in or select a cluster to see individual listings.') }}</p>
+          <p v-else-if="!results.length">{{ tab === 'map' ? tr('No matches in view. Move the map or zoom out.') : tr('No matching listings') }}</p>
         </div>
       </template>
     </template>
-    <p v-else-if="!layer.failed && !layer.loading">Waiting for the first scan<span v-if="!layer.sale"> · Snapshot pins only</span></p>
+    <p v-else-if="!layer.failed && !layer.loading">{{ tr('Waiting for the first scan') }}<span v-if="!layer.sale"> {{ tr('· Snapshot pins only') }}</span></p>
   </section>
 </template>
 

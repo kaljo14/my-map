@@ -1,4 +1,5 @@
 <script setup lang="ts" generic="T extends string | number | boolean">
+import { tr } from '@/language'
 import { computed, onMounted, ref, shallowRef, useId } from 'vue'
 import {
   SelectContent, SelectItem, SelectItemIndicator, SelectItemText, SelectPortal,
@@ -23,7 +24,7 @@ onMounted(() => { target.value = root.value?.closest('dialog') ?? 'body' })
 // Reka reserves the empty string for clearing. Use a typed key so false, 0
 // and the empty "All" option remain distinct and round-trip unchanged.
 const items = computed(() => props.options.map(option => ({
-  ...option, id: typeof option.value + ':' + option.value,
+  ...option, label: tr(option.label), id: typeof option.value + ':' + option.value,
 })))
 const selected = computed(() => items.value.find(item => item.value === props.modelValue))
 function choose(key: unknown) {

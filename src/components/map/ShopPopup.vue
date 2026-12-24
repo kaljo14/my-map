@@ -10,7 +10,7 @@
             <span v-if="getStarData(shop.rating || 0).half" class="material-symbols-outlined star-icon">star_half</span>
             <span v-for="i in getStarData(shop.rating || 0).empty" :key="`e${i}`" class="material-symbols-outlined star-icon">star_border</span>
           </div>
-          <span class="rating-value">{{ shop.rating || 'N/A' }}</span>
+          <span class="rating-value">{{ shop.rating || tr('N/A') }}</span>
           <span class="rating-count" v-if="shop.user_ratings_total">({{ shop.user_ratings_total }} {{ $t('map.popup.reviews') }})</span>
         </div>
       </div>
@@ -77,6 +77,7 @@
 </template>
 
 <script setup lang="ts">
+import { tr } from '@/language'
 import { ref } from 'vue';
 import type { Place } from '@/api/places';
 import InfoRow from '@/components/ui/InfoRow.vue';

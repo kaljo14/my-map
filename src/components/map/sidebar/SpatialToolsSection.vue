@@ -1,5 +1,5 @@
 <template>
-  <SidebarSection title="Spatial Tools" :default-open="true" icon="draw">
+  <SidebarSection :title="tr('Spatial Tools')" :default-open="true" icon="draw">
     <div class="toggle-row-group">
       <ToggleRow
         variant="sidebar"
@@ -10,7 +10,7 @@
         <template #icon>
           <span class="material-symbols-outlined">format_shapes</span>
         </template>
-        {{ isDrawingMode ? 'Drawing on map...' : hasActivePolygon ? 'Area selected' : 'Select Area for Analysis' }}
+        {{ isDrawingMode ? tr('Drawing on map...') : hasActivePolygon ? tr('Area selected') : tr('Select Area for Analysis') }}
         <template #trailing>
           <TogglePill :model-value="hasActivePolygon || isDrawingMode" />
         </template>
@@ -25,7 +25,7 @@
         <template #icon>
           <span class="material-symbols-outlined">compare_arrows</span>
         </template>
-        {{ isPinMode ? 'Drop pins on map...' : 'Location Comparison' }}
+        {{ isPinMode ? tr('Drop pins on map...') : tr('Location Comparison') }}
         <template #trailing>
           <TogglePill :model-value="isPinMode || pins.length > 0 || isComparisonOpen" />
         </template>
@@ -51,8 +51,8 @@
           :class="['compare-btn', { 'compare-btn--close': isComparisonOpen }]"
           @click="isComparisonOpen ? $emit('closeComparison') : $emit('compareLocations')"
         >
-          <template v-if="isComparisonOpen"><span class="material-symbols-outlined" style="font-size:16px;line-height:1">close</span> Close Comparison</template>
-          <template v-else>Compare {{ pins.length }} Location{{ pins.length !== 1 ? 's' : '' }}</template>
+          <template v-if="isComparisonOpen"><span class="material-symbols-outlined" style="font-size:16px;line-height:1">close</span> {{ tr('Close Comparison') }}</template>
+          <template v-else>{{ tr('Compare') }} {{ pins.length }} {{ tr('Location') }}{{ pins.length !== 1 ? 's' : '' }}</template>
         </button>
       </template>
     </div>
@@ -60,6 +60,7 @@
 </template>
 
 <script setup lang="ts">
+import { tr } from '@/language'
 import SidebarSection from '../SidebarSection.vue';
 import ToggleRow from '../../ui/ToggleRow.vue';
 import TogglePill from '../../ui/TogglePill.vue';

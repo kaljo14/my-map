@@ -1,3 +1,4 @@
+import { tr } from '@/language'
 import { ref } from 'vue';
 import maplibregl, { type Map as MapLibreMap } from 'maplibre-gl';
 import { API_CONFIG } from '@/api/config';
@@ -112,20 +113,20 @@ export function useAnalysisGrid() {
                 .setLngLat(e.lngLat)
                 .setHTML(`
                     <div style="font-family:system-ui,sans-serif;min-width:220px;color:#0f172a">
-                        <h3 style="margin:0 0 12px 0;border-bottom:1px solid #e2e8f0;padding-bottom:8px;color:#1e293b;font-size:16px">Market Analysis</h3>
+                        <h3 style="margin:0 0 12px 0;border-bottom:1px solid #e2e8f0;padding-bottom:8px;color:#1e293b;font-size:16px">${tr('Market Analysis')}</h3>
                         <div style="margin-bottom:16px;padding:10px;border-radius:6px;border-left:3px solid #888;color:#0f172a">
                             <div style="font-size:14px;font-weight:600;margin-bottom:4px;color:#0f172a">${statusDot} ${marketStatus}</div>
                             <div style="font-size:20px;font-weight:700;color:#0f172a">
-                                ${Number(densityScore).toFixed(0)} <span style="font-size:12px;font-weight:400;color:#64748b">men/shop</span>
+                                ${Number(densityScore).toFixed(0)} <span style="font-size:12px;font-weight:400;color:#64748b">${tr('men/shop')}</span>
                             </div>
                         </div>
                         <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
                             <div style="background:#f8fafc;padding:8px;border-radius:6px">
-                                <div style="font-size:11px;color:#64748b;margin-bottom:4px">Male Population</div>
+                                <div style="font-size:11px;color:#64748b;margin-bottom:4px">${tr('Male Population')}</div>
                                 <div style="font-size:16px;font-weight:600;color:#0f172a"><span class="material-symbols-outlined" style="font-size:16px;vertical-align:middle">man</span> ${Number(malePopulation).toLocaleString()}</div>
                             </div>
                             <div style="background:#f8fafc;padding:8px;border-radius:6px">
-                                <div style="font-size:11px;color:#64748b;margin-bottom:4px">Barbershops</div>
+                                <div style="font-size:11px;color:#64748b;margin-bottom:4px">${tr('Barbershops')}</div>
                                 <div style="font-size:16px;font-weight:600;color:#0f172a"><span class="material-symbols-outlined" style="font-size:16px;vertical-align:middle">content_cut</span> ${barbershopCount}</div>
                             </div>
                         </div>

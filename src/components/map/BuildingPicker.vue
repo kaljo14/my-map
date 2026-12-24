@@ -1,8 +1,8 @@
 <template>
-  <section class="picker" aria-label="Building selection">
+  <section class="picker" :aria-label="tr('Building selection')">
     <PanelHeader
       icon="domain"
-      :title="selected ? 'Selected building' : 'Choose on map'"
+      :title="selected ? tr('Selected building') : tr('Choose on map')"
       close-title="Close building picker"
       @close="emit('close')"
     />
@@ -31,37 +31,37 @@
         <small v-if="cadastrePartial">{{ t('cadastre.zoomForMore') }}</small>
         <button v-if="cadastreFailed" type="button" @click="loadCadastre">{{ t('cadastre.retryMap') }}</button>
         <button v-if="zoom < minimumZoom" class="action" @click="map.easeTo({ zoom: 17 })">
-          <span class="material-symbols-outlined">zoom_in</span> Zoom to buildings
+          <span class="material-symbols-outlined">zoom_in</span> {{ tr('Zoom to buildings') }}
         </button>
       </div>
       <template v-else>
         <div v-if="!area && panel?.unit" class="summary" aria-live="polite">
           <StatItem :label="t('cadastre.area')">{{
-            panel.unit.area == null ? t('cadastre.unknown') : n(panel.unit.area) + ' m²'
+            panel.unit.area == null ? t('cadastre.unknown') : n(panel.unit.area) + tr(' m²')
           }}</StatItem>
           <StatItem :label="t('cadastre.floor')">{{ panel.unit.floor || '—' }}</StatItem>
         </div>
         <div v-else class="summary">
-          <StatItem label="Within 1 km">{{ nearby.length }}</StatItem>
-          <StatItem label="Nearest place">{{ nearby[0] ? Math.round(nearby[0].metres) + ' m' : '—' }}</StatItem>
+          <StatItem :label="tr('Within 1 km')">{{ nearby.length }}</StatItem>
+          <StatItem :label="tr('Nearest place')">{{ nearby[0] ? Math.round(nearby[0].metres) + tr(' m') : '—' }}</StatItem>
         </div>
         <div class="body">
           <div class="tabs">
-            <button :aria-pressed="!area" @click="focus(false)">Property</button>
-            <button :aria-pressed="area" @click="focus(true)">Area · 1 km</button>
+            <button :aria-pressed="!area" @click="focus(false)">{{ tr('Property') }}</button>
+            <button :aria-pressed="area" @click="focus(true)">{{ tr('Area · 1 km') }}</button>
           </div>
           <details v-if="!area && !review && prospects.length" class="offers prospects">
             <summary>
-              {{ prospects.length }} nearby rental {{ prospects.length === 1 ? 'pin' : 'pins' }} · unverified
+              {{ prospects.length }} {{ tr('nearby rental') }} {{ prospects.length === 1 ? tr('pin') : tr('pins') }} {{ tr('· unverified') }}
             </summary>
             <article v-for="{ offer, candidate } in prospects" :key="offer.source + ':' + offer.offer_id">
-              <strong>{{ category(offer) }} · {{ areaLabel(offer) }} · {{ rentLabel(offer) }}</strong>
+              <strong>{{ tr(category(offer)) }} · {{ areaLabel(offer) }} · {{ rentLabel(offer) }}</strong>
               <small
-                >{{ candidate.covers ? 'Pin inside outline' : candidate.distance + ' m away' }} ·
-                {{ offer.resolution?.candidates.length }} possible buildings</small
+                >{{ candidate.covers ? tr('Pin inside outline') : candidate.distance + tr(' m away') }} ·
+                {{ offer.resolution?.candidates.length }} {{ tr('possible buildings') }}</small
               >
               <button @click="rentals.inspect(offer, candidate.building_id)">
-                Review {{ portalName(offer.source) }} listing →
+                {{ tr('Review') }} {{ portalName(offer.source) }} {{ tr('listing →') }}
               </button>
             </article>
           </details>
@@ -79,24 +79,24 @@
           />
           <template v-if="!area">
             <section v-if="!rentals.sale && rentals.showAdresLocations && cadastralBuilding" class="offers">
-              <strong>Confirmed rentals ({{ cards.length }})</strong>
-              <small v-if="!cards.length">No confirmed offers in the current filters.</small>
+              <strong>{{ tr('Confirmed rentals (') }}{{ cards.length }})</strong>
+              <small v-if="!cards.length">{{ tr('No confirmed offers in the current filters.') }}</small>
               <article v-for="o in cards" :key="o.source + ':' + o.offer_id">
                 <button
                   v-if="o.resolution?.unit_id && !panel?.unit"
                   @click="panel?.choose(o.resolution.unit_id)"
                 >
-                  Open unit {{ o.resolution.unit_id }} →
+                  {{ tr('Open unit') }} {{ o.resolution.unit_id }} →
                 </button>
-                <small v-if="!o.resolution?.unit_id">Building only</small>
-                <b>{{ rentLabel(o) }} · Listed {{ areaLabel(o) }}</b>
-                <small>{{ category(o) }} · VAT {{ o.vat || 'unknown' }}</small>
+                <small v-if="!o.resolution?.unit_id">{{ tr('Building only') }}</small>
+                <b>{{ rentLabel(o) }} {{ tr('· Listed') }} {{ areaLabel(o) }}</b>
+                <small>{{ tr(category(o)) }} {{ tr('· VAT') }} {{ tr(o.vat || 'unknown') }}</small>
                 <a :href="addressLink(o.url)" target="_blank" rel="noopener noreferrer"
                   >{{ portalName(o.source) }} ↗</a
                 >
-                <small v-if="o.scraped_at">Seen {{ sofiaDate(o.scraped_at) }}</small>
+                <small v-if="o.scraped_at">{{ tr('Seen') }} {{ sofiaDate(o.scraped_at) }}</small>
                 <details>
-                  <summary>Rent history</summary>
+                  <summary>{{ tr('Rent history') }}</summary>
                   <p v-for="h in o.history" :key="h.observed_at">
                     {{ sofiaDate(h.observed_at) }} · {{ rentLabel(h) }}
                   </p>
@@ -112,9 +112,9 @@
             </button>
           </template>
           <template v-else>
-            <p v-if="!nearby.length">No places nearby. Try enabling more layers in the sidebar.</p>
+            <p v-if="!nearby.length">{{ tr('No places nearby. Try enabling more layers in the sidebar.') }}</p>
             <template v-else>
-              <p>Nearest places and offers from visible layers. Pin locations may be approximate.</p>
+              <p>{{ tr('Nearest places and offers from visible layers. Pin locations may be approximate.') }}</p>
               <button
                 v-for="(place, i) in nearby.slice(0, 12)"
                 :key="i"
@@ -122,7 +122,7 @@
                 @click="map.easeTo({ center: [place.lng, place.lat], zoom: 17 })"
               >
                 <span>{{ place.label }}</span
-                ><b>{{ Math.round(place.metres) }} m</b>
+                ><b>{{ Math.round(place.metres) }} {{ tr('m') }}</b>
               </button>
             </template>
           </template>
@@ -132,13 +132,14 @@
     <footer>
       <span>{{ t('cadastre.sourceLabel') }}</span>
       <button v-if="selected" @click="clear()">
-        <span class="material-symbols-outlined">close</span> Clear selection
+        <span class="material-symbols-outlined">close</span> {{ tr('Clear selection') }}
       </button>
     </footer>
   </section>
 </template>
 
 <script setup lang="ts">
+import { tr } from '@/language'
 import MapLoader from '@/components/ui/MapLoader.vue'
 import { computed, watch, onBeforeUnmount, ref, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -240,7 +241,7 @@ async function openBuilding(target: Location & { building_id: string }, version:
   clear(false);
   const task = new AbortController();
   navigation = task;
-  navigationStatus.value = 'Opening building…';
+  navigationStatus.value = tr('Opening building…');
   try {
     const key = { building_id: target.building_id, version };
     const detail = await getCadastralBuilding(key, AbortSignal.any([task.signal, AbortSignal.timeout(10000)]));
@@ -257,7 +258,7 @@ async function openBuilding(target: Location & { building_id: string }, version:
     navigationStatus.value = '';
   } catch {
     if (!task.signal.aborted)
-      navigationStatus.value = 'Property unavailable. Refresh the listings and try again.';
+      navigationStatus.value = tr('Property unavailable. Refresh the listings and try again.');
   }
 }
 async function showPin() {
@@ -266,14 +267,14 @@ async function showPin() {
   picker.district();
   // The area endpoint only accepts records with no stored coordinates.
   if (o?.hiddenPin) {
-    navigationStatus.value = 'Portal pin hidden · ' + o.hiddenPin;
+    navigationStatus.value = tr('Portal pin hidden · ') + tr(o.hiddenPin);
     return;
   }
   if (rentals.sale && o?.lat == null) return;
   if (o?.source && o.lat == null) {
     const task = new AbortController();
     navigation = task;
-    navigationStatus.value = 'Finding neighborhood…';
+    navigationStatus.value = tr('Finding neighborhood…');
     try {
       const result = await getRentalArea(
         o.source,
@@ -300,12 +301,12 @@ async function showPin() {
         },
       });
       navigationStatus.value =
-        'SofiaPlan · ' +
-        (result.features.every((f) => f.properties.exact) ? 'Neighborhood only' : 'Wider search area') +
+        tr('SofiaPlan · ') +
+        (result.features.every((f) => f.properties.exact) ? tr('Neighborhood only') : tr('Wider search area')) +
         ' · ' +
         result.features.map((f) => f.properties.label).join(', ');
     } catch {
-      if (!task.signal.aborted) navigationStatus.value = 'No neighborhood outline available.';
+      if (!task.signal.aborted) navigationStatus.value = tr('No neighborhood outline available.');
     }
     return;
   }
@@ -327,10 +328,10 @@ const nearby = computed(() => {
 });
 const message = computed(() => {
   if (navigationStatus.value) return navigationStatus.value;
-  if (zoom.value < minimumZoom) return 'Search for an address or zoom in to see buildings.';
+  if (zoom.value < minimumZoom) return tr('Search for an address or zoom in to see buildings.');
   return missed.value
-    ? 'No footprint at that point. Try a highlighted building.'
-    : 'Tap a highlighted building to inspect it.';
+    ? tr('No footprint at that point. Try a highlighted building.')
+    : tr('Tap a highlighted building to inspect it.');
 });
 function focus(showArea: boolean) {
   if (!selected.value) return;

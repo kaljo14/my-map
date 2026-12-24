@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr, regionalLocale } from '@/language'
 import AppSelect from '@/components/ui/AppSelect.vue'
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { addressLink, areaLabel, portalName, rentLabel, sofiaDate, type AddressOffer, type Portal } from '@/api/adresLocations'
@@ -61,31 +62,31 @@ onBeforeUnmount(cancel)
 
 function difference(rate: number, median: number) {
   const change = 100 * (rate / median - 1)
-  if (Math.abs(change) < 0.05) return 'At median'
-  return Math.abs(change).toFixed(1) + '% ' + (change > 0 ? 'above' : 'below') + ' median'
+  if (Math.abs(change) < 0.05) return tr('At median')
+  return Math.abs(change).toFixed(1) + '% ' + (change > 0 ? tr('above') : tr('below')) + tr(' median')
 }
 function rate(n: number) {
-  return '€' + n.toLocaleString(undefined, { maximumFractionDigits: 2 }) + '/m²' + (props.sale ? '' : '/mo')
+  return '€' + n.toLocaleString(regionalLocale.value, { maximumFractionDigits: 2 }) + tr('/m²') + (props.sale ? '' : tr('/mo'))
 }
 </script>
 
 <template>
   <details class="comparables" @toggle="open = ($event.target as HTMLDetailsElement).open">
-    <summary>Compare asking prices per m²</summary>
+    <summary>{{ tr('Compare asking prices per m²') }}</summary>
     <div v-if="open" class="filters">
-      <AppSelect v-model="band" aria-label="Comparable area range"
-        :options="[10, 20, 30].map(pct => ({ value: String(pct), label: 'Area ±' + pct + '%' }))" />
-      <AppSelect v-model="source" aria-label="Comparable listing portal"
+      <AppSelect v-model="band" :aria-label="tr('Comparable area range')"
+        :options="[10, 20, 30].map(pct => ({ value: String(pct), label: tr('Area ±') + pct + '%' }))" />
+      <AppSelect v-model="source" :aria-label="tr('Comparable listing portal')"
         :options="[{ value: '', label: 'All portals' }, ...portals.map(value => ({ value, label: portalName(value) }))]" />
     </div>
     <template v-if="comparison">
-      <p>{{ comparison.district }} · {{ comparison.category }} · VAT {{ comparison.vat }}</p>
-      <p>Fixed EUR asks · {{ comparison.area }} m² ±{{ band }}% · {{ comparison.sample }} comparable offers</p>
-      <p>This offer · <b>{{ rate(comparison.rate) }}</b></p>
-      <p v-if="comparison.median != null">Median · <b>{{ rate(comparison.median) }}</b><br>
+      <p>{{ comparison.district }} · {{ tr(comparison.category) }} {{ tr('· VAT') }} {{ tr(comparison.vat || 'unknown') }}</p>
+      <p>{{ tr('Fixed EUR asks ·') }} {{ comparison.area }} {{ tr('m² ±') }}{{ band }}% · {{ comparison.sample }} {{ tr('comparable offers') }}</p>
+      <p>{{ tr('This offer ·') }} <b>{{ rate(comparison.rate) }}</b></p>
+      <p v-if="comparison.median != null">{{ tr('Median ·') }} <b>{{ rate(comparison.median) }}</b><br>
         {{ difference(comparison.rate, comparison.median) }}</p>
-      <p v-else>At least 10 comparable offers are needed for a median.</p>
-      <small v-if="comparison.latest">Latest observation · {{ sofiaDate(comparison.latest) }} Sofia</small>
+      <p v-else>{{ tr('At least 10 comparable offers are needed for a median.') }}</p>
+      <small v-if="comparison.latest">{{ tr('Latest observation ·') }} {{ sofiaDate(comparison.latest) }} {{ tr('Sofia') }}</small>
       <ul v-if="page?.offers.length">
         <li v-for="peer in page.offers" :key="key(peer)">
           <a v-if="addressLink(peer.url)" :href="addressLink(peer.url)" target="_blank" rel="noopener noreferrer">
@@ -93,14 +94,14 @@ function rate(n: number) {
           </a>
           <span v-else>{{ portalName(peer.source) }} #{{ peer.offer_id }}</span>
           <span>{{ areaLabel(peer) }} · {{ rentLabel(peer, sale) }} · {{ rate(peer.price_per_sqm!) }}</span>
-          <small v-if="peer.scraped_at">{{ sofiaDate(peer.scraped_at) }} Sofia</small>
+          <small v-if="peer.scraped_at">{{ sofiaDate(peer.scraped_at) }} {{ tr('Sofia') }}</small>
         </li>
       </ul>
     </template>
-    <p v-else-if="page">Comparison needs an active, recently observed offer with district, property type, fixed EUR ask and single area.</p>
+    <p v-else-if="page">{{ tr('Comparison needs an active, recently observed offer with district, property type, fixed EUR ask and single area.') }}</p>
     <MapLoader v-if="loading" variant="inline" :label="$t('loading.listings')" />
-    <p v-else-if="error" role="status">Comparison unavailable. <button @click="load(!!page?.next_offer)">Retry</button></p>
-    <button v-else-if="page?.next_offer" @click="load(true)">Show more comparable offers</button>
+    <p v-else-if="error" role="status">{{ tr('Comparison unavailable.') }} <button @click="load(!!page?.next_offer)">{{ tr('Retry') }}</button></p>
+    <button v-else-if="page?.next_offer" @click="load(true)">{{ tr('Show more comparable offers') }}</button>
   </details>
 </template>
 

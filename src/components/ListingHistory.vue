@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/language'
 import { areaLabel, rentLabel, sofiaDate, type RentPoint } from '@/api/adresLocations'
 import MapLoader from '@/components/ui/MapLoader.vue'
 
@@ -11,20 +12,20 @@ function expand(event: Event) {
 
 <template>
   <details @toggle="expand">
-    <summary>{{ label }}</summary>
+    <summary>{{ tr(label) }}</summary>
     <div v-for="point in history" :key="point.observed_at + ':' + point.baseline">
-      <time :datetime="point.observed_at">{{ sofiaDate(point.observed_at) }} {{ point.baseline ? '· Snapshot' : '' }}</time>
+      <time :datetime="point.observed_at">{{ sofiaDate(point.observed_at) }} {{ point.baseline ? tr('· Snapshot') : '' }}</time>
       <span>{{ rentLabel(point, sale) }}
         <template v-if="point.area_sqm"> · {{ areaLabel(point) }}</template>
-        <template v-if="point.price_per_sqm != null"> · €{{ point.price_per_sqm }}/m²</template>
-        <template v-if="point.vat && point.vat !== 'unknown'"> · VAT {{ point.vat }}</template>
+        <template v-if="point.price_per_sqm != null"> · €{{ point.price_per_sqm }}{{ tr('/m²') }}</template>
+        <template v-if="point.vat && point.vat !== 'unknown'"> {{ tr('· VAT') }} {{ tr(point.vat) }}</template>
       </span>
     </div>
-    <small v-if="history">{{ history.length ? 'First observations and changes · Sofia time' : 'No price history recorded.' }}</small>
+    <small v-if="history">{{ history.length ? tr('First observations and changes · Sofia time') : tr('No price history recorded.') }}</small>
     <MapLoader v-else-if="loading" variant="inline" :label="$t('loading.history')" />
     <template v-else>
-      <small v-if="error" role="status">Could not load price history.</small>
-      <button @click="emit('load')">{{ error ? 'Retry' : 'Load price history' }}</button>
+      <small v-if="error" role="status">{{ tr('Could not load price history.') }}</small>
+      <button @click="emit('load')">{{ error ? tr('Retry') : tr('Load price history') }}</button>
     </template>
   </details>
 </template>

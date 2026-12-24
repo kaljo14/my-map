@@ -1,8 +1,8 @@
 <template>
-  <SidebarSection title="Food Access" :default-open="false" icon="local_grocery_store">
+  <SidebarSection :title="tr('Food Access')" :default-open="false" icon="local_grocery_store">
     <div class="toggle-row-group">
       <ToggleRow
-        label="Grocery Chain Density"
+        :label="tr('Grocery Chain Density')"
         variant="sidebar"
         :model-value="store.foodDesert.showGroceryDesert"
         @toggle="store.toggleGroceryDesert()"
@@ -14,13 +14,12 @@
       <div v-if="store.foodDesert.showGroceryDesert" class="layer-description">
         <div class="legend-bar"></div>
         <div class="legend-labels">
-          <span>Underserved</span>
-          <span>Well served</span>
+          <span>{{ tr('Underserved') }}</span>
+          <span>{{ tr('Well served') }}</span>
         </div>
         <p>
-          Population per chain store within 3 km. Only the
-          <strong>Billa, Lidl, Kaufland, Fantastico</strong> locations from your database.
-          Red = many people per store (opportunity). Green = well served.
+          {{ tr('Population per chain store within 3 km. Only the') }}
+          <strong>{{ tr('Billa, Lidl, Kaufland, Fantastico') }}</strong> {{ tr('locations from your database. Red = many people per store (opportunity). Green = well served.') }}
         </p>
       </div>
     </div>
@@ -28,6 +27,7 @@
 </template>
 
 <script setup lang="ts">
+import { tr } from '@/language'
 import SidebarSection from '../SidebarSection.vue';
 import ToggleRow from '../../ui/ToggleRow.vue';
 import { useLayerStore } from '@/stores/layerStore';

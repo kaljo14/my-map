@@ -11,12 +11,13 @@
         @change="$emit('change', item.value)"
       />
       <span v-if="item.color" class="color-dot" :style="{ backgroundColor: item.color }"></span>
-      <span class="checkbox-label">{{ item.label }}</span>
+      <span class="checkbox-label">{{ tr(item.label) }}</span>
     </label>
   </div>
 </template>
 
 <script setup lang="ts">
+import { tr } from '@/language'
 export interface CheckboxItem {
   value: string;
   label: string;

@@ -1,6 +1,6 @@
 <template>
   <div class="comparison-panel">
-    <PanelHeader title="Location Comparison" @close="$emit('close')" />
+    <PanelHeader :title="tr('Location Comparison')" @close="$emit('close')" />
 
     <div class="panel-body">
       <!-- Pin cards -->
@@ -35,7 +35,7 @@
 
       <!-- Radar chart -->
       <div class="radar-section">
-        <h3 class="radar-title">Radar Overview</h3>
+        <h3 class="radar-title">{{ tr('Radar Overview') }}</h3>
         <div class="radar-wrapper">
           <svg class="radar-svg" viewBox="0 0 220 220" xmlns="http://www.w3.org/2000/svg">
             <!-- Grid pentagons -->
@@ -77,7 +77,7 @@
               font-size="9"
               text-anchor="middle"
               font-family="system-ui, sans-serif"
-            >{{ label }}</text>
+            >{{ tr(label) }}</text>
           </svg>
         </div>
 
@@ -94,6 +94,7 @@
 </template>
 
 <script setup lang="ts">
+import { tr } from '@/language'
 import type { ComparisonPin } from '@/composables/useLocationComparison';
 import { useLocationComparison } from '@/composables/useLocationComparison';
 import MetricBar from '@/components/ui/MetricBar.vue';
@@ -128,11 +129,11 @@ function pinFill(idx: number): string {
 function getMetricRows(pin: ComparisonPin) {
   const m = getPinMetrics(pin);
   return [
-    { label: 'Foot Traffic',     value: m.footTraffic },
-    { label: 'Low Competition',  value: m.lowCompetition },
-    { label: 'Transit Access',   value: m.transitAccess },
-    { label: 'Demographics Fit', value: m.demographicsFit },
-    { label: 'Rent Value',       value: m.rentValue },
+    { label: tr('Foot Traffic'),     value: m.footTraffic },
+    { label: tr('Low Competition'),  value: m.lowCompetition },
+    { label: tr('Transit Access'),   value: m.transitAccess },
+    { label: tr('Demographics Fit'), value: m.demographicsFit },
+    { label: tr('Rent Value'),       value: m.rentValue },
   ];
 }
 

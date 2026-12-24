@@ -1,3 +1,4 @@
+import { tr } from '@/language'
 import { watch, createApp, onBeforeUnmount } from 'vue';
 import maplibregl from 'maplibre-gl';
 import type { Map as MapLibreMap } from 'maplibre-gl';
@@ -77,7 +78,7 @@ export function useMapMarkers(
         activeShopPopup?.remove();
         activeShopPopup = new maplibregl.Popup()
           .setLngLat([shop.lng, shop.lat])
-          .setHTML(`<div class="popup-content"><h3 class="popup-title">${shop.name}</h3><div class="popup-info"><div class="info-row"><strong>Added:</strong> ${new Date(shop.timestamp).toLocaleDateString()}</div></div></div>`)
+          .setHTML(`<div class="popup-content"><h3 class="popup-title">${shop.name}</h3><div class="popup-info"><div class="info-row"><strong>${tr('Added:')}</strong> ${new Date(shop.timestamp).toLocaleDateString()}</div></div></div>`)
           .addTo(map);
       });
       userShopMarkerCache.set(key, marker);

@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import { tr } from '@/language'
 import { computed, ref, watch } from 'vue'
 import {
+  category,
   listingPhotos,
   offerImages,
   type AddressOffer,
@@ -21,9 +23,9 @@ const failed = ref(new Set<string>())
 const detail = ref<string[]>([])
 const label = computed(
   () =>
-    [props.offer.property_type, props.offer.neighborhood]
+    [props.offer.property_type && tr(category(props.offer)), props.offer.neighborhood]
       .filter(Boolean)
-      .join(' · ') || 'Property',
+      .join(' · ') || tr('Property'),
 )
 const catalogue = computed(() => offerImages(props.offer))
 const photos = computed(() => {
@@ -131,7 +133,7 @@ function swipe(event: TouchEvent) {
       :is="thumbnail && !interactive ? 'span' : 'button'"
       class="preview"
       :aria-label="
-        thumbnail && !interactive ? undefined : 'Open photos of ' + label
+        thumbnail && !interactive ? undefined : tr('Open photos of ') + label
       "
       @click="(!thumbnail || interactive) && open()"
     >
@@ -148,14 +150,14 @@ function swipe(event: TouchEvent) {
       <span
         v-if="loading || (showCount && (count > 1 || !thumbnail))"
         class="badge"
-        >{{ loading ? 'Loading…' : index + 1 + ' / ' + count }}</span
+        >{{ loading ? tr('Loading…') : index + 1 + ' / ' + count }}</span
       >
     </component>
     <template v-if="!thumbnail && count > 1">
-      <button class="prev" aria-label="Previous photo" @click="move(-1)">
+      <button class="prev" :aria-label="tr('Previous photo')" @click="move(-1)">
         ‹
       </button>
-      <button class="next" aria-label="Next photo" @click="move(1)">›</button>
+      <button class="next" :aria-label="tr('Next photo')" @click="move(1)">›</button>
     </template>
   </span>
   <button
@@ -163,7 +165,7 @@ function swipe(event: TouchEvent) {
     class="find-photos"
     @click="open"
   >
-    View photos
+    {{ tr('View photos') }}
   </button>
   <Teleport v-if="!thumbnail || interactive" to="body">
     <dialog
@@ -178,8 +180,8 @@ function swipe(event: TouchEvent) {
     >
       <template v-if="expanded">
         <header>
-          <span>{{ label }}</span
-          ><button aria-label="Close photos" autofocus @click="viewer?.close()">
+          <span>{{ tr(label) }}</span
+          ><button :aria-label="tr('Close photos')" autofocus @click="viewer?.close()">
             ×
           </button>
         </header>
@@ -197,13 +199,13 @@ function swipe(event: TouchEvent) {
             @error="broken"
           />
           <span v-else>{{
-            loading ? 'Loading photos…' : 'Photos unavailable'
+            loading ? tr('Loading photos…') : tr('Photos unavailable')
           }}</span>
           <template v-if="count > 1">
-            <button class="prev" aria-label="Previous photo" @click="move(-1)">
+            <button class="prev" :aria-label="tr('Previous photo')" @click="move(-1)">
               ‹
             </button>
-            <button class="next" aria-label="Next photo" @click="move(1)">
+            <button class="next" :aria-label="tr('Next photo')" @click="move(1)">
               ›
             </button>
           </template>
@@ -211,17 +213,17 @@ function swipe(event: TouchEvent) {
         <footer aria-live="polite">
           {{
             loading
-              ? 'Loading gallery…'
+              ? tr('Loading gallery…')
               : count
                 ? index + 1 + ' / ' + count
                 : ''
           }}
         </footer>
-        <nav v-if="count > 1" aria-label="Choose a photo">
+        <nav v-if="count > 1" :aria-label="tr('Choose a photo')">
           <button
             v-for="(url, i) in photos"
             :key="url"
-            :aria-label="'Photo ' + (i + 1)"
+            :aria-label="tr('Photo ') + (i + 1)"
             :aria-current="index === i"
             @click="index = i"
           >

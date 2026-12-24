@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/language'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useLayerStore } from '@/stores/layerStore'
 import { districtBounds, listingDistricts } from '@/api/listingDistricts'
@@ -40,7 +41,7 @@ watch(selected, (name) => {
   const map = store.mapInstance
   const bounds = districtBounds(name)
   if (!map || !bounds) {
-    warning.value = 'No unique outline. Filtering by advertised name.'
+    warning.value = tr('No unique outline. Filtering by advertised name.')
     return
   }
   map.fitBounds(bounds, { padding: 24, maxZoom: 14, duration: 450 })
@@ -110,9 +111,9 @@ watch(
       const district = lookup.value.get(label)
       if (!district) {
         warning.value =
-          'No matching listings for ' +
+          tr('No matching listings for ') +
           label +
-          '. Try another area or search by name.'
+          tr('. Try another area or search by name.')
         return
       }
       warning.value = ''
@@ -122,7 +123,7 @@ watch(
     if (map.isStyleLoaded() || map.getSource('adres-locations')) mount()
     function tileError(e: { sourceId?: string }) {
       if (e.sourceId === id)
-        warning.value = 'Boundaries unavailable. Search by name instead.'
+        warning.value = tr('Boundaries unavailable. Search by name instead.')
     }
     map.on('error', tileError)
     map.on('style.load', mount)
@@ -150,43 +151,42 @@ watch(
       :aria-pressed="picking"
       @click="togglePicker"
     >
-      {{ picking ? 'Cancel' : 'Pick on map' }}
+      {{ picking ? tr('Cancel') : tr('Pick on map') }}
     </button>
   </div>
   <p v-if="warning || picking" role="status">
-    {{ warning || 'Click inside a neighborhood to filter listings.' }}
+    {{ warning || tr('Click inside a neighborhood to filter listings.') }}
   </p>
   <details v-if="selected && layer.sale">
-    <summary>Explore access, zoning and flood risk</summary>
+    <summary>{{ tr('Explore access, zoning and flood risk') }}</summary>
     <div class="overlays">
       <button
         :aria-pressed="store.sofiaPlan.showMetroCatchments"
         @click="store.toggleMetroCatchments()"
       >
-        Metro access
+        {{ tr('Metro access') }}
       </button>
       <button
         :aria-pressed="store.sofiaPlan.showZoning"
         @click="store.toggleZoning()"
       >
-        Zoning
+        {{ tr('Zoning') }}
       </button>
       <button
         :aria-pressed="store.sofiaPlan.showDevelopmentPotential"
         @click="store.toggleDevelopmentPotential()"
       >
-        Development potential
+        {{ tr('Development potential') }}
       </button>
       <button
         :aria-pressed="store.sofiaPlan.showFloodRiskHigh"
         @click="store.toggleFloodRiskHigh()"
       >
-        High probability flooding
+        {{ tr('High probability flooding') }}
       </button>
     </div>
     <small
-      >SofiaPlan layers cover the map. A blank area can mean missing data. Check
-      the exact building before drawing conclusions.</small
+      >{{ tr('SofiaPlan layers cover the map. A blank area can mean missing data. Check the exact building before drawing conclusions.') }}</small
     >
   </details>
 </template>

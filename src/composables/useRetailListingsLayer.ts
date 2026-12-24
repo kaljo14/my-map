@@ -1,3 +1,4 @@
+import { tr } from '@/language'
 import { pickingBuilding } from './buildingPicker';
 import { ref } from 'vue';
 import maplibregl, { type Map as MapLibreMap } from 'maplibre-gl';
@@ -41,18 +42,18 @@ export function useRetailListingsLayer() {
 
     function formatSize(sqm: number | null): string {
         if (!sqm) return '';
-        return `${sqm.toLocaleString()} m\u00B2`;
+        return `${sqm.toLocaleString()}${tr(' m²')}`;
     }
 
     function formatPrice(eur: number | null): string {
         if (!eur) return '';
-        return `\u20AC${eur.toLocaleString()}/mo`;
+        return `\u20AC${eur.toLocaleString()}${tr('/mo')}`;
     }
 
     function buildPopupHTML(props: Record<string, any>): string {
         const badge = props.is_exact
-            ? '<span style="display:inline-block;padding:2px 8px;border-radius:4px;font-size:0.7rem;font-weight:600;background:rgba(13,148,136,0.15);color:#0d9488">Exact</span>'
-            : '<span style="display:inline-block;padding:2px 8px;border-radius:4px;font-size:0.7rem;font-weight:600;background:rgba(245,158,11,0.15);color:#d97706">Approximate</span>';
+            ? `<span style="display:inline-block;padding:2px 8px;border-radius:4px;font-size:0.7rem;font-weight:600;background:rgba(13,148,136,0.15);color:#0d9488">${tr('Exact')}</span>`
+            : `<span style="display:inline-block;padding:2px 8px;border-radius:4px;font-size:0.7rem;font-weight:600;background:rgba(245,158,11,0.15);color:#d97706">${tr('Approximate')}</span>`;
 
         const parts: string[] = [
             `<div style="font-family:system-ui;min-width:200px;max-width:300px">`,
@@ -61,13 +62,13 @@ export function useRetailListingsLayer() {
         ];
 
         if (props.address) {
-            parts.push(`<p style="margin:8px 0 0;font-size:0.85rem;color:#4a4030"><strong>Address:</strong> ${props.address}</p>`);
+            parts.push(`<p style="margin:8px 0 0;font-size:0.85rem;color:#4a4030"><strong>${tr('Address:')}</strong> ${props.address}</p>`);
         }
         if (props.size_sqm) {
-            parts.push(`<p style="margin:4px 0 0;font-size:0.85rem;color:#4a4030"><strong>Size:</strong> ${formatSize(props.size_sqm)}</p>`);
+            parts.push(`<p style="margin:4px 0 0;font-size:0.85rem;color:#4a4030"><strong>${tr('Size:')}</strong> ${formatSize(props.size_sqm)}</p>`);
         }
         if (props.price_eur) {
-            parts.push(`<p style="margin:4px 0 0;font-size:0.85rem;color:#4a4030"><strong>Price:</strong> ${formatPrice(props.price_eur)}</p>`);
+            parts.push(`<p style="margin:4px 0 0;font-size:0.85rem;color:#4a4030"><strong>${tr('Price:')}</strong> ${formatPrice(props.price_eur)}</p>`);
         }
 
         // Action links row
@@ -75,7 +76,7 @@ export function useRetailListingsLayer() {
         const actions: string[] = [];
 
         if (props.listing_url) {
-            actions.push(`<a href="${props.listing_url}" target="_blank" rel="noopener" style="${linkStyle}">View Listing &rarr;</a>`);
+            actions.push(`<a href="${props.listing_url}" target="_blank" rel="noopener" style="${linkStyle}">${tr('View Listing &rarr;')}</a>`);
         }
 
         if (props.google_maps_url) {

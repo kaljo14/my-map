@@ -1,3 +1,4 @@
+import { tr } from '@/language'
 import { ref } from 'vue';
 import maplibregl, { type Map as MapLibreMap } from 'maplibre-gl';
 import TilesAPI from '@/api/tiles';
@@ -70,9 +71,9 @@ export function useFootTrafficLayer() {
                 .setHTML(popupWrap(`
                     ${popupHeader('directions_walk', 'Predicted Foot Traffic')}
                     <div style="display:flex;flex-direction:column;gap:6px;font-size:13px">
-                        <div><strong>Est. pedestrians/hr:</strong> ${hourly.toLocaleString()}</div>
-                        <div><strong>Integration:</strong> ${integration.toFixed(2)}</div>
-                        <div><strong>Neighborhood:</strong> ${neighborhood}</div>
+                        <div><strong>${tr('Est. pedestrians/hr:')}</strong> ${hourly.toLocaleString()}</div>
+                        <div><strong>${tr('Integration:')}</strong> ${integration.toFixed(2)}</div>
+                        <div><strong>${tr('Neighborhood:')}</strong> ${neighborhood}</div>
                     </div>
                     ${gradientBar(LEGEND_CSS, ['0', '10', '30', '60', '100'])}
                 `))

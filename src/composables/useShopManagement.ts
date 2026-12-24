@@ -1,3 +1,4 @@
+import { tr } from '@/language'
 import { ref } from 'vue';
 import PlacesAPI, { type Place } from '@/api/places';
 
@@ -58,7 +59,7 @@ export function useShopManagement(fetchPlaces: () => Promise<void>) {
             await fetchPlaces();
         } catch (error) {
             console.error("Failed to save place:", error);
-            alert("Failed to save. Please try again.");
+            alert(tr("Failed to save. Please try again."));
             return;
         }
 
@@ -73,7 +74,7 @@ export function useShopManagement(fetchPlaces: () => Promise<void>) {
 
     const editBarbershop = (shop: Place) => {
         activeEditMenu.value = null;
-        alert(`Edit functionality for ${shop.name} will be implemented soon!`);
+        alert(`${tr('Edit functionality for')} ${shop.name} ${tr('will be implemented soon!')}`);
     };
 
     const confirmDelete = (shop: Place) => {
@@ -97,7 +98,7 @@ export function useShopManagement(fetchPlaces: () => Promise<void>) {
             shopToDelete.value = null;
         } catch (error) {
             console.error('Failed to delete place:', error);
-            alert('Failed to delete. Please try again.');
+            alert(tr('Failed to delete. Please try again.'));
         }
     };
 

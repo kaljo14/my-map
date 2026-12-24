@@ -1,11 +1,12 @@
 <template>
   <div class="stat-item" :class="{ 'is-inline': inline }">
     <span class="stat-value"><slot /></span>
-    <span v-if="label" class="stat-label">{{ label }}</span>
+    <span v-if="label" class="stat-label">{{ tr(label) }}</span>
   </div>
 </template>
 
 <script setup lang="ts">
+import { tr } from '@/language'
 withDefaults(defineProps<{
   label?: string
   inline?: boolean

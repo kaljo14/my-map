@@ -1,19 +1,19 @@
 <template>
   <div class="area-panel">
-    <PanelHeader icon="hexagon" title="Area Analysis" close-title="Clear selection" @close="$emit('clear')" />
+    <PanelHeader icon="hexagon" :title="tr('Area Analysis')" close-title="Clear selection" @close="$emit('clear')" />
 
     <!-- Summary bar -->
     <div class="summary-bar">
-      <StatItem class="summary-stat" label="places in area">{{ totalCount }}</StatItem>
-      <StatItem v-if="categoriesWithData.length > 0" class="summary-stat" label="categories">{{ categoriesWithData.length }}</StatItem>
-      <StatItem v-if="overallAvgRating > 0" class="summary-stat" label="avg rating"><span class="material-symbols-outlined" style="font-size:12px;vertical-align:middle;line-height:1">star</span> {{ overallAvgRating.toFixed(1) }}</StatItem>
+      <StatItem class="summary-stat" :label="tr('places in area')">{{ totalCount }}</StatItem>
+      <StatItem v-if="categoriesWithData.length > 0" class="summary-stat" :label="tr('categories')">{{ categoriesWithData.length }}</StatItem>
+      <StatItem v-if="overallAvgRating > 0" class="summary-stat" :label="tr('avg rating')"><span class="material-symbols-outlined" style="font-size:12px;vertical-align:middle;line-height:1">star</span> {{ overallAvgRating.toFixed(1) }}</StatItem>
     </div>
 
     <!-- Empty state -->
     <div v-if="totalCount === 0" class="empty-state">
       <span class="material-symbols-outlined empty-icon">hexagon</span>
-      <p>No visible places found in the selected area.</p>
-      <p class="empty-hint">Open Layers to show more places.</p>
+      <p>{{ tr('No visible places found in the selected area.') }}</p>
+      <p class="empty-hint">{{ tr('Open Layers to show more places.') }}</p>
     </div>
 
     <!-- Category breakdown -->
@@ -28,12 +28,13 @@
 
     <!-- Footer -->
     <div class="panel-footer">
-      <button class="clear-btn" @click="$emit('clear')"><span class="material-symbols-outlined" style="font-size:16px;line-height:1">close</span> Clear Selection</button>
+      <button class="clear-btn" @click="$emit('clear')"><span class="material-symbols-outlined" style="font-size:16px;line-height:1">close</span> {{ tr('Clear Selection') }}</button>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import { tr } from '@/language'
 import { computed } from 'vue';
 import type { Place } from '@/api/places';
 import CategoryCard from './CategoryCard.vue';

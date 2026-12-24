@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/language'
 import AppSelect from '@/components/ui/AppSelect.vue'
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { fetchHistory, type HistoricalRate } from '@/api/monitor'
@@ -55,14 +56,14 @@ const lines = computed(() => values.value.map(row => {
 <template>
   <div class="history">
     <button v-if="state !== 'ready'" :disabled="state === 'loading'" @click="load">
-      {{ state === 'loading' ? 'Loading…' : state === 'failed' ? 'Retry comparison' : 'Compare historical snapshots' }} · {{ source ? portalName(source) : 'All portals' }}
+      {{ state === 'loading' ? tr('Loading…') : state === 'failed' ? tr('Retry comparison') : tr('Compare historical snapshots') }} · {{ source ? portalName(source) : tr('All portals') }}
     </button>
     <template v-else>
-      <label>{{ source ? portalName(source) : 'All portals' }} ·
-        <AppSelect v-model="metric" aria-label="Historical metric"
-          :options="[{ value: 'median', label: 'Median ' + (sale ? '€/m²' : '€/m²/month') }, { value: 'active', label: 'Active listings' }]" />
+      <label>{{ source ? portalName(source) : tr('All portals') }} ·
+        <AppSelect v-model="metric" :aria-label="tr('Historical metric')"
+          :options="[{ value: 'median', label: tr('Median ') + (sale ? tr('€/m²') : tr('€/m²/month')) }, { value: 'active', label: tr('Active listings') }]" />
       </label>
-      <p v-if="!values.flat().some(v => v != null)">No usable snapshots for this selection.</p>
+      <p v-if="!values.flat().some(v => v != null)">{{ tr('No usable snapshots for this selection.') }}</p>
       <template v-else>
         <svg viewBox="0 0 600 155" aria-hidden="true">
           <path d="M12,145H588" stroke="var(--line)" />
@@ -73,13 +74,13 @@ const lines = computed(() => values.value.map(row => {
             <circle v-if="line.points[index]?.y != null" :cx="x(index)" :cy="line.points[index]?.y ?? undefined" r="4" :fill="colors[i]" />
           </g>
         </svg>
-        <label>Inspect {{ dates[index] }} · scale 0–{{ peak.toLocaleString() }}
+        <label>{{ tr('Inspect') }} {{ dates[index] }} {{ tr('· scale 0–') }}{{ peak.toLocaleString() }}
           <input type="range" min="0" :max="dates.length - 1" v-model.number="index" :aria-valuetext="dates[index]" />
         </label>
         <p v-for="(s,i) in series" :key="s.name">
-          <b :style="{color:colors[i]}">{{ s.name }}</b> · {{ values[i]?.[index]?.toLocaleString() ?? 'No data' }}
-          <span v-if="metric === 'median' && s.rows[index]?.n"> · {{ s.rows[index]?.n }} priced
-            <template v-if="(s.rows[index]?.n ?? 0) < 10"> · Small sample</template>
+          <b :style="{color:colors[i]}">{{ s.name }}</b> · {{ values[i]?.[index]?.toLocaleString() ?? tr('No data') }}
+          <span v-if="metric === 'median' && s.rows[index]?.n"> · {{ s.rows[index]?.n }} {{ tr('priced') }}
+            <template v-if="(s.rows[index]?.n ?? 0) < 10"> {{ tr('· Small sample') }}</template>
           </span>
         </p>
       </template>

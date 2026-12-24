@@ -11,75 +11,75 @@
 
     <div class="form-fields">
       <div class="form-group">
-        <label for="listing-title">Title <span class="required">*</span></label>
+        <label for="listing-title">{{ tr('Title') }} <span class="required">*</span></label>
         <input
           id="listing-title"
           v-model="form.title"
           type="text"
-          placeholder="e.g. Retail space on Vitosha Blvd"
+          :placeholder="tr('e.g. Retail space on Vitosha Blvd')"
           class="modal-input"
           required
         />
       </div>
 
       <div class="form-group">
-        <label for="listing-address">Address</label>
+        <label for="listing-address">{{ tr('Address') }}</label>
         <input
           id="listing-address"
           v-model="form.address"
           type="text"
-          placeholder="e.g. ul. Vitosha 42"
+          :placeholder="tr('e.g. ul. Vitosha 42')"
           class="modal-input"
         />
       </div>
 
       <div class="form-row">
         <div class="form-group">
-          <label for="listing-size">Size m&sup2;</label>
+          <label for="listing-size">{{ tr('Size m²') }}</label>
           <input
             id="listing-size"
             v-model.number="form.size_sqm"
             type="number"
             min="0"
-            placeholder="e.g. 120"
+            :placeholder="tr('e.g. 120')"
             class="modal-input"
           />
         </div>
 
         <div class="form-group">
-          <label for="listing-price">Price &euro;/month</label>
+          <label for="listing-price">{{ tr('Price €/month') }}</label>
           <input
             id="listing-price"
             v-model.number="form.price_eur"
             type="number"
             min="0"
-            placeholder="e.g. 1500"
+            :placeholder="tr('e.g. 1500')"
             class="modal-input"
           />
         </div>
       </div>
 
       <div class="form-group">
-        <label for="listing-url">Listing URL</label>
+        <label for="listing-url">{{ tr('Listing URL') }}</label>
         <input
           id="listing-url"
           v-model="form.listing_url"
           type="url"
-          placeholder="https://..."
+          :placeholder="'https://...'"
           class="modal-input"
         />
       </div>
 
       <div class="form-group">
-        <label for="listing-gmaps">Google Maps Link</label>
+        <label for="listing-gmaps">{{ tr('Google Maps Link') }}</label>
         <input
           id="listing-gmaps"
           v-model="form.google_maps_url"
           type="url"
-          placeholder="https://maps.google.com/..."
+          :placeholder="'https://maps.google.com/...'"
           class="modal-input"
         />
-        <span class="form-hint">Paste a Google Maps link if you found the location there.</span>
+        <span class="form-hint">{{ tr('Paste a Google Maps link if you found the location there.') }}</span>
       </div>
 
       <div class="form-group checkbox-group">
@@ -89,9 +89,9 @@
             type="checkbox"
             class="modal-checkbox"
           />
-          <span>Exact location</span>
+          <span>{{ tr('Exact location') }}</span>
         </label>
-        <span class="form-hint">Uncheck if the pin is only neighborhood-level accurate.</span>
+        <span class="form-hint">{{ tr('Uncheck if the pin is only neighborhood-level accurate.') }}</span>
       </div>
     </div>
 
@@ -102,6 +102,7 @@
 </template>
 
 <script setup lang="ts">
+import { tr } from '@/language'
 import { reactive, watch } from 'vue';
 import BaseModal from '../ui/BaseModal.vue';
 

@@ -1,4 +1,5 @@
-import { ref, computed } from 'vue'
+import { lang, toggleLang } from '@/language'
+import { computed } from 'vue'
 
 const translations = {
   en: {
@@ -177,11 +178,11 @@ const translations = {
       steps: [
         {
           title: 'Задай филтри',
-          body: 'Отвори Rentals от слоевете на картата. Избери портал, вид имот, бюджет и минимална площ.',
+          body: 'Отвори „Наеми“ от слоевете на картата. Избери портал, вид имот, бюджет и минимална площ.',
         },
         {
           title: 'Разгледай района',
-          body: 'Избери обява и разгледай околните улици. В No pin ще откриеш имотите без точка на картата.',
+          body: 'Избери обява и разгледай околните улици. В „Без маркер“ ще откриеш имотите без точка на картата.',
         },
         {
           title: 'Провери наема',
@@ -208,13 +209,6 @@ const translations = {
 export type LandingTranslations = (typeof translations)['en']
 
 export function useLandingTranslations() {
-  const lang = ref<'en' | 'bg'>('en')
-
   const t = computed(() => translations[lang.value])
-
-  function toggleLang() {
-    lang.value = lang.value === 'en' ? 'bg' : 'en'
-  }
-
   return { lang, t, toggleLang }
 }

@@ -1,3 +1,4 @@
+import { tr } from '@/language'
 import { ref } from 'vue';
 import maplibregl, { type Map as MapLibreMap } from 'maplibre-gl';
 import TilesAPI from '@/api/tiles';
@@ -90,12 +91,12 @@ export function usePedestrianSensors() {
                             Sensor ${p.device_id}
                         </h3>
                         <div style="display:flex;flex-direction:column;gap:4px;font-size:13px">
-                            <div><strong>Total:</strong> ${total} pedestrians</div>
+                            <div><strong>${tr('Total:')}</strong> ${total} ${tr('pedestrians')}</div>
                             <div style="display:flex;gap:12px">
-                                <span>Left: ${left}</span>
-                                <span>Right: ${right}</span>
+                                <span>${tr('Left:')} ${left}</span>
+                                <span>${tr('Right:')} ${right}</span>
                             </div>
-                            <div style="color:#64748b;font-size:12px">${readings} readings</div>
+                            <div style="color:#64748b;font-size:12px">${readings} ${tr('readings')}</div>
                         </div>
                     </div>
                 `)

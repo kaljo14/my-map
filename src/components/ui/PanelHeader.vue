@@ -4,11 +4,12 @@
       <span v-if="icon" class="material-symbols-outlined header-icon">{{ icon }}</span>
       <span class="panel-title">{{ title }}</span>
     </div>
-    <button class="close-btn" :title="closeTitle" @click="emit('close')"><span class="material-symbols-outlined">close</span></button>
+    <button class="close-btn" :title="tr(closeTitle)" @click="emit('close')"><span class="material-symbols-outlined">close</span></button>
   </div>
 </template>
 
 <script setup lang="ts">
+import { tr } from '@/language'
 withDefaults(defineProps<{
   title: string
   icon?: string

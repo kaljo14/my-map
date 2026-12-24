@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createPropertyExpression, latest, validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
 register('./source-loader.mjs', import.meta.url);
+const { lang } = await import('../src/language.ts');
+lang.value = 'en';
 
 const { default: http } = await import('../src/api/httpClient.ts');
 const { useAdresLocationsLayer } = await import('../src/composables/useAdresLocationsLayer.ts');

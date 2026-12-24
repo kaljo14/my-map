@@ -1,3 +1,4 @@
+import { tr, regionalLocale } from '@/language'
 import { districtKey, districtMatches } from './districts';
 import { checkPortalListings, checkPortalPin } from './portalPins';
 import httpClient from './httpClient';
@@ -17,14 +18,14 @@ interface Terms {
 }
 
 export function rentLabel(o: Terms & { baseline?: boolean; lifecycle?: string }, sale = false) {
-    if (o.price_usd != null) return '$' + o.price_usd.toLocaleString() + (sale ? '' : '/mo');
-    if (o.price_eur == null && (o.baseline || o.lifecycle === 'historical')) return 'Price unknown';
-    return o.price_eur == null ? 'On request' : (o.price_from ? 'From ' : '') + '€' + o.price_eur.toLocaleString() + (sale ? '' : '/mo');
+    if (o.price_usd != null) return '$' + o.price_usd.toLocaleString(regionalLocale.value) + (sale ? '' : tr('/mo'));
+    if (o.price_eur == null && (o.baseline || o.lifecycle === 'historical')) return tr('Price unknown');
+    return o.price_eur == null ? tr('On request') : (o.price_from ? tr('From ') : '') + '€' + o.price_eur.toLocaleString(regionalLocale.value) + (sale ? '' : tr('/mo'));
 }
 
 export function areaLabel(o: Terms) {
     if (!o.area_sqm) return '';
-    return o.area_sqm + (o.area_max_sqm ? '–' + o.area_max_sqm : '') + ' m²';
+    return o.area_sqm + (o.area_max_sqm ? '–' + o.area_max_sqm : '') + tr(' m²');
 }
 
 export function category(o: Pick<AddressOffer, 'property_type'>) {
@@ -80,12 +81,12 @@ export interface Resolution {
 }
 export function locationLabel(r: Resolution) {
     switch (r.status) {
-        case 'building_confirmed': return 'Confirmed building';
-        case 'unit_confirmed': return 'Confirmed unit';
-        case 'needs_review': return r.candidates.length + (r.candidates.length === 1 ? ' possible building' : ' possible buildings');
-        case 'land': return 'Land · no building';
-        case 'unlocated': return 'Location unknown';
-        case 'approximate': return 'Approximate pin · no nearby match';
+        case 'building_confirmed': return tr('Confirmed building');
+        case 'unit_confirmed': return tr('Confirmed unit');
+        case 'needs_review': return r.candidates.length + (r.candidates.length === 1 ? tr(' possible building') : tr(' possible buildings'));
+        case 'land': return tr('Land · no building');
+        case 'unlocated': return tr('Location unknown');
+        case 'approximate': return tr('Approximate pin · no nearby match');
     }
 }
 // This shortlist is for the building overview only. Never assign these
@@ -256,7 +257,7 @@ export function rentChange(o: AddressOffer) {
     const percent = Math.abs(delta / previous.price_eur * 100);
     return {
         delta,
-        label: delta === 0 ? 'Unchanged' :
+        label: delta === 0 ? tr('Unchanged') :
             (delta > 0 ? '↑ ' : '↓ ') + (percent < 0.1 ? '<0.1' : percent.toFixed(1)) + '%',
         areaChanged: previous.area_sqm !== current.area_sqm || previous.area_max_sqm !== current.area_max_sqm,
         previous,
@@ -264,7 +265,7 @@ export function rentChange(o: AddressOffer) {
 }
 
 export function sofiaDate(value: string) {
-    return new Date(value).toLocaleString('en-GB', {
+    return new Date(value).toLocaleString(regionalLocale.value, {
         timeZone: 'Europe/Sofia', day: 'numeric', month: 'short', year: 'numeric',
         hour: '2-digit', minute: '2-digit',
     });

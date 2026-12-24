@@ -1,3 +1,4 @@
+import { tr } from '@/language'
 import type { Ref } from 'vue';
 import type { Map as MapLibreMap } from 'maplibre-gl';
 
@@ -11,13 +12,13 @@ export function gradientBar(css: string, labels: string[]): string {
     return `
         <div style="margin-top:10px;height:7px;border-radius:4px;background:${css}"></div>
         <div style="display:flex;justify-content:space-between;font-size:10px;color:#94a3b8;margin-top:3px">
-            ${labels.map(l => `<span>${l}</span>`).join('')}
+            ${labels.map(l => `<span>${tr(l)}</span>`).join('')}
         </div>`;
 }
 
 export function popupHeader(icon: string, title: string): string {
     return `<h3 style="margin:0 0 12px 0;border-bottom:1px solid #e2e8f0;padding-bottom:8px;font-size:15px;color:#1e293b">
-        <span class="material-symbols-outlined" style="font-size:15px;vertical-align:middle;margin-right:4px">${icon}</span>${title}
+        <span class="material-symbols-outlined" style="font-size:15px;vertical-align:middle;margin-right:4px">${icon}</span>${tr(title)}
     </h3>`;
 }
 

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/language'
 import { sofiaDate } from '@/api/adresLocations'
 import { changeLabel, eventType, labels, snapshotPrice, type Event } from '@/api/monitor'
 defineProps<{ event: Event; sale: boolean }>()
@@ -6,8 +7,8 @@ defineProps<{ event: Event; sale: boolean }>()
 
 <template>
   <section class="price-event" :data-kind="eventType(event)">
-    <time :datetime="event.at">{{ sofiaDate(event.at) }} · Sofia</time>
-    <strong>{{ labels[eventType(event)] }} {{ changeLabel(event) }}</strong>
+    <time :datetime="event.at">{{ sofiaDate(event.at) }} {{ tr('· Sofia') }}</time>
+    <strong>{{ tr(labels[eventType(event)]) }} {{ changeLabel(event) }}</strong>
     <span>{{ snapshotPrice(event.before, sale, '—') }} → {{ snapshotPrice(event.after, sale) }}</span>
   </section>
 </template>

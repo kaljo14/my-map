@@ -17,6 +17,7 @@
     "check:stack": "node local/check.mjs"
   },
   "dependencies": {
+    "@clerk/localizations": "^4.30.0",
     "@clerk/vue": "^2.0.7",
     "@deck.gl/core": "^9.2.11",
     "@deck.gl/layers": "^9.2.11",

@@ -2,6 +2,8 @@ import { register } from 'node:module';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 register('./source-loader.mjs', import.meta.url);
+const { lang } = await import('../src/language.ts');
+lang.value = 'en';
 
 const { rentChange, matchListings, possibleMatch, rentLabel, areaLabel, addressLink } = await import('../src/api/adresLocations.ts');
 

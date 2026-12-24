@@ -1,7 +1,7 @@
 <template>
   <SidebarSection ref="section" :default-open="true" :title="$t('analysis.settings.commercial')" icon="real_estate_agent">
     <ToggleRow
-      label="Rentals"
+      :label="tr('Rentals')"
       variant="sidebar"
       :model-value="store.adresLocations.showAdresLocations && !store.adresLocations.sale"
       @toggle="store.toggleAdresLocations()"
@@ -11,7 +11,7 @@
       </template>
     </ToggleRow>
     <ToggleRow
-      label="Properties for sale"
+      :label="tr('Properties for sale')"
       variant="sidebar"
       :model-value="store.adresLocations.showAdresLocations && store.adresLocations.sale"
       @toggle="store.toggleAdresLocations(true)"
@@ -19,7 +19,7 @@
       <template #icon><span class="material-symbols-outlined">apartment</span></template>
     </ToggleRow>
     <ToggleRow
-      label="Manual retail"
+      :label="tr('Manual retail')"
       variant="sidebar"
       :model-value="store.retailListings.showRetailListings"
       @toggle="store.toggleRetailListings()"
@@ -28,13 +28,14 @@
     </ToggleRow>
     <details ref="browse" v-if="layer.showAdresLocations" :key="String(layer.sale)"
       :open="layer.browsing" @toggle="layer.browsing = ($event.currentTarget as HTMLDetailsElement).open">
-      <summary>Browse {{ store.adresLocations.sale ? 'sales' : 'rentals' }}</summary>
+      <summary>{{ tr('Browse') }} {{ store.adresLocations.sale ? tr('sales') : tr('rentals') }}</summary>
       <AddressOffers />
     </details>
   </SidebarSection>
 </template>
 
 <script setup lang="ts">
+import { tr } from '@/language'
 import { ref, watch } from 'vue';
 import SidebarSection from '../SidebarSection.vue';
 import AddressOffers from './AddressOffers.vue';

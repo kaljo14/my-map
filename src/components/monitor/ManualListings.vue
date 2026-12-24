@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/language'
 import { ref } from 'vue'
 import MapLoader from '@/components/ui/MapLoader.vue'
 import api, { type RetailListing } from '@/api/retailListings'
@@ -30,14 +31,14 @@ function open(event: Event) {
 <template>
   <section>
     <details @toggle="open">
-      <summary>Manual retail<span v-if="rows"> · {{ rows.filter(recent).length }} added or edited</span></summary>
+      <summary>{{ tr('Manual retail') }}<span v-if="rows"> · {{ rows.filter(recent).length }} {{ tr('added or edited') }}</span></summary>
       <MapLoader v-if="loading" variant="inline" :label="$t('loading.manualListings')" />
-      <p v-else-if="error">Manual records unavailable. <button @click="load">Retry</button></p>
+      <p v-else-if="error">{{ tr('Manual records unavailable.') }} <button @click="load">{{ tr('Retry') }}</button></p>
       <template v-else-if="rows">
-        <p>{{ rows.length }} total · Latest edit only</p>
+        <p>{{ rows.length }} {{ tr('total · Latest edit only') }}</p>
         <div class="source" v-for="o in rows" :key="o.id">
           <b>{{ o.title }}</b>
-          <small>{{ o.address }} · {{ stamp(o) ? sofiaDate(stamp(o)!) : 'Date unknown' }}</small>
+          <small>{{ o.address }} · {{ stamp(o) ? sofiaDate(stamp(o)!) : tr('Date unknown') }}</small>
         </div>
       </template>
     </details>

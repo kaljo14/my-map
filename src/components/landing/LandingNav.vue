@@ -2,7 +2,7 @@
   <nav @keydown.esc="menuOpen = false" class="nav" :class="{ scrolled }">
     <div class="nav-inner">
       <span class="logo">
-        <img src="/log.png" alt="Lonctus logo" class="logo-img" />
+        <img src="/log.png" :alt="tr('Lonctus logo')" class="logo-img" />
         <span class="logo-name">Lonctus</span>
       </span>
       <div class="nav-links">
@@ -19,7 +19,7 @@
             lang === 'en' ? 'All Features' : 'Всички функции'
           }}</RouterLink>
         </div>
-        <button class="lang-toggle" @click="$emit('toggleLang')">
+        <button class="lang-toggle" :aria-label="lang === 'bg' ? 'Switch to English' : 'Превключи на български'" @click="$emit('toggleLang')">
           {{ lang === 'en' ? 'БГ' : 'EN' }}
         </button>
         <RouterLink to="/monitor" class="nav-cta">{{ t.nav.cta }}</RouterLink>
@@ -29,6 +29,7 @@
 </template>
 
 <script setup lang="ts">
+import { tr } from '@/language'
 import { ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import type { LandingTranslations } from '@/composables/useLandingTranslations'

@@ -1,3 +1,4 @@
+import { tr } from '@/language'
 import { ref } from 'vue';
 import maplibregl, { type Map as MapLibreMap } from 'maplibre-gl';
 import TilesAPI from '@/api/tiles';
@@ -22,10 +23,10 @@ export function useOpportunityHeatmap() {
         const div = document.createElement('div');
         div.className = 'opportunity-legend maplibregl-ctrl';
         div.innerHTML = `
-            <div class="opp-legend-title">Opportunity Score</div>
+            <div class="opp-legend-title">${tr('Opportunity Score')}</div>
             <div class="opp-legend-gradient"></div>
             <div class="opp-legend-labels">
-                <span>Low</span><span>Med</span><span>High</span>
+                <span>${tr('Low')}</span><span>${tr('Med')}</span><span>${tr('High')}</span>
             </div>
         `;
         return div;
@@ -67,12 +68,12 @@ export function useOpportunityHeatmap() {
                             <span class="material-symbols-outlined" style="font-size:15px;vertical-align:middle">${cat === 'barbershop' ? 'content_cut' : 'fitness_center'}</span> ${cat === 'barbershop' ? 'Barbershop' : 'Gym'} Zone
                         </div>
                         <div style="display:flex;flex-direction:column;gap:4px;font-size:13px">
-                            <div><span style="color:#64748b">Category:</span> <strong>${cat}</strong></div>
-                            <div><span style="color:#64748b">Opportunity score:</span> <strong>${score.toFixed(1)}/100</strong></div>
+                            <div><span style="color:#64748b">${tr('Category:')}</span> <strong>${cat}</strong></div>
+                            <div><span style="color:#64748b">${tr('Opportunity score:')}</span> <strong>${score.toFixed(1)}/100</strong></div>
                         </div>
                         <div style="margin-top:10px;height:8px;border-radius:4px;background:linear-gradient(to right,#313695,#ffffbf,#a50026)"></div>
                         <div style="display:flex;justify-content:space-between;font-size:10px;color:#94a3b8;margin-top:2px">
-                            <span>Low</span><span>Medium</span><span>High</span>
+                            <span>${tr('Low')}</span><span>${tr('Medium')}</span><span>${tr('High')}</span>
                         </div>
                     </div>
                 `)

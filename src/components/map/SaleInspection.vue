@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/language'
 import { onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { key } from '@/api/monitor'
 import { saleReviewDetail } from '@/api/saleChoice'
@@ -43,7 +44,7 @@ async function load() {
     if (props.begin) emit('inspect', ad)
     else detail.value = ad
   } catch {
-    if (!task.signal.aborted) error.value = 'Building review unavailable. Refresh the listing and try again.'
+    if (!task.signal.aborted) error.value = tr('Building review unavailable. Refresh the listing and try again.')
   } finally {
     if (!task.signal.aborted) loading.value = false
   }
@@ -70,7 +71,7 @@ async function inspect(target: PropertyHit) {
     if (result.building_id !== id.building_id || result.version !== id.version) throw Error()
     if (!task.signal.aborted) building.value = result
   } catch {
-    if (!task.signal.aborted) error.value = 'Building details unavailable. Try another building.'
+    if (!task.signal.aborted) error.value = tr('Building details unavailable. Try another building.')
   } finally {
     if (!task.signal.aborted) loading.value = false
   }
@@ -79,18 +80,18 @@ async function inspect(target: PropertyHit) {
 
 <template>
   <template v-if="enabled && offer.lifecycle === 'active'">
-    <button v-if="begin" class="inspect" :disabled="loading" @click="load">Review possible buildings →</button>
+    <button v-if="begin" class="inspect" :disabled="loading" @click="load">{{ tr('Review possible buildings →') }}</button>
     <details v-else @toggle="open = ($event.target as HTMLDetailsElement).open">
-      <summary>Review possible buildings</summary>
+      <summary>{{ tr('Review possible buildings') }}</summary>
       <RentalReview v-if="detail" :begin-choice="beginChoice" sale inline :offer="detail" :building="building" @open="inspect" />
       <p v-if="building">
-        {{ building.address || building.building_id }} · {{ building.purpose || 'Building' }}
-        <template v-if="building.floors"> · {{ building.floors }} floors</template>
-        · {{ building.units.length }} registered units
+        {{ building.address || building.building_id }} · {{ building.purpose || tr('Building') }}
+        <template v-if="building.floors"> · {{ building.floors }} {{ tr('floors') }}</template>
+        · {{ building.units.length }} {{ tr('registered units') }}
       </p>
     </details>
     <MapLoader v-if="loading" variant="inline" :label="$t('cadastre.loadingDetails')" />
-    <p v-if="error" role="status">{{ error }} <button v-if="!begin" @click="load">Retry</button></p>
+    <p v-if="error" role="status">{{ error }} <button v-if="!begin" @click="load">{{ tr('Retry') }}</button></p>
   </template>
 </template>
 
