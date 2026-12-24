@@ -4,6 +4,7 @@ import { METRO_LINES, type groupStops } from './metroService'
 import type { MetroStopFeatureCollection } from '@/api/metro'
 
 export const stationLayer = 'metro-stops-layer'
+export const stationLabels = 'metro-stops-labels'
 type Station = ReturnType<typeof groupStops>[number]
 
 // MapLibre fires a listener for each layer at the click. Use the same hit
@@ -11,8 +12,17 @@ type Station = ReturnType<typeof groupStops>[number]
 export function stationAt(map: LibreMap, point: Point) {
   if (!map.getLayer(stationLayer)) return
   const options = { layers: [stationLayer] }
-  const exact = map.queryRenderedFeatures(point, options)[0]
-  if (exact) return exact.properties.id as string
+  const icons = map.queryRenderedFeatures(point, options)
+  const distanceTo = (feature: typeof icons[number]) => feature.geometry.type === 'Point'
+    ? point.dist(map.project(feature.geometry.coordinates as [number, number])) : Infinity
+  if (icons.length) {
+    const closest = icons.reduce((a, b) => distanceTo(a) <= distanceTo(b) ? a : b)
+    return closest.properties.id as string
+  }
+  if (map.getLayer(stationLabels)) {
+    const label = map.queryRenderedFeatures(point, { layers: [stationLabels] })[0]
+    if (label) return label.properties.id as string
+  }
   // The badge can be as small as 14 px. Extend its touch target without
   // selecting a hidden station or an arbitrary stop on the other track.
   const touch = window.matchMedia('(pointer: coarse)').matches
@@ -22,8 +32,7 @@ export function stationAt(map: LibreMap, point: Point) {
   for (const feature of map.queryRenderedFeatures(
     [[point.x - pad, point.y - pad], [point.x + pad, point.y + pad]], options,
   )) {
-    if (feature.geometry.type !== 'Point') continue
-    const d = point.dist(map.project(feature.geometry.coordinates as [number, number]))
+    const d = distanceTo(feature)
     if (d < distance) {
       nearest = feature.properties.id
       distance = d

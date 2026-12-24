@@ -3,7 +3,7 @@ import { ref, watch, type ShallowRef } from 'vue'
 import type { GeoJSONSource, Map as LibreMap } from 'maplibre-gl'
 import { lang } from '@/language'
 import { stationName } from '@/data/metro/stationNames'
-import { stationAt, stationLayer as layer, useMetroPopup } from './metroPopup'
+import { stationAt, stationLayer as layer, stationLabels, useMetroPopup } from './metroPopup'
 import { badgeKey, badgeLayout } from './mapBadges'
 import { groupStops, METRO_COLORS, METRO_LINES, refreshWhileVisible, service } from './metroService'
 export { METRO_LINES }
@@ -42,13 +42,20 @@ export function useMetroStops(mapRef: ShallowRef<LibreMap | null>) {
         id: layer, type: 'symbol', source,
         layout: {
           ...badgeLayout(map, 'metro-', badges, badgeKey('line', badges)), visibility: 'visible',
-          'text-field': ['step', ['zoom'], '', 12, ['get', 'name']],
+          'icon-allow-overlap': ['step', ['zoom'], false, 13, true],
+        },
+      })
+      // MapLibre places symbols from the top layer down. Reserve every
+      // station icon before placing names, especially at interchanges.
+      if (!map.getLayer(stationLabels)) map.addLayer({
+        id: stationLabels, type: 'symbol', source, minzoom: 12,
+        layout: {
+          'text-field': ['get', 'name'],
           'text-font': ['Noto Sans Bold'], 'text-size': 12, 'text-max-width': 12,
           'text-variable-anchor': ['top', 'bottom', 'right', 'left'], 'text-radial-offset': 1.1,
-          'text-optional': true,
         },
         paint: { 'text-color': '#172033', 'text-halo-color': '#fff', 'text-halo-width': 1.8 },
-      })
+      }, layer)
     }
     sync()
     const unwatch = watch(activeStopLines, () => { popup.close(); sync() })
@@ -60,14 +67,15 @@ export function useMetroStops(mapRef: ShallowRef<LibreMap | null>) {
         const station = stations.find(s => s.id === id)
         if (station) void popup.show(map, station.coordinates, snapshot, station.lines, station)
       }),
-      map.on('mouseenter', layer, () => { map.getCanvas().style.cursor = 'pointer' }),
-      map.on('mouseleave', layer, () => { map.getCanvas().style.cursor = '' }),
+      map.on('mouseenter', [layer, stationLabels], () => { map.getCanvas().style.cursor = 'pointer' }),
+      map.on('mouseleave', [layer, stationLabels], () => { map.getCanvas().style.cursor = '' }),
     ]
     cleanup(() => {
       unwatch()
       translate()
       popup.close()
       events.forEach(event => event.unsubscribe())
+      if (map.getLayer(stationLabels)) map.removeLayer(stationLabels)
       if (map.getLayer(layer)) map.removeLayer(layer)
       if (map.getSource(source)) map.removeSource(source)
     })

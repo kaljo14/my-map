@@ -1,6 +1,6 @@
 import { ref, watch, type ShallowRef } from 'vue'
 import type { Map as LibreMap, ExpressionSpecification } from 'maplibre-gl'
-import { segmentLines, stationAt, useMetroPopup } from './metroPopup'
+import { segmentLines, stationAt, stationLabels, stationLayer, useMetroPopup } from './metroPopup'
 import TilesAPI from '@/api/tiles'
 import { METRO_COLORS, METRO_LINES, refreshWhileVisible, service, serviceLabel } from './metroService'
 export { METRO_LINES }
@@ -20,7 +20,7 @@ export function useMetroLines(mapRef: ShallowRef<LibreMap | null>) {
       if (!map) return
       const active = activeMetroLines.value
       const both = active.includes('M1') && active.includes('M4')
-      const before = ['metro-stops-layer', 'metro-plans-building'].find(id => map.getLayer(id))
+      const before = [stationLabels, stationLayer, 'metro-plans-building'].find(id => map.getLayer(id))
       for (const line of [...METRO_LINES].reverse()) {
         const source = version ? 'metro-network' : 'metro-line-' + line
         const id = 'metro-line-' + line + '-layer'

@@ -54,6 +54,18 @@ test('exact marker or label hits win before nearby touch targets and hidden laye
   assert.equal(stationAt(map, point), undefined)
 })
 
+test('markers at an interchange beat overlapping labels, and labels can still be clicked', () => {
+  const point = { dist: p => p[0] }
+  const feature = (id, x) => ({ properties: { id }, geometry: { type: 'Point', coordinates: [x, 0] } })
+  const icons = [feature('M8', 8), feature('M308', 1)]
+  const map = { getLayer: () => true, project: p => p,
+    queryRenderedFeatures: (_, options) => options.layers[0] === 'metro-stops-layer'
+      ? icons : [feature('M8', 30)] }
+  assert.equal(stationAt(map, point), 'M308')
+  icons.length = 0
+  assert.equal(stationAt(map, point), 'M8')
+})
+
 test('a station card anchors at its stop, keeps both routes, and cancels pending opens', async () => {
   globalThis.window = { matchMedia: () => ({ matches: true }) }
   globalThis.document = { createElement: () => ({}) }

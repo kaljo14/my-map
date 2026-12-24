@@ -1,6 +1,6 @@
 import { computed, nextTick, ref, shallowRef, watch, type ShallowRef } from 'vue'
 import maplibregl, { type GeoJSONSource, type LayerSpecification, type Map as LibreMap } from 'maplibre-gl'
-import { stationAt } from './metroPopup'
+import { stationAt, stationLayer } from './metroPopup'
 import { lang } from '@/language'
 import type { Period, Project, Station } from '@/data/metro/projects'
 import type { Position } from '@/data/metro/locations'
@@ -114,7 +114,8 @@ export function useMetroPlans(mapRef: ShallowRef<LibreMap | null>) {
           type: 'geojson', data: data.value,
           attribution: '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>',
         })
-        for (const layer of layers) if (!map.getLayer(layer.id)) map.addLayer(layer)
+        const before = map.getLayer(stationLayer) ? stationLayer : undefined
+        for (const layer of layers) if (!map.getLayer(layer.id)) map.addLayer(layer, before)
       } catch (error) {
         fail(error)
       }
