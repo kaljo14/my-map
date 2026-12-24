@@ -9,6 +9,7 @@ const TEAL_TRANSLUCENT = 'rgba(13, 148, 136, 0.35)';
 
 export function useRetailListingsLayer() {
     const showRetailListings = ref(false);
+    const siteRequest = ref<RetailListing>();
     const listings = ref<RetailListing[]>([]);
 
     let activePopup: maplibregl.Popup | null = null;
@@ -50,45 +51,40 @@ export function useRetailListingsLayer() {
         return `\u20AC${eur.toLocaleString()}${tr('/mo')}`;
     }
 
-    function buildPopupHTML(props: Record<string, any>): string {
-        const badge = props.is_exact
-            ? `<span style="display:inline-block;padding:2px 8px;border-radius:4px;font-size:0.7rem;font-weight:600;background:rgba(13,148,136,0.15);color:#0d9488">${tr('Exact')}</span>`
-            : `<span style="display:inline-block;padding:2px 8px;border-radius:4px;font-size:0.7rem;font-weight:600;background:rgba(245,158,11,0.15);color:#d97706">${tr('Approximate')}</span>`;
-
-        const parts: string[] = [
-            `<div style="font-family:system-ui;min-width:200px;max-width:300px">`,
-            `<h3 style="margin:0 0 6px 0;font-size:1.05rem;font-weight:700;color:#131314">${props.title}</h3>`,
-            badge,
-        ];
-
-        if (props.address) {
-            parts.push(`<p style="margin:8px 0 0;font-size:0.85rem;color:#4a4030"><strong>${tr('Address:')}</strong> ${props.address}</p>`);
+    function buildPopup(item: RetailListing) {
+        const box = document.createElement('div');
+        box.style.cssText = 'font-family:system-ui;min-width:200px;max-width:300px;color:#4a4030;overflow-wrap:anywhere';
+        function line(text: string, type = 'p') {
+            const row = document.createElement(type);
+            row.style.margin = '5px 0';
+            row.textContent = text;
+            box.append(row);
+            return row;
         }
-        if (props.size_sqm) {
-            parts.push(`<p style="margin:4px 0 0;font-size:0.85rem;color:#4a4030"><strong>${tr('Size:')}</strong> ${formatSize(props.size_sqm)}</p>`);
+        line(item.title, 'h3');
+        line(tr(item.is_exact ? 'Exact' : 'Approximate'), 'small').style.color = item.is_exact ? TEAL : '#a35904';
+        if (item.address) line(tr('Address:') + ' ' + item.address);
+        if (item.size_sqm) line(tr('Size:') + ' ' + formatSize(item.size_sqm));
+        if (item.price_eur) line(tr('Price:') + ' ' + formatPrice(item.price_eur));
+        function link(url: string | undefined, text: string) {
+            if (!url || !/^https?:[/][/]/i.test(url)) return;
+            const a = document.createElement('a');
+            a.textContent = text;
+            a.href = url;
+            a.rel = 'noopener noreferrer';
+            a.target = '_blank';
+            a.style.cssText = 'display:block;color:#0d746d;margin:6px 0';
+            box.append(a);
         }
-        if (props.price_eur) {
-            parts.push(`<p style="margin:4px 0 0;font-size:0.85rem;color:#4a4030"><strong>${tr('Price:')}</strong> ${formatPrice(props.price_eur)}</p>`);
-        }
-
-        // Action links row
-        const linkStyle = 'color:#0d9488;text-decoration:none;font-size:0.85rem;font-weight:600';
-        const actions: string[] = [];
-
-        if (props.listing_url) {
-            actions.push(`<a href="${props.listing_url}" target="_blank" rel="noopener" style="${linkStyle}">${tr('View Listing &rarr;')}</a>`);
-        }
-
-        if (props.google_maps_url) {
-            actions.push(`<a href="${props.google_maps_url}" target="_blank" rel="noopener" style="${linkStyle}">Google Maps &rarr;</a>`);
-        }
-
-        if (actions.length > 0) {
-            parts.push(`<div style="margin:10px 0 0;display:flex;flex-wrap:wrap;gap:8px 16px">${actions.join('')}</div>`);
-        }
-
-        parts.push('</div>');
-        return parts.join('');
+        link(item.listing_url, tr('View listing') + ' ↗');
+        link(item.google_maps_url, 'Google Maps ↗');
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.style.cssText = 'background:#0d746d;color:white;border:0;border-radius:6px;padding:8px 12px;cursor:pointer;margin-top:8px';
+        button.textContent = tr('Save as site');
+        button.onclick = () => { siteRequest.value = item; };
+        box.append(button);
+        return box;
     }
 
     async function ensureLayers(map: MapLibreMap) {
@@ -140,10 +136,12 @@ export function useRetailListingsLayer() {
                 map.on('click', layerId, (e) => {
                     const feature = e.features?.[0];
                     if (!feature || pickingBuilding(map)) return;
+                    const item = listings.value.find(row => String(row.id) === String(feature.properties.id));
+                    if (!item) return;
                     activePopup?.remove();
                     activePopup = new maplibregl.Popup({ offset: 12 })
                         .setLngLat(e.lngLat)
-                        .setHTML(buildPopupHTML(feature.properties))
+                        .setDOMContent(buildPopup(item))
                         .addTo(map);
                 });
                 map.on('mouseenter', layerId, () => { map.getCanvas().style.cursor = 'pointer'; });
@@ -189,6 +187,7 @@ export function useRetailListingsLayer() {
     };
 
     return {
+        siteRequest,
         showRetailListings,
         listings,
         toggleRetailListings,

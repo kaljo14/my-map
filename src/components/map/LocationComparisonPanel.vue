@@ -7,7 +7,7 @@ import { distance } from '@/composables/buildingPicker'
 import PanelHeader from '@/components/ui/PanelHeader.vue'
 
 const props = defineProps<{ pins: ComparisonPin[]; categories: ComparisonCategory[] }>()
-defineEmits<{ close: []; retry: [] }>()
+defineEmits<{ saveSite: [pin: ComparisonPin]; close: []; retry: [] }>()
 
 const labels: Record<string, string> = {
   'grocery store': 'Grocery stores', barbershop: 'Barbershops', gym: 'Gyms', carwash: 'Car washes',
@@ -65,6 +65,7 @@ function lengthLabel(metres: number) {
           <span>{{ pin.lat.toFixed(5) }}, {{ pin.lng.toFixed(5) }}</span>
           <small v-if="i > 0 && pins[0]">{{ tr('Distance from pin 1') }} · {{ lengthLabel(distance(pins[0], pin)) }}</small>
         </summary>
+        <button @click="$emit('saveSite', pin)">{{ tr('Save as site') }}</button>
         <MetroNearby :pin="pin" />
         <template v-for="row in rows" :key="row.label">
           <div v-if="row.status === 'ready' && row.nearby[i]?.length" class="group">

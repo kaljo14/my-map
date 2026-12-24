@@ -44,6 +44,7 @@
         @clearPolygon="$emit('clearPolygon')"
         @togglePinMode="$emit('togglePinMode')"
         @clearComparison="$emit('clearComparison')"
+        @save-site="$emit('saveSite', $event)"
         @removePin="$emit('removePin', $event)"
         @compareLocations="$emit('compareLocations')"
         @closeComparison="$emit('closeComparison')"
@@ -97,6 +98,7 @@ defineEmits<{
   (e: 'clearPolygon'): void;
   (e: 'togglePinMode'): void;
   (e: 'clearComparison'): void;
+  (e: 'saveSite', pin: ComparisonPin): void;
   (e: 'removePin', id: string): void;
   (e: 'compareLocations'): void;
   (e: 'closeComparison'): void;

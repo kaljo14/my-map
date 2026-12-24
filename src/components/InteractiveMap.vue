@@ -27,6 +27,7 @@
           @clearPolygon="clearPolygon"
           @togglePinMode="beginPins"
           @clearComparison="clearComparison"
+          @save-site="siteBook?.open({ point: $event })"
           @removePin="removeComparisonPin"
           @compareLocations="compare"
           @closeComparison="closeComparison"
@@ -48,6 +49,7 @@
         <div v-if="!isSidebarOpen && !isComparisonOpen && (isPinMode || (isAddListingMode && !showListingModal))" class="mode-bar">
           <template v-if="isPinMode">
             {{ $t('workspace.pins') }} {{ comparisonPinCount }}/5
+            <button v-if="comparisonPins.length === 1" @click="siteBook?.open({point: comparisonPins[0]})">{{ tr('Save as site') }}</button>
             <button v-if="comparisonPinCount >= 2" @click="compare">{{ $t('workspace.compare') }}</button>
             <button @click="togglePinMode">{{ $t('workspace.done') }}</button>
           </template>
@@ -92,12 +94,14 @@
           v-if="isComparisonOpen" v-show="!isSidebarOpen"
           :pins="comparisonPins"
           :categories="placeInstances"
+          @save-site="siteBook?.open({ point: $event })"
           @retry="retryComparisonPlaces"
           @close="closeComparison"
         />
       </div>
     </div>
 
+    <SiteWorkspace ref="siteBook" />
     <!-- Add Shop Modal -->
     <ShopModal
       :show="showShopModal"
@@ -128,6 +132,8 @@
 
 <script setup lang="ts">
 import { tr } from '@/language'
+import SiteWorkspace from './sites/SiteWorkspace.vue'
+import { fromListing } from './sites/site'
 import { driver } from 'driver.js';
 import 'driver.js/dist/driver.css';
 import { useRoute } from 'vue-router';
@@ -252,6 +258,12 @@ const placeTypesForPanel = computed(() =>
 );
 
 const layerStore = useLayerStore();
+const siteBook = ref<InstanceType<typeof SiteWorkspace>>()
+watch(() => layerStore.retailListings.siteRequest, listing => {
+  if (!listing) return
+  layerStore.retailListings.siteRequest = undefined
+  void siteBook.value?.open(fromListing(listing))
+})
 const pinia = getActivePinia()!;
 
 const {

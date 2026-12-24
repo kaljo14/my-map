@@ -4,7 +4,7 @@ import { computed, ref } from 'vue'
 import { districtMatches, districtOptions } from '@/api/districts'
 
 const selected = defineModel<string>({ required: true })
-const props = defineProps<{ names: string[] }>()
+const props = defineProps<{ names: string[]; addOnly?: boolean }>()
 const emit = defineEmits<{ open: [] }>()
 const query = ref('')
 const open = ref(false)
@@ -44,7 +44,7 @@ function close() {
     <div class="field">
       <input
         type="search"
-        :aria-label="tr('Neighborhood')"
+        :aria-label="addOnly ? tr('Add neighborhood') : tr('Neighborhood')"
         :value="open ? query : selected"
         :placeholder="tr('Neighborhood · BG / EN')"
         autocomplete="off"
@@ -64,7 +64,7 @@ function close() {
     </div>
     <!-- Safari blurs the search field before a button click unless focus stays here. -->
     <div v-if="open" class="choices" @mousedown.prevent>
-      <button type="button" @click="choose('')">{{ tr('All neighborhoods') }}</button>
+      <button v-if="!addOnly" type="button" @click="choose('')">{{ tr('All neighborhoods') }}</button>
       <button
         v-for="name in options"
         :key="name"

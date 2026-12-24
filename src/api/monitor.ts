@@ -335,13 +335,41 @@ export function marketFilters(filters: Filters) {
   return params
 }
 
-export function watchFilters(params: URLSearchParams, stars: string[], searches: { filters: Filters }[]) {
-  params.set('stars', JSON.stringify(stars.slice(0, 500)))
-  params.set('searches', JSON.stringify(searches.slice(0, 50).map(({ filters }) => {
+export interface SearchFilters {
+  filters: Filters
+  districts?: string[]
+}
+
+export function searchDistricts({ filters, districts }: SearchFilters) {
+  return districts?.length ? districts : filters.district ? [filters.district] : []
+}
+
+export function matchesSearch(o: AddressOffer, search: SearchFilters) {
+  const districts = searchDistricts(search)
+  return !districts.length ? matches(o, search.filters) :
+    districts.some(district => matches(o, { ...search.filters, district }))
+}
+
+// The watchlist API ORs saved rules. Keep private brief metadata off the wire.
+function savedRules(searches: SearchFilters[]) {
+  return searches.flatMap(search => {
+    const districts = searchDistricts(search)
+    return districts.length ? districts.map(district => ({ ...search.filters, district })) : [search.filters]
+  }).map(filters => {
     const { source, type, district, location, query, max, min, rate, polygon, min_price, max_area, min_rate, vat } = filters
     return { source, type, district, location, query, polygon, vat,
       min_price: min_price ? Number(min_price) : null, max_area: max_area ? Number(max_area) : null,
       min_rate: min_rate ? Number(min_rate) : null, max: max ? Number(max) : null,
       min: min ? Number(min) : null, rate: rate ? Number(rate) : null }
-  })))
+  })
+}
+
+export function searchesFit(searches: SearchFilters[]) {
+  const rules = savedRules(searches)
+  return rules.length <= 50 && new TextEncoder().encode(JSON.stringify(rules)).length <= 24000
+}
+
+export function watchFilters(params: URLSearchParams, stars: string[], searches: SearchFilters[]) {
+  params.set('stars', JSON.stringify(stars.slice(0, 500)))
+  params.set('searches', JSON.stringify(savedRules(searches).slice(0, 50)))
 }

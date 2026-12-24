@@ -42,7 +42,9 @@
             :lat="pin.lat"
             :lng="pin.lng"
             @remove="$emit('removePin', pin.id)"
-          />
+          >
+            <button type="button" class="save-site" @click="$emit('saveSite', pin)">{{ tr('Save as site') }}</button>
+          </PinItem>
         </div>
         <button v-if="!isDrawingMode && !isPinMode && pins.length < 5 && !isComparisonOpen" class="compare-btn"
           @click="$emit('togglePinMode')">{{ $t('workspace.addPin') }}</button>
@@ -81,6 +83,7 @@ defineEmits<{
   (e: 'clearPolygon'): void;
   (e: 'togglePinMode'): void;
   (e: 'clearComparison'): void;
+  (e: 'saveSite', pin: ComparisonPin): void;
   (e: 'removePin', id: string): void;
   (e: 'compareLocations'): void;
   (e: 'closeComparison'): void;
@@ -104,6 +107,8 @@ defineEmits<{
   opacity: 0.6;
   cursor: default;
 }
+
+.save-site { font-size:12px; color:#ffb397; padding:6px; cursor:pointer; }
 
 .pin-list {
   display: flex;

@@ -5,7 +5,7 @@ import { areaLabel, portalName, rentLabel, sofiaDate, type Portal } from '@/api/
 import { siteMap, evidenceOptions, type ShopSite } from './shopSite'
 
 const props = defineProps<{ sites: ShopSite[]; canOpen: boolean }>()
-defineEmits<{ open: [id: string]; remove: [id: string] }>()
+defineEmits<{ saveSite: [site: ShopSite]; open: [id: string]; remove: [id: string] }>()
 const chosen = ref<string[]>([])
 watch(() => props.sites, () => { chosen.value = [] })
 const selected = computed(() => chosen.value.map(id => props.sites.find(s => s.id === id)!).filter(Boolean))
@@ -28,6 +28,7 @@ const url = computed(() => selected.value.length > 1 && siteMap(selected.value))
           <small>{{ tr(evidenceOptions.find(e => e.value === site.evidence)!.label) }} · {{ site.lat.toFixed(5) }}, {{ site.lng.toFixed(5) }} · {{ sofiaDate(site.savedAt) }}</small>
         </span>
       </label>
+      <button @click="$emit('saveSite', site)">{{ tr('Save as site') }}</button>
       <button :disabled="!canOpen" @click="$emit('open',site.id)">{{ tr('View listing') }}</button>
       <button @click="$emit('remove',site.id)">{{ tr('Remove pin') }}</button>
     </div>

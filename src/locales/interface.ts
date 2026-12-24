@@ -1,4 +1,9 @@
+import { sites } from './sites'
+import { siteComparison } from './siteComparison'
+
 export const bulgarian: Readonly<Record<string, string>> = {
+  ...sites,
+  ...siteComparison,
   "Find a shop": "Търси магазин",
   "Target area (m²)": "Желана площ (м²)",
   "Size flexibility": "Отклонение от площта",
@@ -1096,5 +1101,27 @@ export const bulgarian: Readonly<Record<string, string>> = {
   "Scans": "Проверки",
   "Initial scans only": "Само начални проверки",
   "A scan can reuse an earlier record when it sees the same ad again without changes. Each ad counts once per portal. The time shown is the latest scan across the selected portals.": "Когато при нова проверка обявата е без промяна, могат да се използват вече записаните данни. Всяка обява се брои веднъж за съответния портал. Часът е на последната проверка сред избраните портали.",
-  "No eligible ads matched on both dates.": "Няма обяви, които отговарят на условията и на двете дати."
+  "No eligible ads matched on both dates.": "Няма обяви, които отговарят на условията и на двете дати.",
+
+  // Saved search briefs
+  "Search brief": "Задание за търсене",
+  "Edit brief": "Редактирай заданието",
+  "Save brief": "Запази заданието",
+  "Hard requirements": "Задължителни условия",
+  "Add neighborhood": "Добави квартал",
+  "Bakery, pharmacy, showroom…": "Пекарна, аптека, шоурум…",
+  "Street entrance, extraction duct, deliveries…": "Вход от улицата, вентилация, достъп за доставки…",
+  "The saved search includes the current filters and any extra neighborhoods. Format and requirements stay on this browser for manual checks. The first review covers seven days.": "Търсенето включва текущите филтри и добавените квартали. Видът бизнес и условията остават в този браузър за ръчна проверка. Първият преглед обхваща седем дни.",
+  "Check the minimum and maximum values.": "Проверете минималните и максималните стойности.",
+  "Search limit reached. Remove a saved search or use fewer neighborhoods or map points.": "Достигнат е лимитът за търсения. Премахнете запазено търсене или намалете броя на кварталите или точките на картата.",
+  "Saved · Open Watchlist →": "Запазено · Виж наблюдаваните →",
+  "View watched activity": "Виж промените в наблюдаваните обяви",
+  "Review changes": "Преглед на промените",
+  "Reviewed through": "Прегледано до",
+  "Mark this period reviewed": "Отбележи периода като прегледан",
+  "Remove search": "Премахни търсенето",
+  "Drawn area": "Очертана зона",
+  "Uses this saved search across all selected neighborhoods. Changes come from scans completed in this period and match the latest listing details.": "Включени са всички избрани квартали от запазеното търсене. Промените са от проверки, завършени през този период. Филтрите се прилагат към последните данни за обявите.",
+  "The results changed or could not be loaded. Refresh to retry. Your review date is unchanged.": "Резултатите са се променили или не се зареждат. Опитайте отново с обновяване. Датата на прегледа остава същата.",
+  "No changes matched this search.": "Няма промени, които отговарят на търсенето."
 }

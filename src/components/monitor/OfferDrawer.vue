@@ -42,6 +42,7 @@ const props = defineProps<{
   similar: AddressOffer[]
   sites: ShopSite[]
   siteSaveFailed: boolean
+  siteSaved?: boolean
 }>()
 const { offerHistories, historyLoading, historyError, loadHistory, clearHistory } = useOfferHistories(toRef(props, 'sale'))
 const shop = computed(() => !props.sale && category(props.offer) === 'Shop' && props.offer.lifecycle === 'active')
@@ -51,6 +52,7 @@ onUnmounted(clearHistory)
 const note = defineModel<string>()
 defineEmits<{
   close: []; star: []; locate: []; select: [o: Pick<AddressOffer, 'source' | 'offer_id'>]
+  saveSite: [offer: AddressOffer]
   changeSite: [id: string, site?: ShopSite]
   schedule: [offer: AddressOffer, action: FollowUpAction, due: string]
   finish: [id: string]
@@ -84,6 +86,7 @@ onMounted(() => {
       <MetroNearby :offer="offer" />
       <div class="tools">
         <button @click="$emit('star')">{{ starred ? tr('★ Watching') : tr('☆ Watch') }}</button>
+        <button v-if="offer.source" @click="$emit('saveSite', offer)">{{ tr(siteSaved ? 'Saved to Watchlist' : 'Save as site') }}</button>
         <button v-if="mapOffer(offer)" @click="$emit('locate')">{{ tr('Show on map') }}</button>
         <a
           v-if="addressLink(offer.url)"

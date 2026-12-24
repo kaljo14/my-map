@@ -50,8 +50,8 @@ class RetailListingsAPI {
         return response.json();
     }
 
-    async getListing(id: string): Promise<RetailListing> {
-        const response = await httpClient.get(`${RETAIL_LISTINGS_ENDPOINT}/${id}`);
+    async getListing(id: string, signal?: AbortSignal): Promise<RetailListing> {
+        const response = await httpClient.get(`${RETAIL_LISTINGS_ENDPOINT}/${id}`, signal);
         if (!response.ok) {
             throw new Error(`HTTP error! status: ${response.status}`);
         }

@@ -6,6 +6,7 @@ import api, { type RetailListing } from '@/api/retailListings'
 import { sofiaDate } from '@/api/adresLocations'
 import { inPeriod } from '@/api/monitor'
 const props = defineProps<{ period: string; now: number; start: string; end: string }>()
+defineEmits<{ saveSite: [listing: RetailListing] }>()
 const rows = ref<RetailListing[]>()
 const error = ref(false)
 const loading = ref(false)
@@ -39,6 +40,7 @@ function open(event: Event) {
         <div class="source" v-for="o in rows" :key="o.id">
           <b>{{ o.title }}</b>
           <small>{{ o.address }} · {{ stamp(o) ? sofiaDate(stamp(o)!) : tr('Date unknown') }}</small>
+          <button type="button" @click="$emit('saveSite', o)">{{ tr('Save as site') }}</button>
         </div>
       </template>
     </details>

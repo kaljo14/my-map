@@ -1,0 +1,483 @@
+<script setup lang="ts">
+import { computed, ref, shallowRef, watch } from 'vue'
+import { sofiaDate } from '@/api/adresLocations'
+import { regionalLocale, tr } from '@/language'
+import { evidenceOptions, nearbyCategories } from '../monitor/shopSite'
+import AppSelect from '../ui/AppSelect.vue'
+import { amount, fit, recurring, type SiteRow } from './site'
+import {
+  comparisonCsv,
+  fetchAnalysis,
+  fetchRates,
+  parkingLabel,
+  pinRequest,
+  rateGaps,
+  reasonLabel,
+  rentalOptions,
+  roleOptions,
+  vatLabel,
+  type Analysis,
+  type Rate,
+  type Roles,
+} from './comparison'
+
+const props = defineProps<{ rows: SiteRow[] }>()
+defineEmits<{ close: [] }>()
+const roles = ref<Roles>(Object.fromEntries(nearbyCategories.map((c) => [c.id, 'context'])))
+const rental = ref<Record<string, string>>({})
+const options = computed(() => props.rows.map(rentalOptions))
+const keys = computed(() =>
+  props.rows.map((row, i) => {
+    const available = options.value[i]!
+    if (available.length < 2) return available[0]?.value ?? ''
+    return available.find((o) => o.value === rental.value[row.id])?.value ?? 'choose'
+  }),
+)
+const report = shallowRef<Analysis>()
+const rates = shallowRef<Rate[]>()
+const failed = ref(false)
+const refresh = ref(0)
+const selection = computed(() => JSON.stringify([pinRequest(props.rows), props.rows.map((r) => [r.id, r.revision])]))
+watch(
+  [selection, refresh],
+  async (_, __, clean) => {
+    const request = new AbortController()
+    clean(() => request.abort())
+    report.value = undefined
+    failed.value = false
+    try {
+      const result = await fetchAnalysis(props.rows, AbortSignal.any([request.signal, AbortSignal.timeout(8000)]))
+      if (!request.signal.aborted) report.value = result
+    } catch {
+      if (!request.signal.aborted) failed.value = true
+    }
+  },
+  { immediate: true },
+)
+watch(
+  [selection, () => JSON.stringify(keys.value), refresh],
+  async (_, __, clean) => {
+    const request = new AbortController()
+    clean(() => request.abort())
+    rates.value = undefined
+    if (!pinRequest(props.rows)) return
+    const result = await fetchRates(keys.value, AbortSignal.any([request.signal, AbortSignal.timeout(9000)]))
+    if (!request.signal.aborted) rates.value = result
+  },
+  { immediate: true },
+)
+const sample = computed(() => report.value?.sites[0])
+const categories = computed(() =>
+  nearbyCategories.map((c, i) => ({
+    ...c,
+    groups: report.value?.sites.map((site) => site.categories[i]!) ?? [],
+  })),
+)
+const results = {
+  blocked: 'Required check failed',
+  pending: 'Required checks pending',
+  passed: 'Required checks passed',
+  unset: 'No required checks',
+}
+const day = computed(
+  () => new Intl.DateTimeFormat(regionalLocale.value, { timeZone: 'Europe/Sofia', dateStyle: 'medium' }),
+)
+function date(at?: string | null) {
+  return at && Number.isFinite(Date.parse(at)) ? day.value.format(new Date(at)) : tr('Date unknown')
+}
+function range(from?: string | null, to?: string | null) {
+  return date(from) === date(to) ? date(to) : date(from) + ' – ' + date(to)
+}
+function number(n: number) {
+  return n.toLocaleString(regionalLocale.value, { maximumFractionDigits: 2 })
+}
+function euros(n: number | null) {
+  return n === null ? '—' : '€' + number(n)
+}
+function download() {
+  if (!report.value || !rates.value) return
+  const csv = comparisonCsv(report.value, rates.value, roles.value)
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(new Blob(['\ufeff', csv], { type: 'text/csv;charset=utf-8' }))
+  link.download = 'sofia-sites-' + report.value.analysed_at.slice(0, 10) + '.csv'
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+}
+</script>
+
+<template>
+  <section class="site-comparison" :aria-label="tr('Site comparison')">
+    <header>
+      <div>
+        <h2>{{ tr('Site comparison') }}</h2>
+        <small v-if="report">{{ sofiaDate(report.analysed_at) }} · {{ tr('Sofia time') }}</small>
+      </div>
+      <button type="button" @click="$emit('close')">{{ tr('Close Comparison') }}</button>
+    </header>
+    <p v-if="failed" role="alert">
+      {{ tr('Could not load the site analysis.') }}
+      <button type="button" @click="refresh++">{{ tr('Retry') }}</button>
+    </p>
+    <p v-else-if="!report || !sample" role="status">{{ tr('Loading…') }}</p>
+    <template v-else>
+      <p>
+        {{
+          tr(
+            '500 m straight-line radius. Set category roles for all sites. Expand a count for up to ten nearest records.',
+          )
+        }}
+      </p>
+      <div class="scroll" tabindex="0" role="region" :aria-label="tr('Site comparison')">
+        <table :aria-label="tr('Site comparison')">
+          <thead>
+            <tr>
+              <th scope="col">{{ tr('Candidate') }}</th>
+              <th v-for="({ data, id }, i) in rows" :key="id" scope="col">
+                <span class="index">{{ i + 1 }}</span
+                >{{ data.name }}
+                <small :class="{ warn: data.location.evidence === 'candidate' }">
+                  {{
+                    tr(evidenceOptions.find((e) => e.value === data.location.evidence)?.label ?? 'Possible location')
+                  }}
+                </small>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">{{ tr('Format fit') }}</th>
+              <td v-for="{ data, id } in rows" :key="id" :class="fit(data.checks)">
+                {{ tr(results[fit(data.checks)]) }}
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">
+                {{ tr('Rent + extras') }}<small>{{ tr('Monthly · saved costs') }}</small>
+              </th>
+              <td v-for="{ data, id } in rows" :key="id">
+                <b>{{ euros(recurring(data.costs)) }}</b>
+                <small v-if="data.costs.rent || data.costs.extras"
+                  >{{ euros(amount(data.costs.rent)) }} + {{ euros(amount(data.costs.extras)) }} ·
+                  {{ vatLabel(data.costs.vat) }}</small
+                >
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">
+                {{ tr('Other monthly estimate') }}<small>{{ tr('Upfront costs') }}</small>
+              </th>
+              <td v-for="{ data, id } in rows" :key="id">
+                {{ euros(amount(data.costs.estimate)) }}<small>{{ euros(amount(data.costs.upfront)) }}</small>
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">
+                {{ tr('Current shop ask') }}<small>{{ tr('District median') }} · {{ tr('€/m²/mo') }}</small>
+              </th>
+              <td v-if="!rates" :colspan="rows.length">{{ tr('Loading…') }}</td>
+              <template v-else>
+                <td v-for="(rate, i) in rates" :key="rows[i]!.id">
+                  <AppSelect
+                    v-if="options[i]!.length > 1"
+                    :model-value="keys[i] === 'choose' ? undefined : keys[i]"
+                    :aria-label="tr('Choose a rental') + ' · ' + rows[i]!.data.name"
+                    :placeholder="tr('Choose a rental')"
+                    :options="options[i]!"
+                    @update:model-value="rental[rows[i]!.id] = $event"
+                  />
+                  <template v-if="typeof rate === 'string'">
+                    <small v-if="rate !== 'choose'">{{ tr(rateGaps[rate]) }}</small>
+                  </template>
+                  <template v-else>
+                    <b>{{ euros(rate.rate) }}</b> · {{ vatLabel(rate.vat) }}
+                    <small
+                      >{{ tr('District median') }} ·
+                      {{ rate.median == null ? tr('Small sample') : euros(rate.median) }}</small
+                    >
+                    <small
+                      >{{ rate.district }} · {{ rate.area }} {{ tr('m² ±') }}20% · {{ rate.sample }}
+                      {{ tr('comparable offers') }}</small
+                    >
+                    <small v-if="rate.latest">{{ range(rate.oldest, rate.latest) }}</small>
+                  </template>
+                </td>
+              </template>
+            </tr>
+            <tr v-for="category in categories" :key="category.id">
+              <th scope="row">
+                {{ tr(category.label) }}
+                <AppSelect
+                  v-model="roles[category.id]"
+                  :options="roleOptions"
+                  :aria-label="tr('Category role') + ' · ' + tr(category.label)"
+                />
+              </th>
+              <td v-for="(group, i) in category.groups" :key="i">
+                <details v-if="group.businesses.length">
+                  <summary>
+                    <b>{{ group.count }}</b> · {{ group.businesses[0]!.metres }} {{ tr('m') }}
+                  </summary>
+                  <ol>
+                    <li v-for="b in group.businesses" :key="b.id">
+                      {{ b.name }}<small>{{ b.metres }} {{ tr('m') }} · {{ date(b.seen) }}</small>
+                    </li>
+                  </ol>
+                </details>
+                <span v-else>{{ group.count ?? tr('No data') }}</span>
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">
+                {{ tr('Estimated residents') }}<small>{{ tr('Grid coverage') }}</small>
+              </th>
+              <td v-for="{ index, population: p } in report.sites" :key="index">
+                <b>{{ p.estimate == null ? reasonLabel(p) : '≈ ' + number(p.estimate) }}</b>
+                <small v-if="p.coverage_pct != null"
+                  >{{ number(p.coverage_pct) }}% · {{ tr('Cells') }} {{ p.cells }}</small
+                >
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">{{ tr('Transit platforms') }}<small>GTFS</small></th>
+              <td v-for="{ index, transit: t } in report.sites" :key="index">
+                <details v-if="t.stops.length">
+                  <summary>
+                    <b>{{ t.count }}</b> · {{ t.stops[0]!.metres }} {{ tr('m') }}
+                  </summary>
+                  <ol>
+                    <li v-for="stop in t.stops" :key="stop.id">
+                      {{ stop.name }}<small>{{ stop.metres }} {{ tr('m') }}</small>
+                    </li>
+                  </ol>
+                </details>
+                <span v-else>{{ t.count ?? tr('No data') }}</span>
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">{{ tr('Parking at pin') }}<small>SofiaPlan</small></th>
+              <td v-for="{ index, parking } in report.sites" :key="index">{{ parkingLabel(parking) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p>
+        {{
+          tr(
+            'Possible pins need verification. Zero means no nearby match in the sample. Overlapping circles may count the same people and places.',
+          )
+        }}
+      </p>
+      <details class="sources">
+        <summary>{{ tr('Sources, dates and coverage') }}</summary>
+        <p>
+          {{
+            tr(
+              'Lonctus · operational business records in Sofia and its boundary buffer. Verify current trading status.',
+            )
+          }}
+        </p>
+        <ul>
+          <li v-for="(c, i) in sample.categories" :key="c.category">
+            {{ tr(nearbyCategories[i]!.label) }} · {{ number(c.records) }} · {{ range(c.oldest, c.latest) }}
+          </li>
+        </ul>
+        <p>
+          GTFS · {{ number(sample.transit.records) }} · {{ range(sample.transit.feed_start, sample.transit.feed_end) }}.
+          {{ tr('Feed dates only. Separate platforms can serve the same stop. Check current service.') }}
+        </p>
+        <p>
+          {{
+            tr(
+              'Population grid · area-weighted estimates assume even density within cells. Reference year unknown. Foot traffic is unmeasured.',
+            )
+          }}
+        </p>
+        <p>{{ tr('SofiaPlan · mapped zones only. Date unknown. Check parking rules and availability on site.') }}</p>
+        <small v-if="sample.parking.records != null"
+          >{{ tr('Labelled zone polygons') }} · {{ sample.parking.records }}</small
+        >
+        <p>
+          {{
+            tr(
+              'Monitor · current shop rents. The district median needs ten comparable ads with the same VAT label and area within 20%. Saved costs stay separate.',
+            )
+          }}
+        </p>
+      </details>
+      <footer>
+        <button type="button" :disabled="!rates" @click="download">{{ tr('Download dated CSV') }}</button>
+        <button type="button" @click="refresh++">{{ tr('Refresh') }}</button>
+      </footer>
+      <small>{{
+        tr(
+          'CSV includes numbered sites, nearby records, roles and market rates. Names and distances of nearby places may reveal locations. Private notes, costs and pins are excluded.',
+        )
+      }}</small>
+    </template>
+  </section>
+</template>
+
+<style scoped>
+.site-comparison {
+  color: var(--color-text);
+  width: 100%;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.45;
+}
+header,
+footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.site-comparison header {
+  justify-content: space-between;
+  background: none;
+  padding: 0;
+  gap: 8px;
+}
+h2 {
+  font-size: 18px;
+  margin: 0;
+}
+footer {
+  margin: 12px 0 6px;
+}
+button {
+  min-height: 40px;
+  padding: 8px 12px;
+  color: inherit;
+  border: 1px solid #55483f;
+  background: #28221e;
+}
+button:hover {
+  border-color: #ffad8b;
+}
+footer button:first-child {
+  background: #ffad8b;
+  color: #211c19;
+  font-weight: 650;
+}
+button:disabled {
+  opacity: 0.5;
+}
+p,
+small,
+ul {
+  color: var(--color-muted-light);
+  font-size: 13px;
+  font-weight: 400;
+}
+p {
+  margin: 10px 0;
+}
+small {
+  display: block;
+  font-size: 12px;
+  margin-top: 3px;
+}
+.scroll {
+  overflow: auto;
+  max-height: min(75dvh, 920px);
+  border: 1px solid #49433f;
+  border-radius: 12px;
+}
+table {
+  width: 100%;
+  table-layout: fixed;
+  border-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+th,
+td {
+  width: clamp(160px, 14vw, 220px);
+  text-align: left;
+  overflow-wrap: anywhere;
+  padding: 10px;
+  border-bottom: 1px solid #ffffff15;
+}
+th:first-child {
+  width: clamp(126px, 20vw, 174px);
+  position: sticky;
+  left: 0;
+  background: #24211f;
+  z-index: 1;
+}
+thead th {
+  position: sticky;
+  top: 0;
+  background: #312923;
+  z-index: 2;
+  vertical-align: top;
+}
+thead th:first-child {
+  z-index: 3;
+}
+tbody th {
+  font-weight: 550;
+  font-size: 13px;
+}
+tbody tr:nth-child(even) td {
+  background: #ffffff04;
+}
+.index {
+  display: inline-block;
+  text-align: center;
+  font-size: 12px;
+  width: 21px;
+  line-height: 21px;
+  border-radius: 50%;
+  margin-right: 6px;
+  color: #221c18;
+  background: #ffad8b;
+}
+.warn,
+.pending {
+  color: #efc480;
+}
+.blocked {
+  color: #ffa697;
+}
+.passed {
+  color: #80d2b7;
+}
+.site-comparison details summary {
+  color: #ffb396;
+  cursor: pointer;
+  padding: 8px 0;
+}
+ol,
+ul {
+  margin: 0;
+  padding: 0 0 0 20px;
+}
+ol li {
+  padding: 5px 0;
+  font-size: 13px;
+}
+.sources {
+  border-block: 1px solid #ffffff21;
+  padding: 3px 0;
+}
+:deep(.app-select) {
+  margin-top: 5px;
+  width: 100%;
+}
+:deep(.app-select .select-trigger) {
+  gap: 3px;
+  padding: 6px;
+  font-size: 12px;
+}
+@media (max-width: 510px) {
+  th,
+  td {
+    padding: 7px;
+  }
+  button,
+  summary {
+    min-height: 44px;
+  }
+}
+</style>

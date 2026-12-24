@@ -32,6 +32,7 @@ import {
   labels,
   localDay,
   matches,
+  matchesSearch,
   movement,
   snapshotPrice,
   changeLabel,
@@ -51,12 +52,16 @@ import RegionalSales from '@/components/monitor/RegionalSales.vue'
 import ManualListings from '@/components/monitor/ManualListings.vue'
 import OfferDrawer from '@/components/monitor/OfferDrawer.vue'
 import OfferEvidence from '@/components/monitor/OfferEvidence.vue'
-import { commercialTypes, portalOverdue, typeLabel } from '@/components/monitor/offerEvidence'
+import { commercialTypes, portalOverdue, propertyLabels, typeLabel } from '@/components/monitor/offerEvidence'
+import SaveBrief from '@/components/monitor/SaveBrief.vue'
+import SearchBrief from '@/components/monitor/SearchBrief.vue'
 import MarketStats from '@/components/monitor/MarketStats.vue'
 import { useReview } from '@/components/monitor/useReview'
 import FollowUpList from '@/components/monitor/FollowUpList.vue'
 import { useFollowUps } from '@/components/monitor/useFollowUps'
 import ShopSearch from '@/components/monitor/ShopSearch.vue'
+import SiteWorkspace from '@/components/sites/SiteWorkspace.vue'
+import { fromListing, fromOffer, fromSavedPin } from '@/components/sites/site'
 import ShopSiteList from '@/components/monitor/ShopSiteList.vue'
 import { useShopSites } from '@/components/monitor/useShopSites'
 import { siteFor } from '@/components/monitor/shopSite'
@@ -95,6 +100,9 @@ const portals = computed<Portal[]>(() => {
 const sale = ref(false)
 const { prefs, error: storageError, previous, toggle } = useReview(sale)
 const { queue, failed: followUpFailed, schedule, finish } = useFollowUps(sale)
+const siteBook = ref<InstanceType<typeof SiteWorkspace>>()
+const savedOffer = ref('')
+watch(() => siteBook.value?.saved, name => { savedOffer.value = name ? selected.value : '' })
 const { sites, siteSaveFailed, changeSite } = useShopSites()
 const data = shallowRef<MarketPage>()
 const analyticsRange = shallowRef<AnalyticsRange>()
@@ -109,10 +117,18 @@ const loadedView = ref<MarketView>()
 let comparisonRequest: AbortController | undefined
 let facetRequest: AbortController | undefined
 const eventId = ref('')
+const briefSelection = shallowRef<{ offer: AddressOffer; event?: Event }>()
 const selectedEvent = computed(() => {
   const matchesEvent = (e: Event) => e.id === eventId.value && key(e) === selected.value && e.kind === 'price_changed'
-  return selectedDetails.value?.events.find(matchesEvent) ?? data.value?.events.find(matchesEvent)
+  const event = briefSelection.value?.event
+  return selectedDetails.value?.events.find(matchesEvent) ?? data.value?.events.find(matchesEvent) ??
+    (event && matchesEvent(event) ? event : undefined)
 })
+function openBriefListing(offer: AddressOffer, event?: Event) {
+  briefSelection.value = { offer, event }
+  selected.value = key(offer)
+  eventId.value = event?.kind === 'price_changed' ? event.id : ''
+}
 function openEvent(event: Event) {
   selected.value = key(event)
   eventId.value = event.kind === 'price_changed' ? event.id : ''
@@ -153,7 +169,6 @@ const selected = ref(''),
   hover = ref(''),
   focus = ref<AddressOffer>(),
   mode = ref('split')
-const searchName = ref('')
 const inventory = ref(true)
 const resultsPane = ref<HTMLElement>()
 const bounds = shallowRef<Bounds>()
@@ -448,6 +463,9 @@ onUnmounted(() => {
   window.clearInterval(refreshAgain)
 })
 watch([filters, period, start, end, page, inventory, kind, percent, unread, watched], queueRefresh, { deep: true })
+watch(() => JSON.stringify([prefs.value.stars, prefs.value.searches.map(s => [s.filters, s.districts])]), () => {
+  if (page.value === 'watchlist' || watched.value) queueRefresh()
+})
 watch(bounds, () => {
   if (pageView() !== 'viewport') return
   // Whole-neighborhood totals are independent of panning.
@@ -456,6 +474,7 @@ watch(bounds, () => {
 })
 watch(mode, () => { if (page.value === 'map' && !neighborhood.value) queueRefresh() })
 watch([selected, sale, () => data.value?.version], async ([id, buying], _, cleanup) => {
+  if (briefSelection.value && key(briefSelection.value.offer) !== id) briefSelection.value = undefined
   if (id !== route.query.offer && !selectedEvent.value) eventId.value = ''
   selectedDetails.value = undefined
   detailsLoading.value = false
@@ -511,24 +530,8 @@ async function loadFacets() {
 const showCommercialTypes = computed(() => page.value === 'overview' || page.value === 'inventory')
 const propertyChips = computed(() => {
   const f = filters.value
-  const labels = {
-    query: tr('Search “') + f.query + '”',
-    source: f.source ? portalName(f.source as Portal) : '',
-    type: typeLabel(f.type),
-    district: f.district,
-    location: f.location ? (f.location === 'mapped' ? tr('Mapped') : tr('No pin')) : '',
-    max: tr('Max €') + f.max,
-    min: tr('Min ') + f.min + tr(' m²'),
-    rate: tr('Max €') + f.rate + tr('/m²'),
-    min_price: tr('Min €') + f.min_price,
-    max_area: tr('Max ') + f.max_area + tr(' m²'),
-    min_rate: tr('Min €') + f.min_rate + tr('/m²'),
-    vat: tr(f.vat === 'included' ? 'VAT included' : f.vat === 'excluded' ? 'VAT excluded' : 'VAT unknown'),
-  }
-  return (Object.keys(labels) as Array<keyof typeof labels>)
-    .filter(key => f[key] !== '' && f[key] != null)
-    .filter(key => key !== 'type' || !showCommercialTypes.value || !commercialTypes.some(item => item.type === f.type))
-    .map(key => ({ key, label: labels[key] }))
+  return propertyLabels(f)
+    .filter(chip => chip.key !== 'type' || !showCommercialTypes.value || !commercialTypes.some(item => item.type === f.type))
 })
 
 function clearEvent() {
@@ -545,6 +548,7 @@ function clear() {
   focus.value = undefined
 }
 watch([sale, accountId, isAuthenticated], () => {
+  briefSelection.value = undefined
   facetRequest?.abort()
   facetRequest = undefined
   versionRequest?.abort()
@@ -615,7 +619,7 @@ const offers = computed(() => data.value?.offers ?? [])
 const cards = computed(() => [...offers.value, ...(data.value?.archive ?? [])])
 const byKey = computed(() => new Map(cards.value.map((o) => [key(o), o])))
 const offer = (e: Event) => byKey.value.get(key(e))!
-const current = computed(() => selectedDetails.value?.offers[0] ?? byKey.value.get(selected.value))
+const current = computed(() => selectedDetails.value?.offers[0] ?? byKey.value.get(selected.value) ?? briefSelection.value?.offer)
 const similar = computed(() => matchListings(offers.value))
 const types = computed(() => [...new Set([
   ...facets.value, ...cards.value.map(category), ...(data.value?.by_type ?? []).map(row => row.category),
@@ -633,7 +637,7 @@ const districts = computed(() =>
 const active = computed(() => offers.value.filter((o) => matches(o, filters.value)))
 const reviewed = computed(() => new Set(prefs.value.reviewed))
 const isWatched = (o: AddressOffer) =>
-  prefs.value.stars.includes(key(o)) || prefs.value.searches.some((s) => matches(o, s.filters))
+  prefs.value.stars.includes(key(o)) || prefs.value.searches.some((s) => matchesSearch(o, s))
 const saved = computed(() =>
   cards.value.filter((o) => o.lifecycle !== 'historical' && isWatched(o) && matches(o, filters.value)),
 )
@@ -695,7 +699,6 @@ function openAlerts() {
   void navigate('activity')
   prefs.value.pending = []
 }
-const updates = computed(() => events.value.filter((e) => isWatched(offer(e)) && !reviewed.value.has(e.id)))
 const filtered = computed(() =>
   events.value.filter(
     (e) =>
@@ -795,10 +798,10 @@ const health = computed(() =>
 function reviewAll() {
   prefs.value.reviewed = [...new Set([...prefs.value.reviewed, ...filtered.value.map((e) => e.id)])]
 }
-function save() {
-  if (!searchName.value.trim()) return
-  prefs.value.searches.push({ name: searchName.value.trim(), filters: { ...filters.value } })
-  searchName.value = ''
+function openWatchlist() {
+  clear()
+  filtersOpen.value = false
+  void navigate('watchlist')
 }
 const analyticsName = ref('')
 function saveAnalytics() {
@@ -938,7 +941,7 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
           :to="url(id, true)"
           :class="{ chosen: page === id }"
           :aria-current="page === id ? 'page' : undefined"
-          >{{ tr(label) }}<sup v-if="id === 'watchlist' && updates.length">{{ updates.length }}</sup></RouterLink
+          >{{ tr(label) }}<sup v-if="id === 'watchlist' && notifications.length">{{ notifications.length }}</sup></RouterLink
         >
         <a v-if="localInspector" href="http://127.0.0.1:8891/" target="_blank" rel="noopener">{{ tr('Inspector ↗') }}</a>
       </nav>
@@ -990,9 +993,10 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
       </div>
       <p v-if="storageError" role="alert">{{ tr('Browser storage unavailable. Changes may not persist.') }}</p>
       <p v-if="followUpFailed" role="alert">{{ tr('Could not access follow-ups in this browser.') }}</p>
+      <SiteWorkspace ref="siteBook" :visible="page === 'watchlist'" :searches="prefs.searches" />
       <template v-if="page === 'watchlist' && !sale">
         <p v-if="siteSaveFailed" role="alert">{{ tr('Could not save your location changes in this browser.') }}</p>
-        <ShopSiteList :sites="sites" :can-open="!!data" @open="selected = $event" @remove="changeSite" />
+        <ShopSiteList :sites="sites" @save-site="siteBook?.open(fromSavedPin($event))" :can-open="!!data" @open="selected = $event" @remove="changeSite" />
       </template>
       <FollowUpList v-if="page === 'watchlist'" :queue="queue" :today="today" :can-open="!!data"
         @open="selected = $event" @finish="finish" />
@@ -1099,8 +1103,8 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
                 { value: 'excluded', label: tr('VAT excluded') },
                 { value: 'unknown', label: tr('VAT unknown') },
               ]" />
-            <input v-model="searchName" :placeholder="tr('Search name')" :aria-label="tr('Search name')" />
-            <button @click="save" :disabled="!searchName.trim()">{{ tr('Save property filters') }}</button>
+            <SaveBrief :key="accountId + '/' + sale" :filters="filters" :districts="districts" :searches="prefs.searches"
+              :storage-error="storageError" @save="prefs.searches.unshift($event)" @facets="loadFacets" @watchlist="openWatchlist" />
           </div>
         </template>
       </div>
@@ -1246,6 +1250,7 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
               </details>
             </section>
             <ManualListings
+              @save-site="siteBook?.open(fromListing($event))"
               v-if="!sale"
               :period="period"
               :now="now"
@@ -1253,7 +1258,7 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
               :end="end"
             />
             <button class="primary" @click="activity('', true)">
-              {{ tr('Watchlist ·') }} {{ updates.length }} {{ tr('unread changes →') }}
+              {{ tr('View watched activity') }} →
             </button>
           </aside>
         </div>
@@ -1334,7 +1339,7 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
           <section v-else>
             <div class="heading">
               <h2>{{ tr('Saved searches') }}</h2>
-              <button @click="activity('', true)">{{ updates.length }} {{ tr('unread · View activity →') }}</button>
+              <button @click="activity('', true)">{{ tr('View watched activity') }} →</button>
             </div>
             <div class="tools">
               <label
@@ -1351,19 +1356,9 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
               >
             </div>
             <p>{{ tr('Star offers or save a search under Filters. Stored on this browser for this market.') }}</p>
-            <div v-for="(s, i) in prefs.searches" :key="i" class="tools">
-              <button
-                @click="
-                  () => {
-                    filters = { ...s.filters, type: s.filters.type ? category({property_type:s.filters.type}) : '' }
-                    showInventory()
-                  }
-                "
-              >
-                {{ s.name }}
-              </button>
-              <button @click="prefs.searches.splice(i, 1)">{{ tr('Remove') }}</button>
-            </div>
+            <SearchBrief v-for="(s, i) in prefs.searches" :key="[accountId, sale, s.id, s.reviewedThrough].join('/')"
+              :brief="s" :sale="sale" @open="openBriefListing" @apply="findShop" @edit="Object.assign(s, $event)"
+              @review="s.reviewedThrough = $event" @remove="prefs.searches.splice(i, 1)" />
           </section>
           <div :class="{ split: page === 'map' && mode === 'split' }">
             <section v-if="page !== 'map' || mode !== 'map'" ref="resultsPane" class="results">
@@ -1454,7 +1449,9 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
             :follow-up-failed="followUpFailed"
             :sites="sites"
             :site-save-failed="siteSaveFailed"
+            :site-saved="!!savedOffer && savedOffer === selected"
             @change-site="changeSite"
+            @save-site="siteBook?.open(fromOffer($event, sale, sites))"
             @schedule="schedule"
             @finish="finish"
             :similar="similar.get(selected) ?? []"

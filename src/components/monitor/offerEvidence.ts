@@ -1,6 +1,6 @@
 import { tr, regionalLocale } from '@/language'
-import { hasMapPin, locationLabel, rentLabel, sofiaDate, type AddressOffer } from '@/api/adresLocations'
-import { localDay, type MarketPage } from '@/api/monitor'
+import { hasMapPin, locationLabel, portalName, rentLabel, sofiaDate, type AddressOffer, type Portal } from '@/api/adresLocations'
+import { localDay, type Filters, type MarketPage } from '@/api/monitor'
 
 // Keep the API's native category values when creating links and saved searches.
 export const commercialTypes = [
@@ -10,6 +10,26 @@ export const commercialTypes = [
   { type: 'Склад', label: 'Warehouse' },
 ]
 export const typeLabel = (type: string) => tr(commercialTypes.find(item => item.type === type)?.label ?? type)
+
+export function propertyLabels(f: Filters) {
+  const labels = {
+    query: tr('Search “') + f.query + '”',
+    source: f.source ? portalName(f.source as Portal) : '',
+    type: typeLabel(f.type),
+    district: f.district,
+    location: f.location ? (f.location === 'mapped' ? tr('Mapped') : tr('No pin')) : '',
+    max: tr('Max €') + f.max,
+    min: tr('Min ') + f.min + tr(' m²'),
+    rate: tr('Max €') + f.rate + tr('/m²'),
+    min_price: tr('Min €') + f.min_price,
+    max_area: tr('Max ') + f.max_area + tr(' m²'),
+    min_rate: tr('Min €') + f.min_rate + tr('/m²'),
+    vat: tr(f.vat === 'included' ? 'VAT included' : f.vat === 'excluded' ? 'VAT excluded' : 'VAT unknown'),
+  }
+  return (Object.keys(labels) as Array<keyof typeof labels>)
+    .filter(key => f[key] !== '' && f[key] != null)
+    .map(key => ({ key, label: labels[key] }))
+}
 
 export function portalOverdue(clock: string | null | undefined, sale: boolean, now: number) {
   return !!clock && now - Date.parse(clock) > (sale ? 4 : 24) * 3600000

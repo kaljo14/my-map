@@ -5,6 +5,7 @@
       <span class="pin-item-label">{{ tr(label) }}</span>
       <span class="pin-item-coords">{{ lat.toFixed(4) }}, {{ lng.toFixed(4) }}</span>
     </div>
+    <slot />
     <button class="pin-remove-btn" :title="tr('Remove pin')" @click="$emit('remove')"><span class="material-symbols-outlined">close</span></button>
   </div>
 </template>

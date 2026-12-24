@@ -71,6 +71,29 @@ The local guest test used an empty basemap. Live tiles, signed-in operation
 and field validation remain release checks. The production build, 125
 frontend tests, 57 scraper tests and Go tests with disposable PostGIS passed.
 
+### Search briefs and private retail sites
+
+**Local feature branch, 24 December 2026.** The previous shop workflow remains available. The new comparison runs from Watchlist and accepts candidates from both markets.
+
+1. In Listings, set area, price, VAT and property filters. Open **Search brief** and add neighborhoods, format and requirements. **Save property filters** keeps the brief in this browser under the current account and market. Districts are alternatives. Format and requirements are private review criteria. The server receives only filter rules. Current limits are 50 rules and 24,000 bytes across saved searches.
+2. In Watchlist, select **Review changes**. New searches start seven days before save. Existing searches start at their saved previous visit where available. Load all changes and explicitly finish the review. The checkpoint uses the start of this review, leaving later publications for next time. Unavailable, incomplete or changed results cannot move it forward. Browse the full set of active listings independently.
+3. Choose **Save as site** on an ad, an existing saved shop pin, a manual record in Overview or on the map, or a dropped pin in Tools. **Watchlist → Retail sites → New site** also works without an ad. Select an existing site to link another listing only after checking the unit. A building may contain several separate units. Open a site and choose **Check listing** to refresh an ad snapshot. Save to retain the change. A missing lookup leaves the snapshot intact. Historical portal changes remain in the listing details.
+4. Save a district-only lead without coordinates. Use an original listing pin explicitly, pick on the map or enter coordinates. Candidate pins are hypothetical. Confirmation requires a date, reviewer and source. Moving the location resets confirmation. **Earlier locations** restores a prior location and its evidence. Restoring and saving preserves the intervening location too. None of these edits modifies a public listing.
+5. Copy the format and requirements from a brief, then mark the required checks. A failed preference cannot disqualify a site. Unknown required checks remain open. Rent plus known extras is only shown when both are supplied on a consistent VAT basis. Enter zero explicitly if there are no extras. Upfront costs and user estimates remain separate. Sale prices, dollar asks and starting prices never populate monthly rent.
+6. Record an observation and date, next action, due date and decision. The task belongs to the site. Mark it done in the editor and save. Changes in stage or reasons create dated decision entries. Archive to hide a record and use **Show archived** to restore it to another stage.
+7. Select one to five pinned sites and choose **Analyse sites**. All columns use one 500 m straight-line query, even when layers are hidden. Assign category roles once across all columns. Select an eligible rental if a site has several. District medians require ten comparable shop rents. Expand counts for up to ten nearest records and open the coverage notes. The dated CSV preserves the public measurements. It omits the private record, direct coordinates, costs and decisions. Nearby names and distances could still help identify a location. The separate map link contains coordinates.
+
+Signed-in site records use the private GeoPulse API with migration 64. Each document is limited to 64 KiB, with up to 200 sites including archives per account. Conflicting edits require reopening the latest version. Local guest preview uses browser storage only. Existing ad notes, follow-ups, old pin saves and search preferences stay in their original browser. Site records and linked snapshots have a separate lifecycle. There is no automatic ad polling or external reminder delivery.
+
+**Checks on the local copy.** A two-district shop search loaded 211 listings across five pages. A separate sale search required all 28 changes to load before review. A browser run linked two test ads, recorded a visit, restored a corrected pin, preserved a site task and excluded an unpinned lead from analysis. A manual record was shortlisted, rejected and archived with its decision history. Automated tests cover withdrawals, stale edits, account isolation and incomplete data. Browser checks used an empty local basemap and synthetic locations. Verify live sign-in, real entrances and map tiles separately.
+
+| Test pin | Grocery | Barber | Gym | Car wash | Estimated residents | Platforms | Zone at pin |
+|---|---:|---:|---:|---:|---:|---:|---|
+| 42.6859399, 23.3239464 | 8 | 7 | 4 | 0 | 9,739 | 37 | Green |
+| 42.6929, 23.3164 | 21 | 11 | 6 | 1 | 9,532 | 45 | Blue |
+
+Independent geography queries agreed with both samples. Resident counts assume uniform density within each grid cell. Population and parking reference dates are unknown. Platform counts describe GTFS records. They cannot establish current service. Overlapping catchments can count the same people and places more than once.
+
 ## Open MVP work
 
 See the [December archive](completed-2026-12.md) for completed features and test results.
@@ -79,7 +102,7 @@ See the [December archive](completed-2026-12.md) for completed features and test
 - [ ] Record a full manual edit history going forward. There are no earlier revisions to reconstruct.
 
 ### Watchlist
-- [ ] Support multiple districts and operating requirements per search. Show changes since the last visit across the full result set.
+- [x] Support multiple districts and operating requirements per search. Show changes since the last visit across the full result set.
 - [ ] Sync preferences per account across devices.
 
 ### Analytics
@@ -94,6 +117,7 @@ See the [December archive](completed-2026-12.md) for completed features and test
 - [ ] Configure background delivery and test retries before enabling any external notification channel.
 
 ### Business monitoring
+- [x] Add an audited local preview and import for reviewed observation dates on existing businesses. Keep missing businesses and old dates intact.
 - [ ] Validate recurring business data and closure evidence before displaying openings or closures.
 
 ## Release checks
