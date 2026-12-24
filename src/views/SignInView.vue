@@ -57,7 +57,7 @@ const route = useRoute()
 const router = useRouter()
 const destination = computed(() => {
   const target = route.query.returnTo
-  if (typeof target !== 'string' || !/^\/(map|monitor)(?:[/?#]|$)/.test(target)) return undefined
+  if (typeof target !== 'string' || !/^\/(map|monitor|retail\/shops)(?:[/?#]|$)/.test(target)) return undefined
   const resolved = router.resolve(target)
   return resolved.meta.requiresAuth ? resolved.fullPath : undefined
 })

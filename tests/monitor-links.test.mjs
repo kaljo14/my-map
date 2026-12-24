@@ -3,9 +3,39 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { parseQuery, stringifyQuery } from 'vue-router'
 register('./source-loader.mjs', import.meta.url)
-const { readMonitor, monitorQuery, readPoints } = await import('../src/api/monitorLink.ts')
+const { readMonitor, monitorQuery, readPoints, marketDestination } = await import('../src/api/monitorLink.ts')
 const { matches, watchFilters, marketFilters } = await import('../src/api/monitor.ts')
 const now = Date.parse('2026-12-01T10:00:00Z')
+
+test('switching markets opens regional inventory from other sections and leaves city filters behind', () => {
+  const dates = { period: 'custom', start: '2026-11-02', end: '2026-11-15' }
+  for (const section of ['overview', 'inventory', 'analytics', 'activity', 'watchlist', 'map']) {
+    const target = marketDestination('houses', section, dates)
+    assert.deepEqual(target, {
+      path: section === 'overview' ? '/monitor' : '/monitor/inventory',
+      query: { market: 'sale', houses: 'all' },
+    })
+    assert.deepEqual(marketDestination('rent', section, dates).query, dates)
+    assert.deepEqual(marketDestination('sale', section, dates).query, { market: 'sale', ...dates })
+  }
+})
+
+test('old settlement links survive listings navigation and cannot open an unrelated city ad', () => {
+  for (const section of ['overview', 'inventory']) {
+    const state = readMonitor({
+      houses: 'Своге', type: 'Office', offer: 'imot:7', max: '200', show: 'changes', watched: '1',
+    }, now, section)
+    assert.equal(state.market, 'houses')
+    assert.equal(state.selected, '')
+    assert.equal(state.inventory, true)
+    assert.deepEqual(Object.fromEntries(marketFilters(state.filters)), {})
+    assert.deepEqual(monitorQuery(state, 'inventory'), { market: 'sale', houses: 'Своге' })
+    assert.deepEqual(monitorQuery(state, 'map'), { market: 'sale' })
+  }
+  assert.equal(readMonitor({ houses: ['all', 'Своге'] }, now).market, 'rent')
+  assert.equal(readMonitor({ market: 'sale', houses: 'all' }, now, 'analytics').market, 'sale')
+  assert.equal(readMonitor({ type: 'Shop' }, now).market, 'rent')
+})
 
 test('analytics links preserve explicit periods including 24 hours', () => {
   for (const period of ['1', '7', '30', '90', '180', '365', 'all', 'today']) {

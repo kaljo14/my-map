@@ -21,6 +21,12 @@ const router = createRouter({
   routes: [
     { path: '/monitor/houses', redirect: '/monitor?market=sale&houses=all' },
     {
+      path: '/retail/shops',
+      name: 'shop-finder',
+      component: () => import('../views/MonitorView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
       path: '/',
       name: 'home',
       component: LandingView
