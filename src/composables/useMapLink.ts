@@ -19,6 +19,9 @@ export function useMapLink(
   const q = route.query
   const get = (name: string) => field(q, name)
   const panel = ref<'listings' | 'layers' | 'tools'>('listings')
+  watch(() => store.metroPlans.detail, detail => {
+    if (detail?.mobile) open.value = false
+  })
   const layer = store.adresLocations
   const ready = ref(false)
   const regional = q.region === 'oblast'

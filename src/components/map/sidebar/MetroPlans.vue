@@ -161,6 +161,7 @@ p { line-height: 1.45; margin: 6px 0 9px; font-size: 12px; }
   font: 14px/1.35 system-ui, sans-serif;
 }
 @media (max-width: 767px), (pointer: coarse) {
+  .popup { max-height: min(390px, calc(100dvh - 230px)); }
   input { font-size: 16px; }
   .periods { grid-template-columns: repeat(2, 1fr); }
 }

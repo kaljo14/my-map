@@ -91,6 +91,8 @@ class FakeMap {
 test('map filters update only the plan source, survive style reloads and leave no duplicate handlers', async () => {
   const map = new FakeMap()
   const scope = effectScope()
+  const prevWindow = globalThis.window
+  globalThis.window = { matchMedia: () => ({ matches: false }) }
   const previous = globalThis.document
   globalThis.document = { createElement: () => ({}) }
   try {
@@ -138,6 +140,7 @@ test('map filters update only the plan source, survive style reloads and leave n
   } finally {
     scope.stop()
     globalThis.document = previous
+    globalThis.window = prevWindow
   }
   assert.equal(map.events.size, 0)
   assert.equal(map.layers.size, 0)

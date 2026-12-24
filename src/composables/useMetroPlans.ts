@@ -50,10 +50,10 @@ export function useMetroPlans(mapRef: ShallowRef<LibreMap | null>) {
   const catalogue = shallowRef<Catalogue>()
   const selected = computed(() => catalogue.value?.filterProjects(period.value, search.value) ?? [])
   const data = computed(() => catalogue.value?.geoJSON(selected.value, lang.value))
-  const detail = shallowRef<{ target: HTMLElement, projects: Project[], station?: Station }>()
+  const detail = shallowRef<{ target: HTMLElement, projects: Project[], mobile: boolean, station?: Station }>()
   let popup: maplibregl.Popup | undefined
 
-  async function inspect(project: Project, lngLat: Position, station?: Station) {
+  async function inspect(project: Project, lngLat: Position, station?: Station, focus = false) {
     const map = mapRef.value
     if (!map || !catalogue.value || !visible.value) return
     popup?.remove()
@@ -61,24 +61,26 @@ export function useMetroPlans(mapRef: ShallowRef<LibreMap | null>) {
       ? catalogue.value.projects.filter(p => p.stops.some(s => s.hub === station.hub))
       : [project]
     const target = document.createElement('div')
-    detail.value = { projects, target, station }
+    const mobile = window.matchMedia('(max-width: 767px), (pointer: coarse)').matches
+    detail.value = { projects, target, mobile, station }
     await nextTick() // Measure the Vue content before MapLibre picks a popup anchor.
     if (detail.value?.target !== target || !visible.value || mapRef.value !== map) return
+    // Keep the marker and evidence together above the mobile navigation bar.
+    if (mobile || focus) {
+      map.easeTo({
+        center: lngLat,
+        zoom: focus ? Math.max(map.getZoom(), 14) : map.getZoom(),
+        offset: mobile ? [0, Math.max(0, map.getContainer().clientHeight / 2 - 120)] : [170, 0],
+      })
+    }
     popup = new maplibregl.Popup({ maxWidth: 'min(285px, 85vw)', offset: 12, focusAfterOpen: false })
       .setLngLat(lngLat).setDOMContent(target).addTo(map)
     popup.once('close', () => { detail.value = undefined; popup = undefined })
   }
 
   function focus(project: Project, station: Station) {
-    const map = mapRef.value
     const lngLat = catalogue.value?.position(station)
-    if (!map || !lngLat) return
-    const { clientWidth, clientHeight } = map.getContainer()
-    map.easeTo({
-      center: lngLat, zoom: Math.max(map.getZoom(), 14),
-      offset: clientWidth > 767 ? [170, 0] : [0, -clientHeight * 0.21],
-    })
-    void inspect(project, lngLat, station)
+    if (lngLat) void inspect(project, lngLat, station, true)
   }
 
   watch([visible, mapRef], async ([show, map], _, onCleanup) => {
