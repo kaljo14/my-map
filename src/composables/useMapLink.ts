@@ -3,6 +3,7 @@ import { useRoute, useRouter } from 'vue-router'
 import type { Map as LibreMap } from 'maplibre-gl'
 import type { useLayerStore } from '@/stores/layerStore'
 import { baseLayers, isDarkMap } from '@/stores/mapConfig'
+import { parseMetroPeriod } from '@/composables/useMetroPlans'
 import { field, portals, readPick, writePick } from '@/api/monitorLink'
 
 export function useMapLink(
@@ -34,6 +35,7 @@ export function useMapLink(
     ['GroceryDesert', () => store.foodDesert.showGroceryDesert, store.toggleGroceryDesert],
     ['FootTraffic', () => store.footTraffic.showFootTraffic, store.toggleFootTraffic],
     ['MetroVector', () => store.metro.showMetroVector, store.toggleMetroVector],
+    ['MetroPlans', () => store.metroPlans.visible, store.metroPlans.toggle],
     ['MetroStops', () => store.metroStops.showMetroStops, store.toggleMetroStops],
     ['OpportunityHeatmap', () => store.opportunityHeatmap.showOpportunityHeatmap, store.toggleOpportunityHeatmap],
     ['OsmPois', () => store.osmPois.showOsmPois, store.toggleOsmPois],
@@ -116,6 +118,10 @@ export function useMapLink(
   const active = computed(() => overlays.filter(([, visible]) => visible()).map(([name]) => name))
   async function restoreMapLink(map: LibreMap, toolsReady: Promise<void>) {
     const requested = new Set(get('layers').split(','))
+    if (requested.has('MetroPlans')) {
+      store.metroPlans.period = parseMetroPeriod(get('metroPeriod'))
+      store.metroPlans.search = get('metroQuery').slice(0, 64)
+    }
     for (const [name, visible, toggle] of overlays) {
       const enabled = q.layers == null ? visible() : requested.has(name)
       if (enabled !== visible()) toggle()
@@ -176,6 +182,8 @@ export function useMapLink(
         panel: open.value ? panel.value : layer.oblast ? 'closed' : undefined,
         base: isDarkMap.value ? 'dark' : undefined,
         layers: active.value.join(',') || undefined,
+        metroPeriod: store.metroPlans.visible ? store.metroPlans.period : undefined,
+        metroQuery: store.metroPlans.visible && store.metroPlans.search || undefined,
         places:
           places
             .filter((p) => p.visible)

@@ -10,6 +10,7 @@ import { useAnalysisGrid } from '@/composables/useAnalysisGrid';
 import { useOpportunityHeatmap } from '@/composables/useOpportunityHeatmap';
 import type { HeatmapCategory } from '@/composables/useOpportunityHeatmap';
 import { useMetroLines } from '@/composables/useMetroLines';
+import { useMetroPlans } from '@/composables/useMetroPlans';
 import { useMetroStops } from '@/composables/useMetroStops';
 import { useTransitStops } from '@/composables/useTransitStops';
 import { usePedestrianNetwork } from '@/composables/usePedestrianNetwork';
@@ -36,8 +37,9 @@ export const useLayerStore = defineStore('layers', () => {
     const population = usePopulationLayers();
     const analysisGrid = useAnalysisGrid();
     const opportunityHeatmap = useOpportunityHeatmap();
-    const metro = useMetroLines();
-    const metroStops = useMetroStops();
+    const metro = useMetroLines(mapInstance);
+    const metroPlans = useMetroPlans(mapInstance);
+    const metroStops = useMetroStops(mapInstance);
     const transitStops = useTransitStops();
     const pedestrian = usePedestrianNetwork();
     const osmPois = useOsmPois();
@@ -111,10 +113,10 @@ export const useLayerStore = defineStore('layers', () => {
     const toggleGreenZone = () => parking.toggleGreenZone(mapInstance.value);
 
     // Metro
-    const toggleMetroVector = () => metro.toggleMetroVector(mapInstance.value);
-    const toggleMetroLine = (line: string) => metro.toggleMetroLine(line, mapInstance.value);
-    const toggleMetroStopsToggle = () => metroStops.toggleMetroStops(mapInstance.value);
-    const toggleStopLine = (line: string) => metroStops.toggleStopLine(line, mapInstance.value);
+    const toggleMetroVector = () => metro.toggleMetroVector();
+    const toggleMetroLine = (line: string) => metro.toggleMetroLine(line);
+    const toggleMetroStopsToggle = () => metroStops.toggleMetroStops();
+    const toggleStopLine = (line: string) => metroStops.toggleStopLine(line);
 
     // Transit Stops
     const toggleTransitStopsToggle = () => transitStops.toggleTransitStops(mapInstance.value);
@@ -175,6 +177,7 @@ export const useLayerStore = defineStore('layers', () => {
         opportunityHeatmap,
         metro,
         metroStops,
+        metroPlans,
         transitStops,
         pedestrian,
         osmPois,

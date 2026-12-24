@@ -1,5 +1,5 @@
 <template>
-  <SidebarSection :title="tr('Infrastructure')" :default-open="false" icon="route">
+  <SidebarSection :title="tr('Infrastructure')" :default-open="openPlans" icon="route">
     <div class="toggle-row-group">
       <ToggleRow :label="tr('Metro Lines')" variant="sidebar" :model-value="store.metro.showMetroVector" @toggle="store.toggleMetroVector()">
         <template #icon>
@@ -24,6 +24,11 @@
         :checked-items="store.metroStops.activeStopLines"
         @change="store.toggleStopLine($event)"
       />
+
+      <small v-if="store.metro.showMetroVector || store.metroStops.showMetroStops" class="metro-freshness">
+        {{ store.metro.serviceLabel }}
+      </small>
+      <MetroPlans />
 
       <ToggleRow :label="tr('Transit Stops')" variant="sidebar" :model-value="store.transitStops.showTransitStops" @toggle="store.toggleTransitStops()">
         <template #icon>
@@ -77,6 +82,9 @@
 </template>
 
 <script setup lang="ts">
+import { useRoute } from 'vue-router';
+import { field } from '@/api/monitorLink';
+import MetroPlans from './MetroPlans.vue';
 import { tr } from '@/language'
 import { computed } from 'vue';
 import SidebarSection from '../SidebarSection.vue';
@@ -85,6 +93,7 @@ import CheckboxGroup from '../../ui/CheckboxGroup.vue';
 import { useLayerStore } from '@/stores/layerStore';
 
 const store = useLayerStore();
+const openPlans = field(useRoute().query, 'layers').split(',').includes('MetroPlans');
 
 const metroLineItems = computed(() =>
   store.metro.METRO_LINES.map(line => ({
@@ -108,6 +117,13 @@ const transitTypeItems = computed(() =>
   display: flex;
   flex-direction: column;
   gap: 1px;
+}
+
+.metro-freshness {
+  padding: 3px 10px 8px;
+  color: #c4c6ce;
+  font-size: 12px;
+  line-height: 1.4;
 }
 
 .parking-zone-legend {
