@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { effectScope } from 'vue'
 
 register('./source-loader.mjs', import.meta.url)
-const { askingSnapshot, shopSearch, readSite, signature, siteFor, validSite, siteMap } = await import('../src/components/monitor/shopSite.ts')
+const { askingSnapshot, shopSearch, shopTargets, readShopFinder, readSite, signature, siteFor, validSite, siteMap } = await import('../src/components/monitor/shopSite.ts')
 const { useShopSites } = await import('../src/components/monitor/useShopSites.ts')
 const { userProfile } = await import('../src/services/auth.ts')
 const { marketFilters, matches, sameComparison } = await import('../src/api/monitor.ts')
@@ -32,6 +32,27 @@ test('a shop search keeps unplaced inventory and the inclusive rent and size bou
   assert.equal(shopSearch(87, 20, 1300, '').min, '69.6')
   for (const args of [[0,0,500], [1.1,10,50], [100,50,100], [100,0,0], [100001,0,10], [50,10,Infinity]])
     assert.equal(shopSearch(...args, ''), undefined)
+})
+
+test('dedicated shop links keep only rental shop search criteria and the open offer', () => {
+  const filters = shopSearch(87, 20, 1300, 'Лозенец')
+  const state = readShopFinder({
+    ...Object.fromEntries(marketFilters(filters)), offer: 'imot:1234', market: 'sale', houses: 'all',
+    type: 'Office', source: 'address', location: 'mapped', show: 'changes', watched: '1', period: 'custom',
+  }, Date.now())
+  assert.equal(state.market, 'rent')
+  assert.equal(state.houseArea, '')
+  assert.equal(state.inventory, true)
+  assert.equal(state.watched, false)
+  assert.equal(state.selected, 'imot:1234')
+  assert.deepEqual(state.filters, filters)
+  assert.deepEqual(shopTargets(state.filters), { area: 87, tolerance: 20, budget: 1300, district: 'Лозенец' })
+})
+
+test('invalid shop ranges use the displayed defaults and never broaden to other property types', () => {
+  for (const q of [{}, { min: '2', max_area: '1', max: '1' }, { min: '10', max_area: '10', max: ['1', '2'] }]) {
+    assert.deepEqual(readShopFinder(q, Date.now()).filters, shopSearch(100, 0, 2000, ''))
+  }
 })
 
 test('coordinates accept decimal commas and never fall back to a district or city centre', () => {

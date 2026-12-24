@@ -24,8 +24,16 @@ The second local pass included 119 frontend tests, the production build, Go test
 
 ### Shop search and site comparison
 
-This milestone was verified locally using the 19 December snapshot. The
-new workflow starts at **Rentals → Overview or Listings → Find a shop**.
+The property monitor's **Market** menu contains **Rentals**, **Properties for sale**
+and **Houses around Sofia**. Houses opens the regional catalogue for all settlements.
+Select a settlement to narrow the results or use the same menu to return to the city.
+From a section without regional data, selecting houses opens Listings.
+
+**Find a shop** has its own signed-in screen at `/retail/shops`. Open it from
+the retail preview banner. The regular **Shop** shortcut still filters the
+property monitor. The separate finder shows rental shops only and keeps its
+own size, budget and neighborhood in the URL. The preview setting still
+controls site tools and rent comparisons. Local examples below use the 19 December snapshot.
 
 1. Choose a target area, exact size or ±10%, ±20% or ±30%, a maximum
    monthly rent and optionally a neighborhood. This starts a fresh search

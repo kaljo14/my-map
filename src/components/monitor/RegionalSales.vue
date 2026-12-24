@@ -19,10 +19,9 @@ const { type, settlement, settlements, page, loading, failed, facetsFailed, load
 
 <template>
   <div v-if="housesOnly" class="house-filter">
-    <span v-if="area">{{ tr('Houses around Sofia') }}</span>
-    <AppSelect v-model="area" :aria-label="tr('Houses around Sofia')"
+    <span>{{ tr('Settlement') }}</span>
+    <AppSelect v-model="area" :aria-label="tr('Settlement')"
       :options="[
-        { value: '', label: tr(area ? 'Clear selection' : 'Houses around Sofia') },
         { value: 'all', label: tr('All settlements') },
         ...settlements.map(a => ({ value: a.neighborhood, label: a.neighborhood + ' (' + a.count + ')' })),
       ]" />

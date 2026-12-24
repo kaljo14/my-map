@@ -1,7 +1,8 @@
-import { defaults, key } from '@/api/monitor'
+import type { LocationQuery } from 'vue-router'
+import { defaults, key, type Filters } from '@/api/monitor'
 import { category, type AddressOffer } from '@/api/adresLocations'
 import type { Location } from '@/composables/buildingPicker'
-import { portals } from '@/api/monitorLink'
+import { portals, readMonitor } from '@/api/monitorLink'
 
 // Use the same filter fields as saved searches, inventory, alerts and analytics.
 export function shopSearch(area: number, tolerance: number, budget: number, district: string) {
@@ -10,6 +11,26 @@ export function shopSearch(area: number, tolerance: number, budget: number, dist
   return { ...defaults(), type: 'Shop', district,
     min: String(area * (100 - tolerance) / 100), max_area: String(area * (100 + tolerance) / 100),
     max: String(budget) }
+}
+
+export function shopTargets(filters: Filters) {
+  const min = Number(filters.min), max = Number(filters.max_area)
+  const area = (min + max) / 2
+  const tolerance = Math.round((max - min) * 50 / area)
+  const budget = Number(filters.max)
+  const search = shopSearch(area, tolerance, budget, filters.district)
+  if (search && Number(search.min) === min && Number(search.max_area) === max)
+    return { area, tolerance, budget, district: filters.district }
+  return { area: 100, tolerance: 0, budget: 2000, district: filters.district }
+}
+
+// Only fields the shop customer can see and edit may constrain these results.
+export function readShopFinder(q: LocationQuery, now: number) {
+  const { min, max_area, max, district, offer } = q
+  const state = readMonitor({ min, max_area, max, district, offer }, now)
+  const targets = shopTargets(state.filters)
+  state.filters = shopSearch(targets.area, targets.tolerance, targets.budget, targets.district)!
+  return state
 }
 
 export const nearbyCategories = [

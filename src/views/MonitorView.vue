@@ -3,7 +3,7 @@ import { retailPreview } from '@/retailPreview'
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue'
 import { regionalLocale, tr } from '@/language'
 import AppSelect from '@/components/ui/AppSelect.vue'
-import { readMonitor, monitorQuery } from '@/api/monitorLink'
+import { marketDestination, readMonitor, monitorQuery, type PropertyMarket } from '@/api/monitorLink'
 import { accountId, isAuthenticated } from '@/services/auth'
 import { districtResults, mapResults, type MapPick, type Bounds } from '@/api/mapResults'
 import OfferPhoto from '@/components/OfferPhoto.vue'
@@ -65,7 +65,7 @@ import SiteWorkspace from '@/components/sites/SiteWorkspace.vue'
 import { fromListing, fromOffer, fromSavedPin } from '@/components/sites/site'
 import ShopSiteList from '@/components/monitor/ShopSiteList.vue'
 import { useShopSites } from '@/components/monitor/useShopSites'
-import { siteFor } from '@/components/monitor/shopSite'
+import { readShopFinder, siteFor } from '@/components/monitor/shopSite'
 
 const MarketMap = defineAsyncComponent({
   loader: () => import('@/components/monitor/MarketMap.vue'),
@@ -91,14 +91,19 @@ const navigation = {
 }
 const route = useRoute(),
   router = useRouter()
-const page = computed(() => (route.params.section || 'overview') as keyof typeof navigation)
+// The retail workspace shares inventory, offer details and private site records.
+// Its route has its own navigation and accepts only shop rental search fields.
+const shopFinder = computed(() => route.name === 'shop-finder')
+const page = computed<keyof typeof navigation>(() =>
+  shopFinder.value ? 'inventory' : (route.params.section || 'overview') as keyof typeof navigation)
 const portals = computed<Portal[]>(() => {
   const sources: Portal[] = ['address', 'bgproperties', 'home2u', 'imot']
   if (data.value && ('imoti' in data.value.clocks || 'imoti' in data.value.scan_status ||
     data.value.coverage?.some(row => row.source === 'imoti'))) sources.push('imoti')
   return sources
 })
-const sale = ref(false)
+const market = ref<PropertyMarket>('rent')
+const sale = computed(() => market.value !== 'rent')
 const { prefs, error: storageError, previous, toggle } = useReview(sale)
 const { queue, failed: followUpFailed, schedule, finish } = useFollowUps(sale)
 const siteBook = ref<InstanceType<typeof SiteWorkspace>>()
@@ -139,10 +144,9 @@ const detailsLoading = ref(false)
 const overviewAreas = shallowRef<MarketPage['areas']>()
 const areasFailed = ref(false)
 const requestedAreas = ref(false)
-const showHouseFilter = computed(() => page.value === 'overview' || page.value === 'inventory')
 const houseArea = ref('')
 const regionalSales = ref(false)
-watch([page, sale], () => {
+watch([page, market], () => {
   regionalSales.value = false
   requestedAreas.value = false
 })
@@ -339,7 +343,7 @@ function more() {
 async function loadMarket(cursor?: MarketCursor) {
   request?.abort()
   const view = pageView()
-  if (invalidDates.value) {
+  if (houseArea.value || invalidDates.value) {
     busy.value = false
     return
   }
@@ -412,7 +416,7 @@ function queueRefresh() {
   refreshTimer = window.setTimeout(refresh, 220)
 }
 async function resume() {
-  if (document.hidden) return
+  if (document.hidden || houseArea.value) return
   now.value = Date.now()
   if (busy.value || versionRequest || page.value !== 'overview' || invalidDates.value) return
   // Events can age out of a rolling window without a new portal publication.
@@ -542,13 +546,13 @@ function clearEvent() {
   percent.value = ''
 }
 function clear() {
-  houseArea.value = ''
+  houseArea.value = market.value === 'houses' ? 'all' : ''
   resetMapSelection()
-  filters.value = defaults()
+  filters.value = shopFinder.value ? readShopFinder({}, Date.now()).filters : defaults()
   clearEvent()
   focus.value = undefined
 }
-watch([sale, accountId, isAuthenticated], () => {
+watch([market, accountId, isAuthenticated], () => {
   briefSelection.value = undefined
   facetRequest?.abort()
   facetRequest = undefined
@@ -558,6 +562,7 @@ watch([sale, accountId, isAuthenticated], () => {
   cityDistricts.value = []
   facets.value = []
   selected.value = ''
+  filtersOpen.value = false
   clear()
   queueRefresh()
 }, { flush: 'sync' })
@@ -581,12 +586,18 @@ function showInventory() {
   focus.value = undefined
   void navigate('inventory')
 }
-function findShop(next: ReturnType<typeof defaults>) {
+function applySavedSearch(next: ReturnType<typeof defaults>) {
   clear()
   filtersOpen.value = false
   filters.value = next
   selected.value = ''
   showInventory()
+}
+function searchShops(next: ReturnType<typeof defaults>) {
+  const query = Object.fromEntries(marketFilters(next))
+  const target = { name: 'shop-finder', query }
+  if (router.resolve(target).fullPath === route.fullPath) void refresh()
+  else void router.push(target)
 }
 function showChangedListings() {
   inventory.value = false
@@ -620,7 +631,11 @@ const offers = computed(() => data.value?.offers ?? [])
 const cards = computed(() => [...offers.value, ...(data.value?.archive ?? [])])
 const byKey = computed(() => new Map(cards.value.map((o) => [key(o), o])))
 const offer = (e: Event) => byKey.value.get(key(e))!
-const current = computed(() => selectedDetails.value?.offers[0] ?? byKey.value.get(selected.value) ?? briefSelection.value?.offer)
+const current = computed(() => {
+  const result = selectedDetails.value?.offers[0] ?? byKey.value.get(selected.value) ?? briefSelection.value?.offer
+  if (shopFinder.value && result && category(result) !== 'Shop') return
+  return result
+})
 const similar = computed(() => matchListings(offers.value))
 const types = computed(() => [...new Set([
   ...facets.value, ...cards.value.map(category), ...(data.value?.by_type ?? []).map(row => row.category),
@@ -846,16 +861,19 @@ function district(d: string) {
 // Build links from live state so navigation and opening a tab in a new window agree.
 function queryFor(section: string, navigating = false) {
   return monitorQuery({
-    sale: sale.value, filters: filters.value, period: period.value, start: start.value, end: end.value,
+    market: market.value, houseArea: houseArea.value, filters: filters.value,
+    period: period.value, start: start.value, end: end.value,
     kind: kind.value, percent: percent.value, watched: watched.value, unread: unread.value,
     inventory: inventory.value, mode: mode.value, camera: mapView.value,
     picked: picked.value, neighborhood: '',
     selected: navigating ? '' : selected.value, event: eventId.value,
   }, section)
 }
+function chooseMarket(next: PropertyMarket) {
+  void router.push(marketDestination(next, page.value, { period: period.value, start: start.value, end: end.value }))
+}
 function url(section: string, navTab = false) {
   const query = queryFor(section, true)
-  if (navTab && houseArea.value && (section === 'overview' || section === 'inventory')) query.houses = houseArea.value
   if (navTab && section === 'analytics' && page.value !== 'analytics' && period.value === '1') delete query.period
   if (navTab && page.value === 'analytics' && section === 'activity') {
     delete query.period
@@ -880,18 +898,13 @@ async function navigate(section: string) {
   finally { navigating = false }
 }
 
-const sharedQuery = computed(() => {
-  const query = queryFor(page.value)
-  if (houseArea.value && showHouseFilter.value) query.houses = houseArea.value
-  return query
-})
+const sharedQuery = computed(() => queryFor(page.value))
 watch(() => route.fullPath, (_, before) => {
-  if (!route.path.startsWith('/monitor')) return
+  if (!shopFinder.value && !route.path.startsWith('/monitor')) return
   if (before?.split('?')[0] === route.path && router.resolve({ path: route.path, query: sharedQuery.value }).fullPath === route.fullPath) return
-  const state = readMonitor(route.query, Date.now())
-  sale.value = state.sale
-  houseArea.value = showHouseFilter.value && typeof route.query.houses === 'string'
-    ? route.query.houses : ''
+  const state = shopFinder.value ? readShopFinder(route.query, Date.now()) : readMonitor(route.query, Date.now(), page.value)
+  market.value = state.market
+  houseArea.value = state.houseArea
   filters.value = state.filters
   period.value = page.value === 'analytics' && !route.query.period ? '30' : state.period
   start.value = state.start
@@ -922,22 +935,32 @@ watch([page, sale, accountId, isAuthenticated], ([section]) => {
 }, { immediate: true })
 
 watch(sharedQuery, query => {
-  if (navigating || !route.path.startsWith('/monitor')) return
+  if (navigating || (!shopFinder.value && !route.path.startsWith('/monitor'))) return
   const target = { path: route.path, query }
   if (router.resolve(target).fullPath === route.fullPath) return
-  if (query.offer && query.offer !== route.query.offer) void router.push(target)
+  // Closing a shop ad should consume its history entry. A directly opened
+  // listing has no results page behind it, so close it in place instead.
+  if (shopFinder.value && query.offer && !route.query.offer)
+    void router.push({ ...target, state: { fromShopResults: true } })
+  else if (shopFinder.value && route.query.offer && !query.offer && router.options.history.state.fromShopResults)
+    router.back()
+  else if (!shopFinder.value && query.offer && query.offer !== route.query.offer) void router.push(target)
   else void router.replace(target)
-}, { flush: 'post' })
+}, { flush: 'post', immediate: shopFinder.value })
 
 const portalOptions = computed(() => [{ value: '', label: 'All portals' }, ...portals.value.map(value => ({ value, label: portalName(value) }))])
 const typeOptions = computed(() => [{ value: '', label: 'All property types' }, ...types.value.map(value => ({ value, label: typeLabel(value) }))])
 const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(labels).map(([value, label]) => ({ value, label }))]
 </script>
 <template>
-  <div class="monitor">
+  <div class="monitor" :class="{ 'shop-finder': shopFinder }">
     <header>
       <RouterLink class="brand" to="/monitor" :aria-label="$t('workspace.overviewLink')"><img src="/log.png" alt="" />Lonctus</RouterLink>
-      <nav>
+      <nav v-if="shopFinder">
+        <RouterLink to="/monitor">{{ tr('Property monitor') }}</RouterLink>
+        <RouterLink to="/monitor/watchlist">{{ tr(retailPreview ? 'Retail sites' : 'Watchlist') }}</RouterLink>
+      </nav>
+      <nav v-else>
         <RouterLink
           v-for="(label, id) in navigation"
           :key="id"
@@ -960,23 +983,35 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
       </div>
     </header>
     <main>
-      <div v-if="retailPreview" class="tools strip">
+      <div v-if="retailPreview && !shopFinder" class="tools strip retail-entry">
         <b>{{ tr('Retail preview') }}</b>
+        <RouterLink :to="{ name: 'shop-finder' }">{{ tr('Find a shop') }} →</RouterLink>
         <a href="/monitor?retailPreview=0">{{ tr('Exit preview') }} ×</a>
       </div>
-      <div class="heading">
+      <template v-if="shopFinder">
+        <div class="heading">
+          <div>
+            <small>{{ tr('Shops for rent in Sofia') }}</small>
+            <h1>{{ tr('Find a shop') }}</h1>
+          </div>
+          <a v-if="retailPreview" href="/monitor?retailPreview=0">{{ tr('Exit preview') }} ×</a>
+        </div>
+        <ShopSearch :key="JSON.stringify([accountId, filters.min, filters.max_area, filters.max, filters.district])"
+          :filters="filters" :districts="districts" @facets="loadFacets" @apply="searchShops" />
+      </template>
+      <div v-else class="heading">
         <div>
-          <small>{{ houseArea ? tr('Sofia Oblast') : tr('SOFIA') }} / {{ sale || houseArea ? tr('SALES') : tr('RENTALS') }}</small>
+          <small>{{ houseArea ? tr('Sofia Oblast') : tr('SOFIA') }} / {{ sale ? tr('SALES') : tr('RENTALS') }}</small>
           <h1>{{ tr(navigation[page]) }}</h1>
         </div>
-        <button v-if="houseArea" @click="houseArea = ''">{{ tr('Clear selection') }}</button>
-        <div v-else class="tools">
-          <AppSelect v-model="sale" :aria-label="tr('Market')"
+        <div class="tools">
+          <AppSelect :model-value="market" @update:model-value="chooseMarket" :aria-label="tr('Market')"
             :options="[
-              { value: false, label: tr('Rentals') },
-              { value: true, label: tr('Properties for sale') },
+              { value: 'rent', label: tr('Rentals') },
+              { value: 'sale', label: tr('Properties for sale') },
+              { value: 'houses', label: tr('Houses around Sofia') },
             ]" />
-          <AppSelect v-model="period" :aria-label="tr('Activity period')"
+          <AppSelect v-if="!houseArea" v-model="period" :aria-label="tr('Activity period')"
             :options="[
               { value: '1', label: tr('Last 24 hours') },
               { value: 'today', label: tr('Today') },
@@ -988,14 +1023,14 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
               { value: 'all', label: tr('All scans') },
               { value: 'custom', label: tr('Custom dates') },
             ]" />
-          <template v-if="period === 'custom'"
+          <template v-if="!houseArea && period === 'custom'"
             ><input type="date" v-model="start" :max="end" :aria-label="tr('From')" /><input
               type="date"
               v-model="end"
               :min="start"
               :aria-label="tr('Through')"
           /></template>
-          <button class="refresh" :aria-label="tr('Refresh')" @click="refresh" :disabled="busy">↻</button>
+          <button v-if="!houseArea" class="refresh" :aria-label="tr('Refresh')" @click="refresh" :disabled="busy">↻</button>
         </div>
       </div>
       <p v-if="storageError" role="alert">{{ tr('Browser storage unavailable. Changes may not persist.') }}</p>
@@ -1025,7 +1060,7 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
           {{ detailsLoading ? tr('Opening listing…') : tr('This listing is unavailable.') }}
           <button @click="selected = ''">{{ tr('Dismiss') }}</button>
         </p>
-        <div v-if="notifications.length" role="status" class="tools strip">
+        <div v-if="!shopFinder && notifications.length" role="status" class="tools strip">
           <button class="primary" @click="openAlerts">
             {{ prefs.alerts === 'daily' ? tr('Daily summary') : tr('Watchlist') }} · {{ notifications.length }} {{ tr('new changes · Review unread →') }}
           </button>
@@ -1047,8 +1082,8 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
           <button v-if="page === 'analytics' && latestDay" @click="latestPeriod">{{ tr('Use 30 days ending at latest scan') }}</button>
         </details>
       </template>
-      <div v-if="data || showHouseFilter" class="tools filters">
-        <RegionalSales v-if="showHouseFilter" :key="accountId" v-model:area="houseArea" houses-only />
+      <div v-if="!shopFinder && (data || houseArea)" class="tools filters">
+        <RegionalSales v-if="houseArea" :key="accountId" v-model:area="houseArea" houses-only />
         <template v-if="data && !houseArea">
           <button :aria-expanded="filtersOpen" aria-controls="property-filters" @click="filtersOpen = !filtersOpen">
             {{ tr('Filters') }} {{ filtersOpen ? '−' : '+' }}
@@ -1059,7 +1094,6 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
               :aria-pressed="filters.type === item.type" @click="filters.type = filters.type === item.type ? '' : item.type">
               {{ tr(item.label) }}
             </button>
-            <ShopSearch v-if="retailPreview && !sale" :filters="filters" :districts="districts" @facets="loadFacets" @apply="findShop" />
           </template>
           <button v-for="chip in propertyChips" :key="chip.key" class="filter-chip"
             :aria-label="tr('Remove ') + chip.label" @click="filters[chip.key] = ''">
@@ -1312,7 +1346,13 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
           </template>
         </MarketStats>
         <template v-if="page === 'watchlist' || page === 'map' || page === 'inventory'">
-          <div v-if="page !== 'watchlist'" class="tools strip">
+          <div v-if="shopFinder" class="shop-criteria">
+            <b>{{ tr('Matching shops') }}</b>
+            <span>{{ filters.district || tr('All neighborhoods') }}</span>
+            <span>{{ filters.min }}{{ filters.min !== filters.max_area ? '–' + filters.max_area : '' }} {{ tr('m²') }}</span>
+            <span>{{ tr('Max €') }}{{ filters.max }}</span>
+          </div>
+          <div v-else-if="page !== 'watchlist'" class="tools strip">
             <button
               :class="{ primary: inventory }"
               @click="
@@ -1369,11 +1409,11 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
             <p>{{ tr('Star offers or save a search under Filters. Stored on this browser for this market.') }}</p>
             <template v-for="(s, i) in prefs.searches" :key="[accountId, sale, s.id, s.reviewedThrough].join('/')">
               <SearchBrief v-if="retailPreview" :brief="s" :sale="sale" @open="openBriefListing"
-                @apply="findShop" @edit="Object.assign(s, $event)" @review="s.reviewedThrough = $event"
+                @apply="applySavedSearch" @edit="Object.assign(s, $event)" @review="s.reviewedThrough = $event"
                 @remove="prefs.searches.splice(i, 1)" />
               <div v-else class="tools">
                 <button v-for="district in s.districts?.length ? s.districts : [s.filters.district]" :key="district"
-                  @click="findShop({ ...s.filters, district, type: s.filters.type ? category({property_type:s.filters.type}) : '' })">
+                  @click="applySavedSearch({ ...s.filters, district, type: s.filters.type ? category({property_type:s.filters.type}) : '' })">
                   {{ s.name }}{{ (s.districts?.length ?? 0) > 1 ? ' · ' + district : '' }}
                 </button>
                 <button @click="prefs.searches.splice(i, 1)">{{ tr('Remove') }}</button>
@@ -1382,7 +1422,7 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
           </section>
           <div :class="{ split: page === 'map' && mode === 'split' }">
             <section v-if="page !== 'map' || mode !== 'map'" ref="resultsPane" class="results">
-              <div v-if="loadedView" v-show="!inPanel || !current">
+              <div v-if="loadedView" v-show="!inPanel || !current" :class="{ 'shop-results': shopFinder }">
                 <div class="result-heading">
                   <h2 v-if="neighborhoodOverview">{{ tr('Neighborhood totals') }}</h2>
                   <h2 v-else aria-live="polite">{{ results.length }} {{ tr('loaded offers') }}</h2>
@@ -1644,6 +1684,42 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
 .monitor .tools {
   gap: 8px;
   flex-wrap: wrap;
+}
+.monitor .retail-entry a:last-child { margin-inline-start: auto; }
+.monitor.shop-finder main { max-width: 1180px; }
+.monitor .shop-results {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 12px;
+}
+.shop-results > :is(.result-heading, .empty, button) { grid-column: 1 / -1; }
+.monitor .shop-results .row {
+  align-items: flex-start;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.monitor .shop-results .cardrow b { font-size: 15px; }
+.monitor .shop-results .cardrow b:last-of-type {
+  display: block;
+  margin: 8px 0 4px;
+  color: var(--accent);
+  font-size: 18px;
+}
+.monitor .shop-criteria {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.shop-criteria span {
+  color: var(--color-muted-light);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  font-size: 13px;
+  padding: 4px 10px;
+  overflow-wrap: anywhere;
 }
 .monitor button:where(:not(.maplibregl-ctrl button, .pin, .select-trigger, .lang-btn)),
 .monitor input:not([type='checkbox']),

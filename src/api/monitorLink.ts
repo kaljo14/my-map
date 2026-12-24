@@ -32,8 +32,18 @@ export function readPick(raw: string): MapPick | undefined {
 export function writePick(pick?: MapPick) {
   return pick && [...pick.center, ...pick.ids].join(',')
 }
+export type PropertyMarket = 'rent' | 'sale' | 'houses'
+
+// The regional catalogue has listings, but no city analytics or activity feed.
+function supportsHouses(section: string) {
+  return section === 'overview' || section === 'inventory'
+}
+
 type Camera = { center: Vertex; zoom: number }
-export function readMonitor(q: LocationQuery, now: number) {
+export function readMonitor(q: LocationQuery, now: number, section = 'overview') {
+  const houseArea = supportsHouses(section) ? field(q, 'houses') : ''
+  // Older regional links can include property filters from the previous market.
+  if (houseArea) q = {}
   const get = (name: string) => field(q, name)
   const choice = (name: string, values: string[]) => (values.includes(get(name)) ? get(name) : '')
   const numeric = (name: string) =>
@@ -64,10 +74,12 @@ export function readMonitor(q: LocationQuery, now: number) {
     get('lng') && get('lat') && get('zoom') && point(center) && zoom >= 0 && zoom <= 24
       ? { center, zoom }
       : undefined
+  const market: PropertyMarket = houseArea ? 'houses' : get('market') === 'sale' ? 'sale' : 'rent'
   const selected = offerPattern.test(get('offer')) ? get('offer') : ''
   return {
     filters,
-    sale: get('market') === 'sale',
+    market,
+    houseArea,
     period: choice('period', ['today', '7', '30', '90', '180', '365', 'custom', 'all']) || '1',
     start: date('start', now - 7 * 86400000),
     end: date('end', now),
@@ -85,11 +97,31 @@ export function readMonitor(q: LocationQuery, now: number) {
   }
 }
 
-export function monitorQuery(s: ReturnType<typeof readMonitor>, section: string): Record<string, string> {
+type ActivityPeriod = Pick<ReturnType<typeof readMonitor>, 'period' | 'start' | 'end'>
+
+function marketQuery(s: ActivityPeriod & { market: PropertyMarket; houseArea?: string }, section: string) {
   const q: Record<string, string> = {}
-  if (s.sale) q.market = 'sale'
+  if (s.market !== 'rent') q.market = 'sale'
+  if (s.market === 'houses' && supportsHouses(section)) {
+    q.houses = s.houseArea || 'all'
+    return q
+  }
   if (s.period !== '1' || section === 'analytics') q.period = s.period
   if (s.period === 'custom') Object.assign(q, { start: s.start, end: s.end })
+  return q
+}
+
+export function marketDestination(market: PropertyMarket, section: string, dates: ActivityPeriod) {
+  const page = market === 'houses' && !supportsHouses(section) ? 'inventory' : section
+  return {
+    path: page === 'overview' ? '/monitor' : '/monitor/' + page,
+    query: marketQuery({ market, period: dates.period, start: dates.start, end: dates.end }, page),
+  }
+}
+
+export function monitorQuery(s: ReturnType<typeof readMonitor>, section: string): Record<string, string> {
+  const q = marketQuery(s, section)
+  if (s.market === 'houses') return q
   for (const name of Object.keys(defaults()) as (keyof Filters)[]) {
     const value = s.filters[name]
     if (name === 'polygon') {
