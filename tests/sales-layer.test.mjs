@@ -552,31 +552,42 @@ test('overview regional sales filter in place, keep unpinned offers and page wit
     assert.equal(calls.at(-1).has('after_offer'), false);
 });
 
-test('houses dropdown opens Sofia Oblast house sales without city filters', async t => {
-    const { effectScope, ref } = await import('vue');
-    const { useRegionalSales } = await import('../src/components/monitor/useRegionalSales.ts');
-    const scope = effectScope();
-    t.after(() => scope.stop());
-    const calls = [];
+test('house market scopes inventory, activity, analytics and private requests independently of city filters', async t => {
+    const { monitorParams } = await import('../src/api/monitorLink.ts');
+    const { defaults, fetchMarketPage, watchFilters } = await import('../src/api/monitor.ts');
+    const filters = { ...defaults(), type: 'Shop', district: 'Център', max: '200000', polygon: [[22,42],[23,42],[23,43]] };
+    const scope = { region: 'oblast', type: 'Houses' };
+    const local = { ...scope, max: '200000', settlement: 'Своге' };
+    const house = { ...offer, property_type: 'Къща', neighborhood: 'Своге', lat: 42.96 };
+    const requests = [];
     t.mock.method(http, 'get', async path => {
+        assert.ok(path.startsWith('/api/sale-offers?'));
         const q = params(path);
-        calls.push(q);
-        return response(q.get('view'), q.get('view') === 'facets' ? { areas: [] } : snapshot([offer]));
+        requests.push(Object.fromEntries(q));
+        return response(q.get('view'), snapshot([house]));
     });
-    const area = ref('');
-    const sales = scope.run(() => useRegionalSales('Houses', area));
-    assert.deepEqual(calls.map(q => q.get('view')), ['facets']);
-    area.value = 'all';
-    await new Promise(resolve => setImmediate(resolve));
-    assert.deepEqual(sales.page.value.offers, [offer]);
-    assert.deepEqual(calls.map(q => q.get('view')).sort(), ['facets', 'inventory']);
-    assert.equal(calls.at(-1).has('settlement'), false);
-    area.value = 'Костинброд';
-    await new Promise(resolve => setImmediate(resolve));
-    assert.equal(calls.at(-1).get('settlement'), 'Костинброд');
-    assert.ok(calls.every(q => q.get('region') === 'oblast' && q.get('type') === 'Houses' && !q.has('district')));
-    area.value = '';
-    await new Promise(resolve => setImmediate(resolve));
-    assert.equal(calls.length, 3);
-    assert.equal(sales.page.value, undefined);
+    t.mock.method(http, 'post', async (path, body) => {
+        assert.equal(path, '/api/sale-offers');
+        requests.push(body);
+        return response(body.view, snapshot([house]));
+    });
+
+    for (const view of ['facets', 'version', 'detail', 'inventory', 'summary', 'activity', 'analytics']) {
+        const independent = ['facets', 'version', 'detail'].includes(view);
+        const q = independent ? monitorParams('houses') : monitorParams('houses', filters, 'Своге');
+        const result = await fetchMarketPage(true, view, q);
+        assert.deepEqual(requests.at(-1), { ...(independent ? scope : local), view });
+        assert.equal(result.offers[0].lat, house.lat);
+    }
+    const alerts = monitorParams('houses');
+    watchFilters(alerts, ['address:1'], []);
+    await fetchMarketPage(true, 'activity', alerts);
+    assert.deepEqual(requests.at(-1), { ...scope, view: 'activity', stars: '["address:1"]', searches: '[]' });
+    assert.deepEqual(Object.fromEntries(monitorParams('houses', defaults(), 'all')), scope);
+    for (const city of ['sale', 'rent']) {
+        const q = monitorParams(city, filters);
+        assert.equal(q.get('type'), 'Shop');
+        assert.equal(q.get('district'), 'Център');
+        assert.equal(q.has('region'), false);
+    }
 });

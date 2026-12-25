@@ -82,6 +82,7 @@ test('show precision and comparable terms in Bulgarian and English without turni
     floor: 0, price_per_sqm: 12.5, vat: 'excluded' }
   lang.value = 'bg'
   assert.equal(offerLocation(offer), 'Само квартал')
+  assert.equal(offerLocation({ ...offer, neighborhood: 'Своге' }, true), 'Само населено място')
   assert.match(offerTerms(offer, false), /м²\/мес.*Без ДДС.*Етаж 0/)
   lang.value = 'en'
   assert.equal(offerTerms(offer, false), '€12.5/m²/mo · VAT excluded · Floor 0')
@@ -101,7 +102,7 @@ test('private follow-ups survive reloads and stay separate by user, market and p
   const { useFollowUps } = await import('../src/components/monitor/useFollowUps.ts')
   const { localDay } = await import('../src/api/monitor.ts')
   const values = new Map()
-  const sale = ref(false)
+  const market = ref('rent')
   const scope = effectScope()
   const storage = globalThis.localStorage
   const browser = globalThis.window
@@ -117,7 +118,7 @@ test('private follow-ups survive reloads and stay separate by user, market and p
     setItem: (id, value) => values.set(id, value),
   }
   userProfile.value = { id: 'alice' }
-  const { queue, schedule, finish, failed } = scope.run(() => useFollowUps(sale))
+  const { queue, schedule, finish, failed } = scope.run(() => useFollowUps(market))
   const shop = { source: 'address', offer_id: 7, property_type: 'Магазин', neighborhood: 'Център' }
   const today = localDay(Date.parse('2026-12-23T22:15:00Z'))
   assert.equal(today, '2026-12-24')
@@ -128,16 +129,23 @@ test('private follow-ups survive reloads and stay separate by user, market and p
     [['imot:7', 'check', 'Shop'], ['address:7', 'visit', 'Shop']])
   schedule(shop, 'call', '2026-02-31')
   assert.equal(queue.value[1].due, '2026-12-26')
-  sale.value = true
+  market.value = 'sale'
   assert.deepEqual(queue.value, [])
   schedule(shop, 'call', today)
-  sale.value = false
+  market.value = 'houses'
+  assert.deepEqual(queue.value, [])
+  schedule({ ...shop, property_type: 'Къща', neighborhood: 'Своге' }, 'visit', today)
+  market.value = 'sale'
+  assert.equal(queue.value[0].action, 'call')
+  market.value = 'houses'
+  assert.equal(queue.value[0].district, 'Своге')
+  market.value = 'rent'
   userProfile.value = { id: 'bob' }
   assert.deepEqual(queue.value, [])
   userProfile.value = { id: 'alice' }
   assert.equal(queue.value.length, 2)
   finish('address:7')
-  const reloaded = scope.run(() => useFollowUps(sale))
+  const reloaded = scope.run(() => useFollowUps(market))
   assert.deepEqual(reloaded.queue.value.map(item => item.id), ['imot:7'])
   const state = readMonitor({ offer: 'imot:7' }, Date.now())
   assert.deepEqual(monitorQuery({ ...state, queue: queue.value }, 'watchlist'), { offer: 'imot:7' })

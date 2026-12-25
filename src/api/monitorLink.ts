@@ -1,5 +1,5 @@
 import type { LocationQuery } from 'vue-router'
-import { defaults, labels, localDay, type Filters, type Vertex } from './monitor'
+import { defaults, labels, localDay, marketFilters, type Filters, type Vertex } from './monitor'
 import type { MapPick } from './mapResults'
 
 export const portals = ['address', 'bgproperties', 'home2u', 'imoti', 'imot']
@@ -34,16 +34,30 @@ export function writePick(pick?: MapPick) {
 }
 export type PropertyMarket = 'rent' | 'sale' | 'houses'
 
-// The regional catalogue has listings, but no city analytics or activity feed.
 function supportsHouses(section: string) {
-  return section === 'overview' || section === 'inventory'
+  return ['overview', 'inventory', 'activity', 'watchlist', 'analytics'].includes(section)
+}
+
+// Scope every request, including requests independent of the current selection
+// (portal clocks, settlement choices, individual ads and saved-search alerts).
+export function monitorParams(market: PropertyMarket, filters?: Filters, houseArea?: string) {
+  const params = filters ? marketFilters(filters) : new URLSearchParams()
+  if (market === 'houses') {
+    params.delete('district')
+    params.delete('polygon')
+    params.set('region', 'oblast')
+    params.set('type', 'Houses')
+    if (houseArea && houseArea !== 'all') params.set('settlement', houseArea)
+  }
+  return params
 }
 
 type Camera = { center: Vertex; zoom: number }
 export function readMonitor(q: LocationQuery, now: number, section = 'overview') {
   const houseArea = supportsHouses(section) ? field(q, 'houses') : ''
-  // Older regional links can include property filters from the previous market.
-  if (houseArea) q = {}
+  // The old catalogue appended houses to a city URL. Its filters and ad ID
+  // belong to that city search, even if a regional ad has the same ID.
+  if (houseArea && (field(q, 'market') !== 'sale' || q.type || q.district || q.polygon)) q = {}
   const get = (name: string) => field(q, name)
   const choice = (name: string, values: string[]) => (values.includes(get(name)) ? get(name) : '')
   const numeric = (name: string) =>
@@ -104,25 +118,35 @@ function marketQuery(s: ActivityPeriod & { market: PropertyMarket; houseArea?: s
   if (s.market !== 'rent') q.market = 'sale'
   if (s.market === 'houses' && supportsHouses(section)) {
     q.houses = s.houseArea || 'all'
-    return q
   }
   if (s.period !== '1' || section === 'analytics') q.period = s.period
   if (s.period === 'custom') Object.assign(q, { start: s.start, end: s.end })
   return q
 }
 
-export function marketDestination(market: PropertyMarket, section: string, dates: ActivityPeriod) {
+type MarketSwitch = ActivityPeriod & Partial<Pick<ReturnType<typeof readMonitor>, 'kind' | 'percent' | 'inventory'>>
+
+export function marketDestination(market: PropertyMarket, section: string, state: MarketSwitch) {
   const page = market === 'houses' && !supportsHouses(section) ? 'inventory' : section
+  const { period, start, end, kind, percent, inventory } = state
+  const query = marketQuery({ market, period, start, end }, page)
+  // Carry the change being compared, leaving property and watch filters in their own market.
+  if (section === 'activity' || (section === 'inventory' && inventory === false)) {
+    if (section === 'inventory') query.show = 'changes'
+    if (kind) query.kind = kind
+    if (percent) query.percent = String(percent)
+  }
   return {
     path: page === 'overview' ? '/monitor' : '/monitor/' + page,
-    query: marketQuery({ market, period: dates.period, start: dates.start, end: dates.end }, page),
+    query,
   }
 }
 
 export function monitorQuery(s: ReturnType<typeof readMonitor>, section: string): Record<string, string> {
   const q = marketQuery(s, section)
-  if (s.market === 'houses') return q
+  if (s.market === 'houses' && !supportsHouses(section)) return q
   for (const name of Object.keys(defaults()) as (keyof Filters)[]) {
+    if (s.market === 'houses' && ['type', 'district', 'polygon'].includes(name)) continue
     const value = s.filters[name]
     if (name === 'polygon') {
       if (s.filters.polygon?.length) q.polygon = JSON.stringify(s.filters.polygon)

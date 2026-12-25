@@ -1,6 +1,7 @@
 import { ref, watch, type Ref } from 'vue'
 import { accountId, userProfile } from '@/services/auth'
 import type { SearchFilters, MarketCursor } from '@/api/monitor'
+import type { PropertyMarket } from '@/api/monitorLink'
 
 export interface SavedSearch extends SearchFilters {
   id: string
@@ -45,13 +46,13 @@ function readPreferences(raw: string | null): Preferences {
   return saved
 }
 
-export function useReview(sale: Ref<boolean>) {
+export function useReview(market: Ref<PropertyMarket>) {
   const prefs = ref(blank())
   const error = ref(false)
   const previous = ref(0)
   const pastIds = ref<Set<string>>()
   const visits = new Map<string, Pick<Preferences, 'last' | 'seenEvents'>>()
-  const suffix = () => sale.value ? '.sale' : '.rent'
+  const suffix = () => '.' + market.value
   const storageKey = () => accountId.value
     ? 'lonctus.monitor.v2.' + accountId.value + suffix()
     : import.meta.env?.VITE_LOCAL_GUEST === true ? 'lonctus.monitor.v1.guest' + suffix() : ''

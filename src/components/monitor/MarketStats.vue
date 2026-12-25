@@ -18,6 +18,7 @@ const NeighborhoodAnalytics = defineAsyncComponent(() => import('./NeighborhoodA
 const props = defineProps<{
   market: MarketPage
   sale: boolean
+  oblast?: boolean
   portalCount: number
   range?: AnalyticsRange
   previous?: AnalyticsActivity
@@ -30,7 +31,7 @@ const props = defineProps<{
 const compare = defineModel<boolean>('compare')
 defineEmits<{
   inventory: []; map: []; area: [name: string]; day: [day: string]; district: [name: string]
-  event: [day: string, kind: string]; activity: [kind: string]
+  event: [day: string, kind: string]; activity: [kind: string, settlement?: string]
   offer: [id: string]; category: [name: string]
 }>()
 
@@ -69,13 +70,16 @@ function download() {
   const file = new Blob(['\ufeff', analyticsCsv(days.value, props.sale, source.value ?? tr('All portals'))], { type: 'text/csv;charset=utf-8' })
   const a = document.createElement('a')
   a.href = URL.createObjectURL(file)
-  a.download = `sofia-${props.sale ? tr('sales') : tr('rentals')}-${days.value[0]?.day}-${days.value.at(-1)?.day}.csv`
+  const market = props.oblast ? 'oblast-houses' : props.sale ? tr('sales') : tr('rentals')
+  a.download = `sofia-${market}-${days.value[0]?.day}-${days.value.at(-1)?.day}.csv`
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }
 const scans = computed(() => props.market.scans)
 const peakScan = computed(() => Math.max(1, ...scans.value.map((s) => s.total ?? 0)))
 const districts = computed(() => props.market.districts ?? [])
+const settlements = computed(() => districts.value.filter(d => d.cuts)
+  .sort((a, b) => (b.cuts ?? 0) - (a.cuts ?? 0)))
 const byArea = computed(() => neighborhoodCoverage(districts.value, boundaryNames))
 const gapLabels = {
   missing: 'Missing a completed scan on one or both dates.',
@@ -123,7 +127,7 @@ const busiest = computed(() => districts.value.filter(d => d.n >= 10 && d.median
     </div>
     <div class="toolbar">
       <h2>{{ tr('Market activity') }}</h2>
-      <small>{{ days[0]?.day }} – {{ days.at(-1)?.day }} {{ tr('· Sofia ·') }} {{ observed.length }} {{ tr('of') }} {{ days.length }} {{ tr('days with scans') }}</small>
+      <small>{{ days[0]?.day }} – {{ days.at(-1)?.day }} · {{ tr(oblast ? 'Sofia Oblast' : 'Sofia') }} · {{ observed.length }} {{ tr('of') }} {{ days.length }} {{ tr('days with scans') }}</small>
     </div>
     <p v-if="!observed.length" role="status">{{ tr('No completed scans for this period. Try a longer period or check portal coverage.') }}</p>
     <p v-else-if="days.some(day => day.activity !== 'observed')">{{ tr('Partial coverage. Counts include observed edits only. Blank dates lack comparable observations.') }}</p>
@@ -146,9 +150,18 @@ const busiest = computed(() => districts.value.filter(d => d.n >= 10 && d.median
       <p>{{ tr('Largest single reduction for each listing in the selected period. Open a listing to review its history.') }}</p>
       <button v-for="r in market.reductions" :key="`${r.portal}:${r.external_id}`" class="stat"
         @click="$emit('offer', `${r.portal}:${r.external_id}`)">
-        {{ format(r.largest) }}% · {{ r.neighborhood || tr('Sofia') }} · {{ portalName(r.portal) }} #{{ r.external_id }}
+        {{ format(r.largest) }}% · {{ r.neighborhood || tr(oblast ? 'Sofia Oblast' : 'Sofia') }} · {{ portalName(r.portal) }} #{{ r.external_id }}
         · {{ tr('Price cuts') }} {{ r.edits }} ↗
       </button>
+    </details>
+    <details v-if="oblast && settlements.length">
+      <summary>{{ tr('Price cuts by settlement') }} · {{ tr('Active listings') }}</summary>
+      <div class="scanlog">
+        <button v-for="row in settlements" :key="row.name" class="stat trend" @click="$emit('activity', 'cut', row.name)">
+          <b>{{ row.name }} ↗</b>
+          {{ tr('Price cuts') }} · {{ format(row.cuts) }} · {{ tr('Active listings') }} · {{ format(row.count) }}
+        </button>
+      </div>
     </details>
     <p v-if="comparing" role="status">{{ tr('Loading previous period…') }}</p>
     <p v-else-if="comparisonFailed" role="alert">{{ tr('Comparison unavailable. Toggle comparison to retry.') }}</p>
@@ -183,12 +196,12 @@ const busiest = computed(() => districts.value.filter(d => d.n >= 10 && d.median
     </p>
     <MarketTimeline :rows="days" :previous="priorDays" :sale="sale" :show-history="!!market.coverage"
       @day="$emit('day', $event)" @event="(date, kind) => $emit('event', date, kind)" />
-    <MarketDistribution v-if="market.histogram?.length || market.vat?.length" :market="market" :unit="unit" @category="$emit('category', $event)" />
-    <button v-if="busiest" class="insight" @click="$emit('district', busiest.name)">
+    <MarketDistribution v-if="market.histogram?.length || market.vat?.length" :market="market" :unit="unit" :fixed-type="oblast" @category="$emit('category', $event)" />
+    <button v-if="!oblast && busiest" class="insight" @click="$emit('district', busiest.name)">
       {{ tr('Largest inventory among neighborhoods with at least 10 priced listings:') }} <b>{{ busiest.name }}</b> ·
       {{ format(busiest.count) }} {{ tr('active · median') }} {{ format(busiest.median) }} {{ tr(unit) }} ({{ format(busiest.n) }} {{ tr('priced) ↗') }}
     </button>
-    <NeighborhoodAnalytics :market="market" :sale="sale" :source="source"
+    <NeighborhoodAnalytics v-if="!oblast" :market="market" :sale="sale" :source="source"
       :history-query="status === 'empty' || status === 'unsupported' ? undefined : historyQuery"
       :has-activity="cards.some(c => c.current != null)" @district="$emit('district', $event)" />
     <details v-if="market.trends?.length || (!market.trends && market.coverage)"
@@ -205,7 +218,7 @@ const busiest = computed(() => districts.value.filter(d => d.n >= 10 && d.median
         <details v-for="trend in trends" :key="trend.source">
           <summary>
             {{ portalName(trend.source) }} · {{ trend.first_day }} → {{ trend.last_day }} ·
-            {{ trend.gap ? tr(gapLabels[trend.gap]) : `${trend.districts.length} ${tr('comparable districts')}` }}
+            {{ trend.gap ? tr(gapLabels[trend.gap]) : `${trend.districts.length} ${tr(oblast ? 'comparable settlements' : 'comparable districts')}` }}
             <span v-if="trend.missing_days"> · {{ trend.missing_days }} {{ tr('days without scans') }}</span>
           </summary>
           <p v-if="trend.first_at && trend.last_at">{{ sofiaDate(trend.first_at) }} → {{ sofiaDate(trend.last_at) }} {{ tr('Sofia') }}</p>
@@ -260,7 +273,7 @@ const busiest = computed(() => districts.value.filter(d => d.n >= 10 && d.median
       <div>
         <dt>{{ tr('Active with a saved pin') }}</dt>
         <dd>{{ number.format(coverage.pinned) }}</dd>
-        <button type="button" @click="$emit('map')">{{ tr('Open map →') }}</button>
+        <button v-if="!oblast" type="button" @click="$emit('map')">{{ tr('Open map →') }}</button>
       </div>
     </dl>
     <div v-if="coverage.active" class="pin-summary">
@@ -289,7 +302,7 @@ const busiest = computed(() => districts.value.filter(d => d.n >= 10 && d.median
         </table>
       </div>
     </details>
-    <div v-if="coverage.active && byArea.total" class="areas">
+    <div v-if="!oblast && coverage.active && byArea.total" class="areas">
       <b>{{ number.format(byArea.total) }} {{ tr('more listings match a neighborhood') }}</b>
       <p>
         {{ percent.format((coverage.pinned + byArea.total) / coverage.active) }} {{ tr('have a pin or a matching neighborhood.') }}

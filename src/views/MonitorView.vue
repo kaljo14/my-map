@@ -3,7 +3,7 @@ import { retailPreview } from '@/retailPreview'
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue'
 import { regionalLocale, tr } from '@/language'
 import AppSelect from '@/components/ui/AppSelect.vue'
-import { marketDestination, readMonitor, monitorQuery, type PropertyMarket } from '@/api/monitorLink'
+import { marketDestination, monitorParams, readMonitor, monitorQuery, type PropertyMarket } from '@/api/monitorLink'
 import { accountId, isAuthenticated } from '@/services/auth'
 import { districtResults, mapResults, type MapPick, type Bounds } from '@/api/mapResults'
 import OfferPhoto from '@/components/OfferPhoto.vue'
@@ -104,8 +104,11 @@ const portals = computed<Portal[]>(() => {
 })
 const market = ref<PropertyMarket>('rent')
 const sale = computed(() => market.value !== 'rent')
-const { prefs, error: storageError, previous, toggle } = useReview(sale)
-const { queue, failed: followUpFailed, schedule, finish } = useFollowUps(sale)
+const houses = computed(() => market.value === 'houses')
+const tabs = computed(() => (Object.keys(navigation) as (keyof typeof navigation)[])
+  .filter(section => !houses.value || section !== 'map'))
+const { prefs, error: storageError, previous, toggle } = useReview(market)
+const { queue, failed: followUpFailed, schedule, finish } = useFollowUps(market)
 const siteBook = ref<InstanceType<typeof SiteWorkspace>>()
 const savedOffer = ref('')
 watch(() => siteBook.value?.saved, name => { savedOffer.value = name ? selected.value : '' })
@@ -145,6 +148,8 @@ const overviewAreas = shallowRef<MarketPage['areas']>()
 const areasFailed = ref(false)
 const requestedAreas = ref(false)
 const houseArea = ref('')
+const settlements = shallowRef<MarketPage['areas']>()
+const settlementsFailed = ref(false)
 const regionalSales = ref(false)
 watch([page, market], () => {
   regionalSales.value = false
@@ -248,7 +253,7 @@ let versionRequest: AbortController | undefined
 let retryAlerts: AbortController | undefined
 let loadedQuery: URLSearchParams | undefined
 function marketQuery() {
-  const params = marketFilters(filters.value)
+  const params = monitorParams(market.value, filters.value, houseArea.value)
   const date = sofiaMidnight
   if (period.value === 'today' || period.value === 'custom') {
     const from = date(period.value === 'today' ? localDay(Date.now()) : start.value)
@@ -343,7 +348,7 @@ function more() {
 async function loadMarket(cursor?: MarketCursor) {
   request?.abort()
   const view = pageView()
-  if (houseArea.value || invalidDates.value) {
+  if (invalidDates.value) {
     busy.value = false
     return
   }
@@ -416,7 +421,7 @@ function queueRefresh() {
   refreshTimer = window.setTimeout(refresh, 220)
 }
 async function resume() {
-  if (document.hidden || houseArea.value) return
+  if (document.hidden) return
   now.value = Date.now()
   if (busy.value || versionRequest || page.value !== 'overview' || invalidDates.value) return
   // Events can age out of a rolling window without a new portal publication.
@@ -430,7 +435,7 @@ async function resume() {
   const buying = sale.value
   const timer = window.setTimeout(() => controller.abort('timeout'), 8000)
   try {
-    const current = await fetchMarketPage(buying, 'version', new URLSearchParams(), controller.signal)
+    const current = await fetchMarketPage(buying, 'version', monitorParams(market.value), controller.signal)
     if (controller.signal.aborted || buying !== sale.value || page.value !== 'overview' || busy.value) return
     if (!data.value || current.version !== data.value.version) {
       await refresh()
@@ -467,7 +472,7 @@ onUnmounted(() => {
   window.clearTimeout(refreshTimer)
   window.clearInterval(refreshAgain)
 })
-watch([filters, period, start, end, page, inventory, kind, percent, unread, watched], queueRefresh, { deep: true })
+watch([filters, houseArea, period, start, end, page, inventory, kind, percent, unread, watched], queueRefresh, { deep: true })
 watch(() => JSON.stringify([prefs.value.stars, prefs.value.searches.map(s => [s.filters, s.districts])]), () => {
   if (page.value === 'watchlist' || watched.value) queueRefresh()
 })
@@ -478,7 +483,7 @@ watch(bounds, () => {
   queueRefresh()
 })
 watch(mode, () => { if (page.value === 'map' && !neighborhood.value) queueRefresh() })
-watch([selected, sale, () => data.value?.version], async ([id, buying], _, cleanup) => {
+watch([selected, market, () => data.value?.version], async ([id, scope], _, cleanup) => {
   if (briefSelection.value && key(briefSelection.value.offer) !== id) briefSelection.value = undefined
   if (id !== route.query.offer && !selectedEvent.value) eventId.value = ''
   selectedDetails.value = undefined
@@ -491,7 +496,10 @@ watch([selected, sale, () => data.value?.version], async ([id, buying], _, clean
   detailsLoading.value = true
   try {
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(8000)])
-    const detail = await fetchMarketPage(buying, 'detail', new URLSearchParams({ offer_source: source, offer: offerID }), signal)
+    const params = monitorParams(scope)
+    params.set('offer_source', source)
+    params.set('offer', offerID)
+    const detail = await fetchMarketPage(scope !== 'rent', 'detail', params, signal)
     if (!controller.signal.aborted) selectedDetails.value = detail
   } catch {
     // The already loaded card remains available when details time out.
@@ -502,7 +510,7 @@ watch([selected, sale, () => data.value?.version], async ([id, buying], _, clean
 watch([requestedAreas, filters, sale, () => data.value?.version], async ([open], _, cleanup) => {
   overviewAreas.value = undefined
   areasFailed.value = false
-  if (!open) return
+  if (!open || houses.value) return
   const controller = new AbortController()
   cleanup(() => controller.abort())
   const timer = window.setTimeout(() => controller.abort('timeout'), 8000)
@@ -516,23 +524,32 @@ watch([requestedAreas, filters, sale, () => data.value?.version], async ([open],
   }
 }, { deep: true })
 async function loadFacets() {
-  if (facets.value.length || facetRequest) return
-  const buying = sale.value
+  if (facets.value.length || settlements.value || facetRequest) return
+  const scope = market.value
   const request = facetRequest = new AbortController()
+  settlementsFailed.value = false
   try {
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(8000)])
-    const result = await fetchMarketPage(buying, 'facets', new URLSearchParams(), signal)
-    if (!signal.aborted) {
+    const result = await fetchMarketPage(scope !== 'rent', 'facets', monitorParams(scope), signal)
+    signal.throwIfAborted()
+    if (scope === 'houses') {
+      settlements.value = result.areas ?? []
+    } else {
       facets.value = (result.types ?? []).map(property_type => category({property_type}))
       cityDistricts.value = (result.areas ?? []).map(a => a.neighborhood)
     }
   } catch {
-    // The loaded cards still provide type options.
+    // City type options can also come from loaded cards.
+    if (scope === 'houses' && !request.signal.aborted) settlementsFailed.value = true
   } finally {
     if (facetRequest === request) facetRequest = undefined
   }
 }
-const showCommercialTypes = computed(() => page.value === 'overview' || page.value === 'inventory')
+const showCommercialTypes = computed(() => !houses.value && (page.value === 'overview' || page.value === 'inventory'))
+// The saved-search rules use the listing's neighborhood field for both markets.
+const searchFilters = computed(() => houses.value
+  ? { ...filters.value, type: 'Houses', district: houseArea.value === 'all' ? '' : houseArea.value }
+  : filters.value)
 const propertyChips = computed(() => {
   const f = filters.value
   return propertyLabels(f)
@@ -559,6 +576,8 @@ watch([market, accountId, isAuthenticated], () => {
   versionRequest?.abort()
   retryAlerts?.abort()
   data.value = undefined
+  settlements.value = undefined
+  settlementsFailed.value = false
   cityDistricts.value = []
   facets.value = []
   selected.value = ''
@@ -589,7 +608,10 @@ function showInventory() {
 function applySavedSearch(next: ReturnType<typeof defaults>) {
   clear()
   filtersOpen.value = false
-  filters.value = next
+  if (houses.value) {
+    houseArea.value = next.district || 'all'
+    filters.value = { ...next, type: '', district: '', polygon: [] }
+  } else filters.value = next
   selected.value = ''
   showInventory()
 }
@@ -634,6 +656,7 @@ const offer = (e: Event) => byKey.value.get(key(e))!
 const current = computed(() => {
   const result = selectedDetails.value?.offers[0] ?? byKey.value.get(selected.value) ?? briefSelection.value?.offer
   if (shopFinder.value && result && category(result) !== 'Shop') return
+  if (houses.value && result && category(result) !== 'Houses') return
   return result
 })
 const similar = computed(() => matchListings(offers.value))
@@ -680,10 +703,9 @@ async function refreshAlerts() {
   if (p.alerts === 'daily' && !p.alertCursor && p.digestDate === today) return
   const since = p.alertSince ?? (previous.value || Date.now())
   const through = p.alertThrough ?? Date.now()
-  const params = new URLSearchParams({
-    published_from: new Date(since).toISOString(),
-    published_through: new Date(through).toISOString(),
-  })
+  const params = monitorParams(market.value)
+  params.set('published_from', new Date(since).toISOString())
+  params.set('published_through', new Date(through).toISOString())
   watchFilters(params, p.stars, p.searches)
   if (p.alertCursor) for (const [name,value] of Object.entries(p.alertCursor)) params.set(name,value)
   const controller = new AbortController()
@@ -725,9 +747,6 @@ const filtered = computed(() =>
       (!watched.value || isWatched(offer(e))) &&
       (!percent.value || Math.abs(movement(e) ?? 0) >= Number(percent.value)),
   ),
-)
-const visible = computed(() =>
-  page.value === 'overview' ? events.value : filtered.value,
 )
 const flags = computed(() => {
   const map = new Map<string, string>()
@@ -780,6 +799,10 @@ const summary = computed(() => loadedView.value === 'summary' && data.value ? ma
 const countFormat = computed(() => new Intl.NumberFormat(regionalLocale.value))
 const formatCount = (value: number | null) => value == null ? '—' : countFormat.value.format(value)
 const eventPage = computed(() => loadedView.value === 'summary' || loadedView.value === 'activity')
+const visible = computed(() => {
+  if (!eventPage.value) return []
+  return page.value === 'overview' ? events.value : filtered.value
+})
 const noScans = computed(() => eventPage.value && data.value?.covered === false)
 const baselineOnly = computed(() => eventPage.value && data.value?.baseline_only === true)
 function scanProgress(source: Portal) {
@@ -795,7 +818,7 @@ const health = computed(() =>
   portals.value.map((source) => {
     const clock = data.value?.clocks[source],
       status = data.value?.scan_status[source]
-    const stale = portalOverdue(clock, sale.value, now.value, source)
+    const stale = portalOverdue(clock, sale.value, now.value, source, houses.value)
     return {
       source,
       clock,
@@ -846,7 +869,8 @@ function latestPeriod() {
   start.value = shiftDay(end.value, -29)
   period.value = 'custom'
 }
-function analyticsActivity(type: string) {
+function analyticsActivity(type: string, settlement?: string) {
+  if (houses.value && settlement) houseArea.value = settlement
   if (analyticsRange.value && Number(period.value) > 1) {
     start.value = analyticsRange.value.start
     end.value = analyticsRange.value.end
@@ -855,7 +879,8 @@ function analyticsActivity(type: string) {
   activity(type)
 }
 function district(d: string) {
-  filters.value.district = d
+  if (houses.value) houseArea.value = d || 'all'
+  else filters.value.district = d
   showInventory()
 }
 // Build links from live state so navigation and opening a tab in a new window agree.
@@ -870,7 +895,10 @@ function queryFor(section: string, navigating = false) {
   }, section)
 }
 function chooseMarket(next: PropertyMarket) {
-  void router.push(marketDestination(next, page.value, { period: period.value, start: start.value, end: end.value }))
+  void router.push(marketDestination(next, page.value, {
+    period: period.value, start: start.value, end: end.value,
+    inventory: inventory.value, kind: kind.value, percent: percent.value,
+  }))
 }
 function url(section: string, navTab = false) {
   const query = queryFor(section, true)
@@ -930,8 +958,8 @@ watch(() => route.fullPath, (_, before) => {
 
 // Hydrate direct sales links before requesting options. Analytics already
 // supplies the matching categories and districts. Load all options on open.
-watch([page, sale, accountId, isAuthenticated], ([section]) => {
-  if (section === 'map') void loadFacets()
+watch([page, market, accountId, isAuthenticated], ([section]) => {
+  if (section === 'map' || houses.value) void loadFacets()
 }, { immediate: true })
 
 watch(sharedQuery, query => {
@@ -962,12 +990,12 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
       </nav>
       <nav v-else>
         <RouterLink
-          v-for="(label, id) in navigation"
+          v-for="id in tabs"
           :key="id"
           :to="url(id, true)"
           :class="{ chosen: page === id }"
           :aria-current="page === id ? 'page' : undefined"
-          >{{ tr(label) }}<sup v-if="id === 'watchlist' && updates.length">{{ updates.length }}</sup></RouterLink
+          >{{ tr(navigation[id]) }}<sup v-if="id === 'watchlist' && updates.length">{{ updates.length }}</sup></RouterLink
         >
         <a v-if="localInspector" href="http://127.0.0.1:8891/" target="_blank" rel="noopener">{{ tr('Inspector ↗') }}</a>
       </nav>
@@ -1011,7 +1039,7 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
               { value: 'sale', label: tr('Properties for sale') },
               { value: 'houses', label: tr('Houses around Sofia') },
             ]" />
-          <AppSelect v-if="!houseArea" v-model="period" :aria-label="tr('Activity period')"
+          <AppSelect v-model="period" :aria-label="tr('Activity period')"
             :options="[
               { value: '1', label: tr('Last 24 hours') },
               { value: 'today', label: tr('Today') },
@@ -1023,39 +1051,37 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
               { value: 'all', label: tr('All scans') },
               { value: 'custom', label: tr('Custom dates') },
             ]" />
-          <template v-if="!houseArea && period === 'custom'"
+          <template v-if="period === 'custom'"
             ><input type="date" v-model="start" :max="end" :aria-label="tr('From')" /><input
               type="date"
               v-model="end"
               :min="start"
               :aria-label="tr('Through')"
           /></template>
-          <button v-if="!houseArea" class="refresh" :aria-label="tr('Refresh')" @click="refresh" :disabled="busy">↻</button>
+          <button class="refresh" :aria-label="tr('Refresh')" @click="refresh" :disabled="busy">↻</button>
         </div>
       </div>
       <p v-if="storageError" role="alert">{{ tr('Browser storage unavailable. Changes may not persist.') }}</p>
       <p v-if="followUpFailed" role="alert">{{ tr('Could not access follow-ups in this browser.') }}</p>
-      <SiteWorkspace v-if="retailPreview" ref="siteBook" :visible="page === 'watchlist'" :searches="prefs.searches" />
+      <SiteWorkspace v-if="retailPreview && !houses" ref="siteBook" :visible="page === 'watchlist'" :searches="prefs.searches" />
       <template v-if="retailPreview && page === 'watchlist' && !sale">
         <p v-if="siteSaveFailed" role="alert">{{ tr('Could not save your location changes in this browser.') }}</p>
         <ShopSiteList :sites="sites" @save-site="siteBook?.open(fromSavedPin($event))" :can-open="!!data" @open="selected = $event" @remove="changeSite" />
       </template>
       <FollowUpList v-if="page === 'watchlist'" :queue="queue" :today="today" :can-open="!!data"
         @open="selected = $event" @finish="finish" />
-      <div v-if="page === 'overview' && !houseArea && dueCount" class="tools strip">
+      <div v-if="page === 'overview' && dueCount" class="tools strip">
         <button @click="navigate('watchlist')">{{ tr('Due or overdue follow-ups') }} · {{ dueCount }} →</button>
       </div>
-      <template v-if="!houseArea">
-        <p v-if="invalidDates" role="alert">{{ tr('Choose valid start and end dates in chronological order.') }}</p>
-        <p v-else-if="error" role="alert">
-          {{ tr('Refresh failed.') }} {{ page === 'analytics' && loadedView !== 'analytics' ? tr('Analytics unavailable for these filters.') : data && loadedView ? tr('Showing the last loaded data.') : tr('Market unavailable.') }}
-          <button @click="refresh()">{{ tr('Retry') }}</button>
-          <button v-if="!data" @click="clear">{{ tr('Reset') }}</button>
-        </p>
-        <MapLoader v-else-if="!data" :label="$t('loading.listings')" />
-        <MapLoader v-if="busy && data" variant="inline" :label="$t('loading.updatingListings')" />
-      </template>
-      <template v-if="data && !houseArea">
+      <p v-if="invalidDates" role="alert">{{ tr('Choose valid start and end dates in chronological order.') }}</p>
+      <p v-else-if="error" role="alert">
+        {{ tr('Refresh failed.') }} {{ page === 'analytics' && loadedView !== 'analytics' ? tr('Analytics unavailable for these filters.') : data && loadedView ? tr('Showing the last loaded data.') : tr('Market unavailable.') }}
+        <button @click="refresh()">{{ tr('Retry') }}</button>
+        <button v-if="!data" @click="clear">{{ tr('Reset') }}</button>
+      </p>
+      <MapLoader v-else-if="!data" :label="$t('loading.listings')" />
+      <MapLoader v-if="busy && data" variant="inline" :label="$t('loading.updatingListings')" />
+      <template v-if="data">
         <p v-if="selected && !current" role="status">
           {{ detailsLoading ? tr('Opening listing…') : tr('This listing is unavailable.') }}
           <button @click="selected = ''">{{ tr('Dismiss') }}</button>
@@ -1082,9 +1108,18 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
           <button v-if="page === 'analytics' && latestDay" @click="latestPeriod">{{ tr('Use 30 days ending at latest scan') }}</button>
         </details>
       </template>
-      <div v-if="!shopFinder && (data || houseArea)" class="tools filters">
-        <RegionalSales v-if="houseArea" :key="accountId" v-model:area="houseArea" houses-only />
-        <template v-if="data && !houseArea">
+      <div v-if="!shopFinder && (data || houses)" class="tools filters">
+        <template v-if="houses">
+          <AppSelect v-model="houseArea" :aria-label="tr('Settlement')"
+            :options="[
+              { value: 'all', label: tr('All settlements') },
+              ...(settlements ?? []).map(a => ({ value: a.neighborhood, label: a.neighborhood + ' (' + a.count + ')' })),
+            ]" />
+          <small v-if="settlementsFailed" role="status">
+            {{ tr('Settlements unavailable.') }} <button @click="loadFacets">{{ tr('Retry') }}</button>
+          </small>
+        </template>
+        <template v-if="data">
           <button :aria-expanded="filtersOpen" aria-controls="property-filters" @click="filtersOpen = !filtersOpen">
             {{ tr('Filters') }} {{ filtersOpen ? '−' : '+' }}
           </button>
@@ -1104,9 +1139,9 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
           <div v-show="filtersOpen" id="property-filters" class="tools">
             <AppSelect v-model="filters.source" :aria-label="tr('Source')"
               :options="portalOptions" />
-            <AppSelect v-model="filters.type" :aria-label="tr('Property type')" @open="loadFacets"
+            <AppSelect v-if="!houses" v-model="filters.type" :aria-label="tr('Property type')" @open="loadFacets"
               :options="typeOptions" />
-            <DistrictSelect v-model="filters.district" :names="districts" @open="loadFacets" />
+            <DistrictSelect v-if="!houses" v-model="filters.district" :names="districts" @open="loadFacets" />
             <AppSelect v-model="filters.location" :aria-label="tr('Location')"
               :options="[
                 { value: '', label: 'All locations' },
@@ -1144,12 +1179,12 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
                 { value: 'excluded', label: tr('VAT excluded') },
                 { value: 'unknown', label: tr('VAT unknown') },
               ]" />
-            <SaveBrief :key="accountId + '/' + sale" :filters="filters" :districts="districts" :searches="prefs.searches"
+            <SaveBrief :key="accountId + '/' + market" :filters="searchFilters" :districts="districts" :searches="prefs.searches" :oblast="houses"
               :storage-error="storageError" @save="prefs.searches.unshift($event)" @facets="loadFacets" @watchlist="openWatchlist" />
           </div>
         </template>
       </div>
-      <template v-if="data && !houseArea">
+      <template v-if="data">
         <details v-if="page === 'analytics'" class="analytics-saved">
           <summary>{{ tr('Saved analytics views (') }}{{ prefs.analytics?.length ?? 0 }})</summary>
           <div class="tools">
@@ -1184,17 +1219,19 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
               baselineOnly ? tr('Initial scan only') : tr('Count unavailable') }}</small>
           </button>
         </div>
-        <div v-if="eventPage && (page === 'overview' || page === 'activity')" :class="{ columns: page === 'overview' }">
+        <!-- Keep the percentage input focused while the event list refreshes. -->
+        <div v-if="page === 'activity' || (page === 'overview' && eventPage)" :class="{ columns: page === 'overview' }">
           <section>
             <div class="heading">
-              <h2>
+              <h2 v-if="eventPage">
                 {{ page === 'overview' ? tr('Latest activity') : filtered.length + tr(' loaded events') }}
                 <small v-if="!noScans && !baselineOnly">· {{ filtered.filter((e) => !reviewed.has(e.id)).length }} {{ tr('unread') }}</small>
               </h2>
+              <h2 v-else>{{ tr('Activity') }}</h2>
               <button v-if="page === 'overview'" @click="activity()">{{ tr('All activity →') }}</button>
               <div v-else class="tools">
                 <button @click="showChangedListings">{{ tr('View listings') }}</button>
-                <button @click="reviewAll">{{ tr('Mark results reviewed') }}</button>
+                <button :disabled="!eventPage" @click="reviewAll">{{ tr('Mark results reviewed') }}</button>
               </div>
             </div>
             <div v-if="page === 'activity'" class="tools">
@@ -1217,8 +1254,8 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
                   ><small>{{ sofiaDate(e.at) }}</small></span
                 >
                 <span
-                  ><OfferPhoto :offer="offer(e)" thumbnail />
-                  <b>{{ typeLabel(category(offer(e))) }} · {{ offer(e).neighborhood || tr('Sofia') }}</b>
+                  ><OfferPhoto :offer="offer(e)" :sale="sale" :oblast="houses" thumbnail />
+                  <b>{{ typeLabel(category(offer(e))) }} · {{ offer(e).neighborhood || tr(houses ? 'Sofia Oblast' : 'Sofia') }}</b>
                   <small
                     >{{ portalName(e.source) }}
                     {{ mapOffer(offer(e)) ? '' : tr('· No pin') }}</small
@@ -1245,7 +1282,7 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
             <p v-if="!visible.length && (noScans || baselineOnly)" class="empty">
               <button @click="showInventory">{{ tr('Browse latest inventory →') }}</button>
             </p>
-            <p v-else-if="!visible.length" class="empty">
+            <p v-else-if="eventPage && !visible.length" class="empty">
               {{ tr('No matching events in the available scans. Try a longer period or reset filters.') }}
             </p>
             <button v-if="page === 'activity' && pageCursor" :disabled="busy" @click="more">
@@ -1256,7 +1293,7 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
             </p>
           </section>
           <aside v-if="page === 'overview'">
-            <section>
+            <section v-if="!houses">
               <div class="heading">
                 <h2>{{ sale ? tr('Active listings') : tr('Active listings by neighborhood') }}</h2>
                 <button v-if="!regionalSales" @click="openPreviewMap">{{ tr('Open map →') }}</button>
@@ -1310,6 +1347,7 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
           :aria-busy="loadedView !== 'analytics'"
           :market="data"
           :sale="sale"
+          :oblast="houses"
           :range="analyticsRange"
           :previous="priorMarket"
           :prior-range="priorRange"
@@ -1335,11 +1373,11 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
                 <AppSelect v-model="filters.source" :aria-label="tr('Price & inventory portal')"
                   :options="portalOptions" />
               </label>
-              <label>{{ tr('Property type') }}
+              <label v-if="!houses">{{ tr('Property type') }}
                 <AppSelect v-model="filters.type" @open="loadFacets" :aria-label="tr('Property type')"
                   :options="typeOptions" />
               </label>
-              <div>{{ tr('Neighborhood') }}
+              <div v-if="!houses">{{ tr('Neighborhood') }}
                 <DistrictSelect v-model="filters.district" :names="districts" @open="loadFacets" />
               </div>
             </div>
@@ -1382,7 +1420,7 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
               </button>
             </template>
             <small v-if="loadedView && neighborhoodOverview">{{ data.active ?? '…' }} {{ tr('active offers · Select a neighborhood to view listings') }}</small>
-            <small v-else-if="loadedView">{{ inventory ? activeCoverage : changedCoverage }}</small>
+            <small v-else-if="loadedView && !houses">{{ inventory ? activeCoverage : changedCoverage }}</small>
           </div>
           <section v-else>
             <div class="heading">
@@ -1407,8 +1445,8 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
               >
             </div>
             <p>{{ tr('Star offers or save a search under Filters. Stored on this browser for this market.') }}</p>
-            <template v-for="(s, i) in prefs.searches" :key="[accountId, sale, s.id, s.reviewedThrough].join('/')">
-              <SearchBrief v-if="retailPreview" :brief="s" :sale="sale" @open="openBriefListing"
+            <template v-for="(s, i) in prefs.searches" :key="[accountId, market, s.id, s.reviewedThrough].join('/')">
+              <SearchBrief v-if="retailPreview && !houses" :brief="s" :sale="sale" @open="openBriefListing"
                 @apply="applySavedSearch" @edit="Object.assign(s, $event)" @review="s.reviewedThrough = $event"
                 @remove="prefs.searches.splice(i, 1)" />
               <div v-else class="tools">
@@ -1448,11 +1486,11 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
                   @mouseleave="hover = ''"
                 >
                   <button class="cardrow" @click="selected = key(o)">
-                    <OfferPhoto :offer="o" thumbnail />
-                    <b>{{ typeLabel(category(o)) }} · {{ o.neighborhood || tr('Sofia') }}</b>
+                    <OfferPhoto :offer="o" :sale="sale" :oblast="houses" thumbnail />
+                    <b>{{ typeLabel(category(o)) }} · {{ o.neighborhood || tr(houses ? 'Sofia Oblast' : 'Sofia') }}</b>
                     <small>{{ portalName(o.source) }}<template v-if="areaLabel(o)"> · {{ areaLabel(o) }}</template></small>
                     <b>{{ rentLabel(o, sale) }}</b>
-                    <OfferEvidence :offer="o" :market="data" :sale="sale" :now="now" />
+                    <OfferEvidence :offer="o" :market="data" :sale="sale" :oblast="houses" :now="now" />
                     <small v-if="retailPreview && !sale && siteFor(sites, o)" class="saved-site">{{ tr('Saved shop pin') }}</small>
                     <small v-if="flags.has(key(o))">{{
                       tr(labels[flags.get(key(o)) as keyof typeof labels])
@@ -1503,6 +1541,7 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
             :details-loading="detailsLoading"
             :selected-event="selectedEvent"
             :sale="sale"
+            :oblast="houses"
             :events="selectedDetails?.events ?? data.events.filter((e) => key(e) === selected)"
             :starred="prefs.stars.includes(selected)"
             :follow-up="queue.find(item => item.id === selected)"

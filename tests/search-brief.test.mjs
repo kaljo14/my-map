@@ -242,15 +242,31 @@ test('existing searches inherit the last visit once and account and market switc
     else delete globalThis.localStorage
   })
   userProfile.value = { id: 'one', email: 'one@example.test' }
-  const sale = ref(false)
-  const { prefs } = scope.run(() => useReview(sale))
+  const market = ref('rent')
+  const { prefs } = scope.run(() => useReview(market))
   assert.equal(prefs.value.searches[0].since, 1000)
   prefs.value.last = 2000
   prefs.value.searches.push(search())
-  sale.value = true
+  market.value = 'sale'
   assert.deepEqual(prefs.value.searches, [])
+  prefs.value.stars.push('imot:7')
+  prefs.value.notes['imot:7'] = 'city'
+  market.value = 'houses'
+  assert.deepEqual(prefs.value.stars, [])
+  assert.deepEqual(prefs.value.notes, {})
+  prefs.value.notes['imot:7'] = 'house'
+  prefs.value.alerts = 'daily'
+  prefs.value.reviewed.push('cut:12')
+  market.value = 'sale'
+  assert.equal(prefs.value.notes['imot:7'], 'city')
+  assert.equal(prefs.value.alerts, 'off')
+  assert.deepEqual(prefs.value.reviewed, [])
+  market.value = 'houses'
+  assert.equal(prefs.value.notes['imot:7'], 'house')
+  assert.deepEqual(prefs.value.reviewed, ['cut:12'])
   userProfile.value = { id: 'two' }
-  sale.value = false
+  assert.deepEqual(prefs.value.notes, {})
+  market.value = 'rent'
   assert.deepEqual(prefs.value.searches, [])
   userProfile.value = { id: 'one', email: 'new@example.test' }
   assert.equal(prefs.value.searches[0].since, 1000)

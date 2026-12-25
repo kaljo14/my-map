@@ -2,6 +2,20 @@
 
 Goal — review new offers, reductions, returns, withdrawals, watched matches and portal health in under a minute. Keep the existing map accessible, with commercial rentals as the default. Keep apartment sale totals separate from monthly rents.
 
+## House price cuts around Sofia
+
+Choose **Houses around Sofia** in the **Market** menu, then set a period and
+optionally a settlement. Open **Price cut** in Overview to see each reduction.
+In Activity, set a minimum percentage or select **View listings** to group
+repeated cuts by listing. For example, `/monitor/activity?market=sale&houses=all&kind=cut&period=30`
+shows reductions across all settlements over the last 30 days.
+
+Analytics shows the largest reductions and a breakdown for settlements with
+active listings. Switching markets keeps the period and change filters.
+Watchlists, saved searches and in-app alerts are separate for each market.
+Switching to houses from the city map opens Listings. Deploy the GeoPulse
+regional summary, analytics and watchlist endpoints before releasing the monitor.
+
 ## Local verification on 24 December 2026
 
 The local test snapshot contained listing observations through 19 December.
@@ -23,11 +37,6 @@ The second local pass included 119 frontend tests, the production build, Go test
 - **Rollout.** The API and publisher require migration 62. The writer stores references only for unchanged records actually seen. Existing incomplete snapshots remain gaps. An authorized signed-in release check should compare a complete portal day, a sparse day and a filtered CSV against the corresponding scan data.
 
 ### Shop search and site comparison
-
-The property monitor's **Market** menu contains **Rentals**, **Properties for sale**
-and **Houses around Sofia**. Houses opens the regional catalogue for all settlements.
-Select a settlement to narrow the results or use the same menu to return to the city.
-From a section without regional data, selecting houses opens Listings.
 
 **Find a shop** has its own signed-in screen at `/retail/shops`. Open it from
 the retail preview banner. The regular **Shop** shortcut still filters the

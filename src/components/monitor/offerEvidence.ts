@@ -62,12 +62,12 @@ export function portalOverdue(clock: string | null | undefined, sale: boolean, n
   return localHour(seen) < date.setUTCHours(slot >= 15 ? 15 : slot >= 12 ? 12 : 9)
 }
 
-export function offerLocation(offer: AddressOffer) {
+export function offerLocation(offer: AddressOffer, oblast = false) {
   const r = offer.resolution
   if (r?.status === 'building_confirmed' || r?.status === 'unit_confirmed') return locationLabel(r)
   if (!hasMapPin(offer)) {
     return offer.neighborhood?.trim() && !/^(sofia|софия)$/iu.test(offer.neighborhood.trim())
-      ? tr('Neighborhood only') : tr('Location unknown')
+      ? tr(oblast ? 'Settlement only' : 'Neighborhood only') : tr('Location unknown')
   }
   switch (offer.geo_source) {
     case 'cadastre-id-v1':

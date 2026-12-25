@@ -2,7 +2,7 @@ import { computed, onScopeDispose, ref, shallowRef, watch, type Ref } from 'vue'
 import { accountId } from '@/services/auth'
 import { category, type AddressOffer, type Portal } from '@/api/adresLocations'
 import { key } from '@/api/monitor'
-import { portals } from '@/api/monitorLink'
+import { portals, type PropertyMarket } from '@/api/monitorLink'
 import { validRange } from '@/api/analytics'
 
 export const actions = [
@@ -30,8 +30,11 @@ function valid(item: FollowUp) {
 
 // Keep tasks out of watch queries, shared links and the alert checkpoint.
 // One next action per source listing survives changing search filters or withdrawal.
-export function useFollowUps(sale: Ref<boolean>) {
-  const storageKey = computed(() => 'lonctus.follow-ups.v1.' + JSON.stringify([accountId.value, sale.value]))
+export function useFollowUps(market: Ref<PropertyMarket>) {
+  // Keep the original boolean keys for existing city follow-ups.
+  const storageKey = computed(() => 'lonctus.follow-ups.v1.' + JSON.stringify([
+    accountId.value, market.value === 'houses' ? 'houses' : market.value === 'sale',
+  ]))
   const items = shallowRef<FollowUp[]>([])
   const failed = ref(false)
   const queue = computed(() => [...items.value].sort((a, b) => a.due.localeCompare(b.due)))

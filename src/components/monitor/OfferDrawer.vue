@@ -37,6 +37,7 @@ const props = defineProps<{
   events: Event[]
   selectedEvent?: Event
   sale: boolean
+  oblast?: boolean
   starred: boolean
   followUp?: FollowUp
   followUpFailed: boolean
@@ -45,10 +46,11 @@ const props = defineProps<{
   siteSaveFailed: boolean
   siteSaved?: boolean
 }>()
-const { offerHistories, historyLoading, historyError, loadHistory, clearHistory } = useOfferHistories(toRef(props, 'sale'))
+const { offerHistories, historyLoading, historyError, loadHistory, clearHistory } =
+  useOfferHistories(toRef(props, 'sale'), undefined, toRef(props, 'oblast', false))
 const shop = computed(() => retailPreview && !props.sale && category(props.offer) === 'Shop' && props.offer.lifecycle === 'active')
 const comparison = computed(() => askingChange(props.offer, props.sale))
-watch([() => props.sale, () => props.offer.scraped_at], clearHistory)
+watch([() => props.sale, () => props.oblast, () => props.offer.scraped_at], clearHistory)
 onUnmounted(clearHistory)
 const note = defineModel<string>()
 defineEmits<{
@@ -75,34 +77,34 @@ onMounted(() => {
     <article>
       <button style="float: right" @click="$emit('close')">{{ inline ? tr('← Offers') : tr('Close ×') }}</button>
       <small>{{ portalName(offer.source) }}</small>
-      <h2>{{ typeLabel(category(offer)) }} · {{ offer.neighborhood || tr('Sofia') }}</h2>
+      <h2>{{ typeLabel(category(offer)) }} · {{ offer.neighborhood || tr(oblast ? 'Sofia Oblast' : 'Sofia') }}</h2>
       <PriceEvent v-if="selectedEvent" :event="selectedEvent" :sale="sale" />
-      <OfferPhoto :offer="offer" :sale="sale" />
+      <OfferPhoto :offer="offer" :sale="sale" :oblast="oblast" />
       <p>{{ rentLabel(offer, sale) }} · {{ areaLabel(offer) || tr('Area unknown') }}</p>
-      <OfferEvidence :offer="offer" :sale="sale" :market="market" :now="now" detail />
+      <OfferEvidence :offer="offer" :sale="sale" :oblast="oblast" :market="market" :now="now" detail />
       <p v-if="offer.resolution && ['needs_review', 'land', 'approximate'].includes(offer.resolution.status)">
         {{ locationLabel(offer.resolution) }}
       </p>
       <p v-if="offer.hiddenPin">{{ tr('Portal pin hidden ·') }} {{ tr(offer.hiddenPin) }}</p>
-      <MetroNearby :offer="offer" />
+      <MetroNearby v-if="!oblast" :offer="offer" />
       <div class="tools">
         <button @click="$emit('star')">{{ starred ? tr('★ Watching') : tr('☆ Watch') }}</button>
-        <button v-if="retailPreview && offer.source" @click="$emit('saveSite', offer)">{{ tr(siteSaved ? 'Saved to Watchlist' : 'Save as site') }}</button>
-        <button v-if="mapOffer(offer)" @click="$emit('locate')">{{ tr('Show on map') }}</button>
+        <button v-if="retailPreview && !oblast && offer.source" @click="$emit('saveSite', offer)">{{ tr(siteSaved ? 'Saved to Watchlist' : 'Save as site') }}</button>
+        <button v-if="!oblast && mapOffer(offer)" @click="$emit('locate')">{{ tr('Show on map') }}</button>
         <a
-          v-if="addressLink(offer.url)"
-          :href="addressLink(offer.url)"
+          v-if="addressLink(offer.url, oblast)"
+          :href="addressLink(offer.url, oblast)"
           target="_blank"
           rel="noopener noreferrer"
           >{{ tr('Original offer ↗') }}</a
         >
         <template v-for="(link, i) in offer.reposts" :key="link">
-          <a v-if="addressLink(link)" :href="addressLink(link)" target="_blank" rel="noopener noreferrer">
+          <a v-if="addressLink(link, oblast)" :href="addressLink(link, oblast)" target="_blank" rel="noopener noreferrer">
             {{ tr('Matching ad') }} {{ i + 1 }} ↗
           </a>
         </template>
         <template v-for="other in offer.other_listings" :key="other.url">
-          <a v-if="addressLink(other.url)" :href="addressLink(other.url)" target="_blank" rel="noopener noreferrer">
+          <a v-if="addressLink(other.url, oblast)" :href="addressLink(other.url, oblast)" target="_blank" rel="noopener noreferrer">
             {{ tr('Also on') }} {{ portalName(other.source) }} ↗
           </a>
         </template>
@@ -142,8 +144,8 @@ onMounted(() => {
           {{ portalName(o.source) }} · {{ rentLabel(o, sale) }}
         </button>
       </template>
-      <SaleInspection v-if="sale" :offer="offer" />
-      <ComparableOffers v-if="!shop && offer.lifecycle === 'active'" :offer="offer" :sale="sale" />
+      <SaleInspection v-if="sale && !oblast" :offer="offer" />
+      <ComparableOffers v-if="!oblast && !shop && offer.lifecycle === 'active'" :offer="offer" :sale="sale" />
       <h3>{{ tr('Asking history') }}</h3>
       <MapLoader v-if="detailsLoading" variant="inline" :label="$t('loading.history')" />
       <div v-if="comparison && offer.asking" class="asking-period">

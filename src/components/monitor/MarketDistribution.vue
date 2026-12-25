@@ -3,7 +3,7 @@ import { lang, tr, regionalLocale } from '@/language'
 import { computed, ref } from 'vue'
 import type { MarketPage } from '@/api/monitor'
 
-const props = defineProps<{ market: MarketPage; unit: string }>()
+const props = defineProps<{ market: MarketPage; unit: string; fixedType?: boolean }>()
 defineEmits<{ category: [name: string] }>()
 const bins = computed(() => props.market.histogram ?? [])
 const peak = computed(() => Math.max(1, ...bins.value.map(b => b.count)))
@@ -45,7 +45,7 @@ const label = (b: typeof bins.value[number]) => `${format(b.low)} – ${format(b
         {{ tr('VAT') }} {{ tr(v.terms || 'unknown') }} · {{ format(v.count) }} {{ tr('active ·') }} {{ format(v.n) }} {{ tr('priced · Median') }} {{ format(v.median) }} {{ tr(unit) }} {{ tr('· Middle 50%') }} {{ format(v.low) }} – {{ format(v.high) }}
       </p>
     </details>
-    <details v-if="market.by_type?.length">
+    <details v-if="!fixedType && market.by_type?.length">
       <summary>{{ tr('Compare property types') }}</summary>
       <button v-for="t in market.by_type" :key="t.category" class="category" @click="$emit('category', t.category)">
         {{ tr(t.category) }} · {{ format(t.count) }} {{ tr('active ·') }} {{ format(t.n) }} {{ tr('priced · Median') }} {{ format(t.median) }} {{ tr(unit) }} ↗

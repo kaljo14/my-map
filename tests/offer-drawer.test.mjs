@@ -1,0 +1,49 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+import vue from '@vitejs/plugin-vue'
+import { createServer } from 'vite'
+import { createSSRApp } from 'vue'
+import { renderToString } from 'vue/server-renderer'
+
+test('a regional house opens its sale price history, portal and gallery without city lookups', async t => {
+  const vite = await createServer({
+    root: fileURLToPath(new URL('../', import.meta.url)),
+    configFile: false, plugins: [vue()],
+    resolve: { alias: { '@': fileURLToPath(new URL('../src', import.meta.url)) } },
+    server: { middlewareMode: true, hmr: false, watch: null, ws: false },
+    optimizeDeps: { noDiscovery: true },
+  })
+  t.after(() => vite.close())
+  const { default: Drawer } = await vite.ssrLoadModule('/src/components/monitor/OfferDrawer.vue')
+  const { default: http } = await vite.ssrLoadModule('/src/api/httpClient.ts')
+  const { lang } = await vite.ssrLoadModule('/src/language.ts')
+  lang.value = 'bg'
+  const get = t.mock.method(http, 'get', async () => Response.json([]))
+  const at = '2026-12-21T07:05:00Z'
+  const offer = {
+    source: 'imot', offer_id: 34, property_type: 'House', lifecycle: 'active', lat: 42.69, lng: 23.36,
+    area_sqm: 101, price_eur: 89000,
+    url: 'https://www.imot.bg/obiava-1r179743250986764-prodava-kashta-oblast-sofiya-gr-kostinbrod',
+    asking: { first_eur: 100000, last_eur: 89000, cuts: 1, rises: 0,
+      first_at: '2026-12-01T12:00:00Z', first_cut_at: at, last_at: at },
+  }
+  const event = { id: '1', kind: 'price_changed', at, source: offer.source, offer_id: offer.offer_id,
+    before: { area_sqm: 101, price_eur: 100000 }, after: { area_sqm: 101, price_eur: 89000 } }
+  const html = await renderToString(createSSRApp(Drawer, {
+    offer, market: { clocks: { imot: at }, scan_status: {} }, now: Date.parse('2026-12-21T11:00:00Z'),
+    events: [event], selectedEvent: event, sale: true, oblast: true, starred: false,
+    followUpFailed: false, similar: [], sites: [], siteSaveFailed: false,
+  }))
+  for (const text of ['Софийска област', 'Намаление', 'Дни до първото намаление', offer.url]) {
+    assert.ok(html.includes(text), text)
+  }
+  assert.match(html, /−11(?:[.,]0)?%/)
+  // The regional Imot.bg collection is current even when the city would be overdue.
+  assert.doesNotMatch(html, /Покажи на картата|Данните от портала са остарели|\/мес/)
+  assert.equal(get.mock.callCount(), 1)
+  const gallery = new URL(get.mock.calls[0].arguments[0], 'http://localhost')
+  assert.equal(gallery.pathname, '/api/sale-offers')
+  assert.deepEqual(Object.fromEntries(gallery.searchParams),
+    { view: 'photos', offer_source: 'imot', offer: '34', region: 'oblast' })
+})

@@ -19,7 +19,7 @@ const observation = computed(() => offerObservation(props.offer, props.market, p
 <template>
   <span class="evidence">
     <small>{{ offerTerms(offer, sale) }}</small>
-    <small>{{ offerLocation(offer) }}<template v-if="offer.lifecycle"> · {{ tr(offer.lifecycle) }}</template></small>
+    <small>{{ offerLocation(offer, oblast) }}<template v-if="offer.lifecycle"> · {{ tr(offer.lifecycle) }}</template></small>
     <small>{{ tr('Last seen') }} · {{ observation.lastSeen ?? '—' }}{{ observation.lastSeen ? ' ' + tr('Sofia') : '' }}</small>
     <small v-if="observation.missing || observation.warning" class="bad">
       {{ [observation.missing && tr('Missing from latest scan') + ' × ' + offer.missing_count, observation.warning].filter(Boolean).join(' · ') }}

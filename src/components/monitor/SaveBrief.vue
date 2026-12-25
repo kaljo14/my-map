@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { retailPreview } from '@/retailPreview'
+import { retailPreview as previewEnabled } from '@/retailPreview'
 import { computed, ref, watch } from 'vue'
 import { tr } from '@/language'
 import { districtKey } from '@/api/districts'
@@ -8,7 +8,8 @@ import DistrictSelect from '@/components/ui/DistrictSelect.vue'
 import { makeBrief, briefError } from './searchBrief'
 import { initialReviewStart, type SavedSearch } from './useReview'
 
-const props = defineProps<{ filters: Filters; districts: string[]; searches: SavedSearch[]; storageError: boolean }>()
+const props = defineProps<{ filters: Filters; districts: string[]; searches: SavedSearch[]; storageError: boolean; oblast?: boolean }>()
+const retailPreview = computed(() => previewEnabled && !props.oblast)
 const emit = defineEmits<{ save: [brief: SavedSearch]; facets: []; watchlist: [] }>()
 const name = ref('')
 const format = ref('')
