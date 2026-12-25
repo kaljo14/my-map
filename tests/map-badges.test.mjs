@@ -5,7 +5,7 @@ import { createExpression } from '@maplibre/maplibre-gl-style-spec';
 
 register('./source-loader.mjs', import.meta.url);
 const { categories, places, poiBadge, poiKey } = await import('../src/composables/poiBadges.ts');
-const expression = createExpression(['concat', 'poi-', poiKey]);
+const expression = createExpression(['concat', 'poi-', poiKey], 'layers[0].layout.icon-image');
 
 test('MapLibre and the popup choose the same badge across OSM tags and fallbacks', () => {
   assert.equal(expression.result, 'success');

@@ -2,7 +2,7 @@
 import { tr } from '@/language'
 import AppSelect from '@/components/ui/AppSelect.vue'
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
-import { Map as LibreMap, Marker, NavigationControl } from 'maplibre-gl'
+import { Map as LibreMap, Marker, NavigationControl } from '@/mapRenderer'
 import auth from '@/services/auth'
 import tiles from '@/api/tiles'
 import { listingDistricts, districtBounds } from '@/api/listingDistricts'

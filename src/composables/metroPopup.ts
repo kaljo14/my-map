@@ -1,4 +1,5 @@
-import maplibregl, { type Map as LibreMap, type Point, type LngLatLike } from 'maplibre-gl'
+import * as maplibregl from 'maplibre-gl'
+import { type Map as LibreMap, type Point, type LngLatLike } from 'maplibre-gl'
 import { nextTick, shallowRef } from 'vue'
 import { METRO_LINES, type groupStops } from './metroService'
 import type { MetroStopFeatureCollection } from '@/api/metro'

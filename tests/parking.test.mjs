@@ -5,7 +5,7 @@ import { effectScope, nextTick, reactive, shallowRef } from 'vue'
 import { validateStyleMin } from '@maplibre/maplibre-gl-style-spec'
 
 register('./source-loader.mjs', import.meta.url)
-mock.module('maplibre-gl', { defaultExport: {} })
+mock.module('maplibre-gl', { namedExports: {} })
 const { areas } = await import('../src/data/parking/areas.ts')
 const { parkingFeatures, currentRules, plans, holidayClosure, parseParkingPlan } =
   await import('../src/data/parking/zones.ts')

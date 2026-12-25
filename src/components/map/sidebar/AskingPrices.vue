@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, shallowRef, watch } from 'vue'
-import maplibregl, { type ExpressionSpecification, type LayerSpecification, type LngLatLike, type MapLayerMouseEvent, type Map as LibreMap } from 'maplibre-gl'
+import * as maplibregl from 'maplibre-gl'
+import { type ExpressionSpecification, type LayerSpecification, type LngLatLike, type MapLayerMouseEvent, type Map as LibreMap } from 'maplibre-gl'
 import { lang, regionalLocale, tr } from '@/language'
 import { useLayerStore } from '@/stores/layerStore'
 import { districtBounds, listingDistricts } from '@/api/listingDistricts'
@@ -175,8 +176,8 @@ watch([() => state.visible, () => store.mapInstance, retry], ([visible, map], _,
     const point = event.lngLat
     offerHit(active, event, 30, title.value + ' · ' + name, () => void inspect(active, name, point, !!matched))
   }
-  function error(event: { sourceId?: string }) {
-    if (event.sourceId === source) tileFailed.value = true
+  function error(event: maplibregl.ErrorEvent) {
+    if ('sourceId' in event && event.sourceId === source) tileFailed.value = true
   }
   function mount() {
     if (!map || map.getLayer(fill)) return

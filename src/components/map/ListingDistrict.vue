@@ -6,7 +6,7 @@ import { districtBounds, listingDistricts } from '@/api/listingDistricts'
 import tiles from '@/api/tiles'
 import { pickingBuilding } from '@/composables/buildingPicker'
 import DistrictSelect from '@/components/ui/DistrictSelect.vue'
-import type { MapLayerMouseEvent } from 'maplibre-gl'
+import type { ErrorEvent as MapErrorEvent, MapLayerMouseEvent } from 'maplibre-gl'
 
 const store = useLayerStore()
 const layer = store.adresLocations
@@ -122,8 +122,8 @@ watch(
       picking.value = false
     }
     if (map.isStyleLoaded() || map.getSource('adres-locations')) mount()
-    function tileError(e: { sourceId?: string }) {
-      if (e.sourceId === id)
+    function tileError(e: MapErrorEvent) {
+      if ('sourceId' in e && e.sourceId === id)
         warning.value = tr('Boundaries unavailable. Search by name instead.')
     }
     map.on('error', tileError)

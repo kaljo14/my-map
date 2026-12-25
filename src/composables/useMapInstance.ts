@@ -1,7 +1,8 @@
 import { poiSource } from './poiSnapshot';
 import { onScopeDispose, shallowRef, watch } from 'vue';
 import { useRoute } from 'vue-router';
-import maplibregl, { type Map as MapLibreMap, type StyleSpecification } from 'maplibre-gl';
+import * as maplibregl from 'maplibre-gl';
+import { type Map as MapLibreMap, type StyleSpecification } from 'maplibre-gl';
 import { useMapView } from '@/stores/mapViewStore';
 import auth from '@/services/auth';
 import { baseLayers } from '@/stores/mapConfig';

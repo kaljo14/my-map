@@ -46,7 +46,7 @@ const route = reactive({ query: { lat: '42.7', lng: '23.3', zoom: '12.75' } });
 const router = { replace: mock.fn(({ query }) => { route.query = query; }) };
 const areaFilter = mock.fn();
 mock.module('vue-router', { namedExports: { useRoute: () => route, useRouter: () => router } });
-mock.module('maplibre-gl', { defaultExport: {
+mock.module('maplibre-gl', { namedExports: {
   Map: FakeMap, AttributionControl: class {}, NavigationControl: class {},
   LngLat: class { constructor(lng, lat) { this.lng = lng; this.lat = lat; } },
 } });

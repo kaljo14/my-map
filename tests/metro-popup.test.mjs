@@ -10,7 +10,7 @@ class Popup {
   once(event, callback) { if (event === 'close') this.close = callback }
   remove() { this.close() }
 }
-mock.module('maplibre-gl', { defaultExport: { Popup } })
+mock.module('maplibre-gl', { namedExports: { Popup } })
 const { stationAt, useMetroPopup, segmentLines, lineDetails } = await import('../src/composables/metroPopup.ts')
 const { stationName } = await import('../src/data/metro/stationNames.ts')
 

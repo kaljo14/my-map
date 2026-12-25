@@ -1,4 +1,4 @@
-// deck.gl 9.2 uses this adapter for both MapLibre and Mapbox renderers.
+// deck.gl 9.4 uses this adapter for both MapLibre and Mapbox renderers.
 import { MapboxOverlay } from '@deck.gl/mapbox';
 import type { Layer } from '@deck.gl/core';
 import type { Map as MapLibreMap, IControl } from 'maplibre-gl';

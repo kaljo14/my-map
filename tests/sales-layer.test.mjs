@@ -62,7 +62,7 @@ test('full map renders listing circles and cluster counts for rentals and sales'
         assert.equal(map.visibility.get('adres-locations-count'), 'visible');
 
         const circles = map.layers.get('adres-locations-circle');
-        const radius = createPropertyExpression(circles.paint['circle-radius'], latest.paint_circle['circle-radius']);
+        const radius = createPropertyExpression(circles.paint['circle-radius'], 'layers[0].paint.circle-radius', latest.paint_circle['circle-radius']);
         assert.equal(radius.result, 'success');
         const [group, single, cluster] = source.data.features;
         assert.equal(group.properties.count, 2);

@@ -12,7 +12,7 @@ class Popup {
   once(event, callback) { if (event === 'close') this.close = callback }
   remove() { this.close() }
 }
-mock.module('maplibre-gl', { defaultExport: { Popup } })
+mock.module('maplibre-gl', { namedExports: { Popup } })
 const { useMetroPlans, parseMetroPeriod } = await import('../src/composables/useMetroPlans.ts')
 const { projects, filterProjects, completion, evidence, position, geoJSON, plannedSites } =
   await import('../src/data/metro/projects.ts')

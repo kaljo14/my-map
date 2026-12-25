@@ -1,7 +1,7 @@
 import { tr } from '@/language'
 import { wording, observationDate } from './businessEvidence'
 import { watch, createApp, onBeforeUnmount } from 'vue';
-import maplibregl from 'maplibre-gl';
+import * as maplibregl from 'maplibre-gl';
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import type { Ref } from 'vue';
 

@@ -1,5 +1,5 @@
 # Build Stage
-FROM node:20-alpine as build-stage
+FROM node:24-alpine AS build-stage
 
 WORKDIR /app
 
@@ -15,7 +15,7 @@ RUN test -n "$VITE_CLERK_PUBLISHABLE_KEY" || (echo 'VITE_CLERK_PUBLISHABLE_KEY i
 RUN VITE_CLERK_PUBLISHABLE_KEY="$VITE_CLERK_PUBLISHABLE_KEY" npm run build
 
 # Production Stage
-FROM nginx:stable-alpine as production-stage
+FROM nginx:stable-alpine AS production-stage
 
 COPY --from=build-stage /app/dist /usr/share/nginx/html
 RUN chmod -R a+r /usr/share/nginx/html

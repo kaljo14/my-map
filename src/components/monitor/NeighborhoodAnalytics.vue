@@ -118,7 +118,7 @@ const stopMap = watch(canvas, async (element, _, onCleanup) => {
     map = undefined
   })
   try {
-    const { Map, NavigationControl } = await import('maplibre-gl')
+    const { Map, NavigationControl } = await import('@/mapRenderer')
     if (cancelled) return
     const instance = new Map({
       container: element,

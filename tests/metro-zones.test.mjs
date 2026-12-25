@@ -11,7 +11,7 @@ class Popup {
   addTo(map) { map.popup = this.html; return this }
   remove() {}
 }
-mock.module('maplibre-gl', { defaultExport: { Popup } })
+mock.module('maplibre-gl', { namedExports: { Popup } })
 const { metroZoneToggle } = await import('../src/composables/metroZones.ts')
 const { lang } = await import('../src/language.ts')
 
@@ -55,7 +55,7 @@ test('historical metro toggles select actual cumulative bands for fills and outl
   for (const layer of map.layers) {
     assert.equal(layer['source-layer'], 'sofiaplan_metro_catchments_tiles')
     assert.match(map.sources[layer.source].tiles[0], /\/sofiaplan_metro_catchments_tiles\//)
-    const expression = createExpression(layer.filter)
+    const expression = createExpression(layer.filter, `layers[${map.layers.indexOf(layer)}].filter`)
     assert.equal(expression.result, 'success')
     const selected = [undefined, 0, '400', 800, '1200.0', 1600, 2000].filter(score =>
       expression.value.evaluate({}, { properties: { score } }))

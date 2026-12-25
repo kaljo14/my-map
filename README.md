@@ -87,9 +87,11 @@ See [the data audit and ingestion handoff](docs/living-map.md) for the original 
 
 ## Map architecture and validation
 
+The production build checks Vite's Node configuration with TypeScript 7 (`typescript-native`). Vue type checking and the test loader still require the JavaScript compiler API from TypeScript 5.9. MapLibre 6 loads its worker from a separate URL, so map entry points use `src/mapRenderer.ts` to register the worker asset bundled by Vite. The standalone snapshot embeds its own copy for offline use.
+
 OpenFreeMap supplies light/dark basemap styles. Martin and the API supply application data; MapLibre renders the vector and GeoJSON overlays. Basemap switches preserve the overlays, their filters, and visibility. Map coordinates use `[longitude, latitude]`; polygon/filter state uses `[latitude, longitude]` and converts at the rendering boundary.
 
-The installed deck.gl 9.2 integration uses `MapboxOverlay` from `@deck.gl/mapbox` for MapLibre compatibility. This is an overlay adapter, not the Mapbox GL JS renderer. There is no `mapbox-gl` dependency or renderer token requirement. Google Maps links and place photos are separate place-data features.
+The installed deck.gl 9.4 integration uses `MapboxOverlay` from `@deck.gl/mapbox` for MapLibre compatibility. This is an overlay adapter, not the Mapbox GL JS renderer. There is no `mapbox-gl` dependency or renderer token requirement. Google Maps links and place photos are separate place-data features.
 
 ```bash
 npm test         # Map lifecycle, URL sync, theme preservation, clustering, drawing

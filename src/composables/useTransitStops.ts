@@ -1,6 +1,7 @@
 import { mdiBus, mdiTram, mdiBusElectric } from '@mdi/js'
 import { computed, nextTick, ref, shallowRef, watch } from 'vue'
-import maplibregl, { type Map as LibreMap, type GeoJSONSource, type LngLatLike } from 'maplibre-gl'
+import * as maplibregl from 'maplibre-gl'
+import { type Map as LibreMap, type GeoJSONSource, type LngLatLike } from 'maplibre-gl'
 import http from '@/api/httpClient'
 import { lang } from '@/language'
 import { badgeKey, badgeLayout } from './mapBadges'

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, onBeforeUnmount, ref, watch } from 'vue'
-import { LngLat, LngLatBounds, Map as LibreMap, Marker, NavigationControl } from 'maplibre-gl'
+import { LngLat, LngLatBounds, Map as LibreMap, Marker, NavigationControl } from '@/mapRenderer'
 import { observationDate, wording } from '@/composables/businessEvidence'
 import { tr } from '@/language'
 import { districtBounds } from '@/api/listingDistricts'

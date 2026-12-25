@@ -6,7 +6,8 @@ import {
   watch,
   type ShallowRef,
 } from 'vue'
-import maplibregl, {
+import * as maplibregl from 'maplibre-gl'
+import {
   type Map as LibreMap,
   type MapGeoJSONFeature,
   type LayerSpecification,

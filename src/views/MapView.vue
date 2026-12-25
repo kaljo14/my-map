@@ -4,6 +4,7 @@
 
 <script setup lang="ts">
 import { onMounted, onUnmounted } from 'vue'
+import '@/mapRenderer'
 import { useLayerStore } from '@/stores/layerStore'
 
 const rentals = useLayerStore()

@@ -1,5 +1,6 @@
 import { ref } from 'vue'
-import maplibregl, {
+import * as maplibregl from 'maplibre-gl'
+import {
   type Map as LibreMap,
   type ExpressionSpecification,
 } from 'maplibre-gl'

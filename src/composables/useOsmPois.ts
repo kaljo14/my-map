@@ -4,7 +4,8 @@ import { computed, createApp, ref, watch, onScopeDispose } from 'vue';
 import { offerHit } from './mapHits';
 import { wording } from './businessEvidence';
 import PoiCard from '@/components/map/PoiCard.vue';
-import maplibregl, { type Map as MapLibreMap } from 'maplibre-gl';
+import * as maplibregl from 'maplibre-gl';
+import { type Map as MapLibreMap } from 'maplibre-gl';
 import TilesAPI from '@/api/tiles';
 
 import { badgeLayout, type Badge } from './mapBadges';

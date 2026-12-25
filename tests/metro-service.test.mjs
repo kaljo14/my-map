@@ -75,7 +75,7 @@ test('tile revisions follow stops, shared line offsets reset and rollback restor
   const previousWindow = globalThis.window
   const previousService = service.value
   globalThis.window = { location: { origin: 'https://example.org' } }
-  t.mock.module('maplibre-gl', { defaultExport: {} })
+  t.mock.module('maplibre-gl', { namedExports: {} })
   t.mock.method(api, 'getMetroStops', async () => fixture)
   try {
     const { useMetroLines } = await import('../src/composables/useMetroLines.ts')

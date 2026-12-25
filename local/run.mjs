@@ -59,7 +59,13 @@ if (process.argv.includes('--build')) {
       },
     },
   })
-  const js = output.find((o) => o.type === 'chunk').code
+  // A file:// snapshot has no asset server. Embed Vite's classic worker
+  // bundle and use MapLibre's .cjs suffix to select the classic loader.
+  const worker = output.find((o) => o.fileName.includes('maplibre-gl-worker-'))
+  const js = output.find((o) => o.type === 'chunk').code.replaceAll(
+    '/' + worker.fileName,
+    'data:text/javascript;base64,' + Buffer.from(worker.source).toString('base64') + '#.cjs',
+  )
   const css = output.find((o) => o.fileName.endsWith('.css')).source
   const html = readFileSync('local/index.html', 'utf8').replace(
     '<script type="module" src="./main.js"></script>',

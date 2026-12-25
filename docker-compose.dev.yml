@@ -1,7 +1,7 @@
 version: '3.8'
 services:
   frontend:
-    image: node:20-alpine
+    image: node:24-alpine
     working_dir: /app
     volumes:
       - ./:/app

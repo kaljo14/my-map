@@ -1,6 +1,7 @@
 import { offerHit } from './mapHits'
 import { computed, nextTick, ref, shallowRef, watch, type ShallowRef } from 'vue'
-import maplibregl, { type GeoJSONSource, type LayerSpecification, type Map as LibreMap } from 'maplibre-gl'
+import * as maplibregl from 'maplibre-gl'
+import { type GeoJSONSource, type LayerSpecification, type Map as LibreMap } from 'maplibre-gl'
 import { lang } from '@/language'
 import { parkingFeatures, type Area, type ParkingFilters, type PlanFilter } from '@/data/parking/zones'
 import { stationAt } from './metroPopup'

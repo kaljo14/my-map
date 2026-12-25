@@ -4,7 +4,8 @@ import { pickingBuilding } from './buildingPicker';
 import { ref, getCurrentScope, onScopeDispose } from 'vue';
 import { offerHit } from './mapHits';
 import { hasCoordinates, needsReview, observationDate, wording, webLink } from './businessEvidence';
-import maplibregl, { type Map as MapLibreMap } from 'maplibre-gl';
+import * as maplibregl from 'maplibre-gl';
+import { type Map as MapLibreMap } from 'maplibre-gl';
 import RetailListingsAPI, { type RetailListing } from '@/api/retailListings';
 
 const TEAL = '#0d9488';

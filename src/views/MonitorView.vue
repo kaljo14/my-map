@@ -247,8 +247,8 @@ function openPreviewMap() {
   void navigate('map')
 }
 let request: AbortController | undefined
-let refreshTimer: ReturnType<typeof setTimeout>
-let refreshAgain: ReturnType<typeof setTimeout>
+let refreshTimer: number
+let refreshAgain: number
 let versionRequest: AbortController | undefined
 let retryAlerts: AbortController | undefined
 let loadedQuery: URLSearchParams | undefined
