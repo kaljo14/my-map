@@ -85,6 +85,20 @@ Stop the Compose stack before switching to this workflow. The old frontend-only 
 
 See [the data audit and ingestion handoff](docs/living-map.md) for the original December audit.
 
+## Market monitor code
+
+[`MonitorView.vue`](src/views/MonitorView.vue) connects route state, filters and map interactions to the [monitor composables](src/components/monitor/).
+
+| Responsibility | Code |
+| --- | --- |
+| Refresh, cancellation, version checks and paging | `useMarketFeed.ts` keeps each response with its query and request time. A new publication restarts pagination. |
+| Date ranges and comparisons | [`marketPeriod.ts`](src/api/marketPeriod.ts) distinguishes rolling hours from Sofia calendar days. `useMarketComparison.ts` reuses complete comparisons returned by the API. |
+| Filter options and neighborhood counts | `useMarketFacets.ts` caches market-wide options and reloads counts when filters change. |
+| Listing details | `useOfferSelection.ts` keeps the selected card available while details load. |
+| Watchlist alerts | `useMarketAlerts.ts` keeps the publication window fixed until every page has been read. `useReview.ts` persists the checkpoint for the account and market. |
+
+[`marketPagination.ts`](src/api/marketPagination.ts) merges overlapping pages by portal and offer ID, or by event ID. Check that the publication or comparison still matches before merging. Saved-search reviews use the shared cursor helper and reject duplicate rows so an incomplete review cannot advance the checkpoint.
+
 ## Map architecture and validation
 
 The production build checks Vite's Node configuration with TypeScript 7 (`typescript-native`). Vue type checking and the test loader still require the JavaScript compiler API from TypeScript 5.9. MapLibre 6 loads its worker from a separate URL, so map entry points use `src/mapRenderer.ts` to register the worker asset bundled by Vite. The standalone snapshot embeds its own copy for offline use.
@@ -94,8 +108,10 @@ OpenFreeMap supplies light/dark basemap styles. Martin and the API supply applic
 The installed deck.gl 9.4 integration uses `MapboxOverlay` from `@deck.gl/mapbox` for MapLibre compatibility. This is an overlay adapter, not the Mapbox GL JS renderer. There is no `mapbox-gl` dependency or renderer token requirement. Google Maps links and place photos are separate place-data features.
 
 ```bash
-npm test         # Map lifecycle, URL sync, theme preservation, clustering, drawing
-npm run build   # Type-check and production bundle
+npm test           # Map, monitor and API regression tests
+npm run typecheck  # TypeScript and Vue checks
+npm run lint       # Type checks and ESLint
+npm run build      # Type checks and production bundle
 ```
 
 See [the migration plan and verification checklist](docs/maplibre-migration.md) for the audit and reusable browser checks.

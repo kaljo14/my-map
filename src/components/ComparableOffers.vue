@@ -3,7 +3,8 @@ import { tr, regionalLocale } from '@/language'
 import AppSelect from '@/components/ui/AppSelect.vue'
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { addressLink, areaLabel, portalName, rentLabel, sofiaDate, type AddressOffer, type Portal } from '@/api/adresLocations'
-import { fetchMarketPage, key, sameComparison, type MarketPage } from '@/api/monitor'
+import { fetchMarketPageWithTimeout, key, sameComparison, type MarketPage } from '@/api/monitor'
+import { applyMarketCursor, mergeMarketPage } from '@/api/marketPagination'
 import MapLoader from '@/components/ui/MapLoader.vue'
 
 const props = defineProps<{ offer: AddressOffer; sale: boolean; publication?: string; expanded?: boolean }>()
@@ -29,24 +30,21 @@ async function load(more = false) {
   if (more && !previous?.next_offer) return
   const params = new URLSearchParams({
     offer_source: props.offer.source ?? 'address', offer: String(props.offer.offer_id),
-    band: band.value, source: source.value, limit: '10', ...previous?.next_offer,
+    band: band.value, source: source.value, limit: '10',
   })
+  applyMarketCursor(params, previous?.next_offer)
   const task = new AbortController()
   request = task
   loading.value = true
   error.value = false
   try {
-    const next = await fetchMarketPage(props.sale, 'comparables', params,
-      AbortSignal.any([task.signal, AbortSignal.timeout(8000)]))
+    const next = await fetchMarketPageWithTimeout(props.sale, 'comparables', params, task.signal)
     if (request !== task || task.signal.aborted) return
-    if (previous) {
-      if (!sameComparison(previous, next)) {
-        page.value = undefined
-        return load()
-      }
-      next.offers = [...new Map([...previous.offers, ...next.offers].map(o => [key(o), o])).values()]
+    if (previous && !sameComparison(previous, next)) {
+      page.value = undefined
+      return load()
     }
-    page.value = next
+    page.value = mergeMarketPage(previous, next, 'offers')
   } catch {
     if (!task.signal.aborted) error.value = true
   } finally {

@@ -11,6 +11,7 @@ import {
   type MarketPage,
   type SearchFilters,
 } from '@/api/monitor'
+import { applyMarketCursor } from '@/api/marketPagination'
 import type { AddressOffer } from '@/api/adresLocations'
 import { initialReviewStart, type SavedSearch } from './useReview'
 
@@ -113,7 +114,7 @@ export function useBriefReview(brief: SavedSearch, sale: boolean, fetchPage = fe
         params.set('published_through', new Date(through.value).toISOString())
       }
       const cursor = view === 'inventory' ? afterOffer.value : afterEvent.value
-      for (const [name, value] of Object.entries(cursor ?? {})) params.set(name, value)
+      applyMarketCursor(params, cursor)
       const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15000)])
       const page = await fetchPage(sale, view, params, signal)
       if (controller.signal.aborted) return

@@ -1,5 +1,6 @@
 import { ref, shallowRef, watch } from 'vue'
-import { fetchMarketPage, key, type MarketPage } from '@/api/monitor'
+import { fetchMarketPageWithTimeout, type MarketPage } from '@/api/monitor'
+import { applyMarketCursor, mergeMarketPage } from '@/api/marketPagination'
 
 export function useRegionalSales() {
   const type = ref('')
@@ -27,19 +28,15 @@ export function useRegionalSales() {
     const params = new URLSearchParams({ region: 'oblast', limit: '10' })
     if (type.value) params.set('type', type.value)
     if (settlement.value) params.set('settlement', settlement.value)
-    for (const [name, value] of Object.entries(previous?.next_offer ?? {})) params.set(name, value)
+    applyMarketCursor(params, previous?.next_offer)
     try {
-      const result = await fetchMarketPage(true, 'inventory', params,
-        AbortSignal.any([signal, AbortSignal.timeout(8000)]))
+      const result = await fetchMarketPageWithTimeout(true, 'inventory', params, signal)
       if (signal.aborted) return
       if (previous && previous.version !== result.version) {
         retry.value++
         return
       }
-      if (previous) {
-        result.offers = [...new Map([...previous.offers, ...result.offers].map(o => [key(o), o])).values()]
-      }
-      page.value = result
+      page.value = mergeMarketPage(previous, result, 'offers')
     } catch {
       if (!signal.aborted) failed.value = true
     } finally {
@@ -53,8 +50,8 @@ export function useRegionalSales() {
     cleanup(() => controller.abort())
     facetsFailed.value = false
     try {
-      const result = await fetchMarketPage(true, 'facets', new URLSearchParams({ region: 'oblast' }),
-        AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]))
+      const result = await fetchMarketPageWithTimeout(true, 'facets', new URLSearchParams({ region: 'oblast' }),
+        controller.signal)
       if (!controller.signal.aborted) settlements.value = result.areas ?? []
     } catch {
       if (!controller.signal.aborted) facetsFailed.value = true

@@ -11,7 +11,6 @@ import { computed, defineAsyncComponent, defineComponent, h, onMounted, onUnmoun
 import { useRoute, useRouter } from 'vue-router'
 import {
   areaLabel,
-  ListingsRequestError,
   category,
   mapOffer,
   matchListings,
@@ -25,7 +24,6 @@ import {
   changes,
   defaults,
   eventType,
-  fetchMarketPage,
   marketFilters,
   marketSummary,
   watchFilters,
@@ -37,15 +35,19 @@ import {
   movement,
   snapshotPrice,
   changeLabel,
-  type MarketPage,
   type MarketView,
-  type MarketCursor,
   type Event,
 } from '@/api/monitor'
 import { boundaryNames } from '@/api/listingDistricts'
 import DistrictSelect from '@/components/ui/DistrictSelect.vue'
 import NeighborhoodPrices from '@/components/NeighborhoodPrices.vue'
-import { previousActivity, previousRange, shiftDay, sofiaMidnight, validRange, type AnalyticsActivity, type AnalyticsRange } from '@/api/analytics'
+import { shiftDay, validRange } from '@/api/analytics'
+import { applyMarketPeriod } from '@/api/marketPeriod'
+import { useMarketAlerts } from '@/components/monitor/useMarketAlerts'
+import { useMarketComparison } from '@/components/monitor/useMarketComparison'
+import { useMarketFeed } from '@/components/monitor/useMarketFeed'
+import { useMarketFacets } from '@/components/monitor/useMarketFacets'
+import { useOfferSelection } from '@/components/monitor/useOfferSelection'
 import { marketAreas } from '@/api/marketAreas'
 import MapLoader from '@/components/ui/MapLoader.vue'
 import i18n from '@/i18n'
@@ -89,96 +91,40 @@ const navigation = {
   watchlist: 'Watchlist',
   analytics: 'Analytics',
 }
-const route = useRoute(),
-  router = useRouter()
+const route = useRoute()
+const router = useRouter()
 // The retail workspace shares inventory, offer details and private site records.
 // Its route has its own navigation and accepts only shop rental search fields.
 const shopFinder = computed(() => route.name === 'shop-finder')
 const page = computed<keyof typeof navigation>(() =>
   shopFinder.value ? 'inventory' : (route.params.section || 'overview') as keyof typeof navigation)
-const portals = computed<Portal[]>(() => {
-  const sources: Portal[] = ['address', 'bgproperties', 'home2u', 'imot']
-  if (data.value && ('imoti' in data.value.clocks || 'imoti' in data.value.scan_status ||
-    data.value.coverage?.some(row => row.source === 'imoti'))) sources.push('imoti')
-  return sources
-})
 const market = ref<PropertyMarket>('rent')
 const sale = computed(() => market.value !== 'rent')
 const houses = computed(() => market.value === 'houses')
 const tabs = computed(() => (Object.keys(navigation) as (keyof typeof navigation)[])
   .filter(section => !houses.value || section !== 'map'))
 const { prefs, error: storageError, previous, toggle } = useReview(market)
+const { refreshAlerts, resetAlerts, cancelAlerts } = useMarketAlerts(market, prefs, previous)
 const { queue, failed: followUpFailed, schedule, finish } = useFollowUps(market)
-const siteBook = ref<InstanceType<typeof SiteWorkspace>>()
-const savedOffer = ref('')
-watch(() => siteBook.value?.saved, name => { savedOffer.value = name ? selected.value : '' })
 const { sites, siteSaveFailed, changeSite } = useShopSites()
-const data = shallowRef<MarketPage>()
-const analyticsRange = shallowRef<AnalyticsRange>()
-const priorMarket = shallowRef<AnalyticsActivity>()
-const priorRange = shallowRef<AnalyticsRange>()
-const historyQuery = shallowRef<URLSearchParams>()
-const priorHistoryQuery = shallowRef<URLSearchParams>()
-const compare = ref(false)
-const comparing = ref(false)
-const comparisonFailed = ref(false)
-const loadedView = ref<MarketView>()
-let comparisonRequest: AbortController | undefined
-let facetRequest: AbortController | undefined
-const eventId = ref('')
-const briefSelection = shallowRef<{ offer: AddressOffer; event?: Event }>()
-const selectedEvent = computed(() => {
-  const matchesEvent = (e: Event) => e.id === eventId.value && key(e) === selected.value && e.kind === 'price_changed'
-  const event = briefSelection.value?.event
-  return selectedDetails.value?.events.find(matchesEvent) ?? data.value?.events.find(matchesEvent) ??
-    (event && matchesEvent(event) ? event : undefined)
-})
-function openBriefListing(offer: AddressOffer, event?: Event) {
-  briefSelection.value = { offer, event }
-  selected.value = key(offer)
-  eventId.value = event?.kind === 'price_changed' ? event.id : ''
-}
-function openEvent(event: Event) {
-  selected.value = key(event)
-  eventId.value = event.kind === 'price_changed' ? event.id : ''
-}
-const selectedDetails = shallowRef<MarketPage>()
-const detailsLoading = ref(false)
-const overviewAreas = shallowRef<MarketPage['areas']>()
-const areasFailed = ref(false)
-const requestedAreas = ref(false)
+
 const houseArea = ref('')
-const settlements = shallowRef<MarketPage['areas']>()
-const settlementsFailed = ref(false)
-const regionalSales = ref(false)
-watch([page, market], () => {
-  regionalSales.value = false
-  requestedAreas.value = false
-})
-watch(regionalSales, () => { requestedAreas.value = false })
-const cityDistricts = shallowRef<string[]>([])
-const facets = shallowRef<string[]>([])
-const pageCursor = ref<MarketCursor>()
-const error = ref(false),
-  busy = ref(false),
-  now = ref(Date.now())
-const period = ref('1'),
-  start = ref(localDay(now.value - 7 * 86400000)),
-  end = ref(localDay(now.value))
-const today = computed(() => localDay(now.value))
-const dueCount = computed(() => queue.value.filter(item => item.due <= today.value).length)
+const openedAt = Date.now()
+const period = ref('1')
+const start = ref(localDay(openedAt - 7 * 86_400_000))
+const end = ref(localDay(openedAt))
 const filtersOpen = ref(false)
 const invalidDates = computed(() => period.value === 'custom' &&
   !validRange({ start: start.value, end: end.value }))
-const filters = ref(defaults()),
-  kind = ref(''),
-  unread = ref(false),
-  watched = ref(false),
-  percent = ref('')
-const selected = ref(''),
-  hover = ref(''),
-  focus = ref<AddressOffer>(),
-  mode = ref('split')
+const filters = ref(defaults())
+const kind = ref('')
+const unread = ref(false)
+const watched = ref(false)
+const percent = ref('')
+
+const hover = ref('')
+const focus = ref<AddressOffer>()
+const mode = ref('split')
 const inventory = ref(true)
 const resultsPane = ref<HTMLElement>()
 const bounds = shallowRef<Bounds>()
@@ -186,6 +132,142 @@ const picked = shallowRef<MapPick>()
 const neighborhood = computed(() => filters.value.district)
 const split = computed(() => page.value === 'map' && mode.value === 'split')
 
+const mapView = ref<{ center: [number, number]; zoom: number }>()
+const neighborhoodOverview = computed(() => page.value === 'map' && mode.value !== 'list' &&
+  inventory.value && !neighborhood.value && (mapView.value?.zoom ?? 10.7) < 15)
+
+function marketQuery(view: MarketView, at: number) {
+  const params = monitorParams(market.value, filters.value, houseArea.value)
+  applyMarketPeriod(params, period.value, { start: start.value, end: end.value }, view === 'analytics', at)
+  if (view === 'viewport' && bounds.value) {
+    const [west, south, east, north] = bounds.value
+    params.set('bounds', [Math.max(-180, west), Math.max(-90, south), Math.min(180, east), Math.min(90, north)].join(','))
+    if (neighborhoodOverview.value) params.set('cluster', 'neighborhood')
+    else params.set('pins', '1')
+  }
+  if (kind.value) params.set('kind', kind.value)
+  if (percent.value) params.set('percent', percent.value)
+  if (page.value === 'watchlist' || watched.value) watchFilters(params, prefs.value.stars, prefs.value.searches)
+  if (unread.value) params.set('reviewed', JSON.stringify(prefs.value.reviewed.slice(-1000)))
+  return params
+}
+const pageView = computed<MarketView>(() => {
+  switch (page.value) {
+    case 'activity': return 'activity'
+    case 'analytics': return 'analytics'
+    case 'map':
+      if (!inventory.value) return 'activity'
+      return bounds.value && mode.value !== 'list' && !neighborhood.value ? 'viewport' : 'inventory'
+    case 'inventory': return inventory.value ? 'inventory' : 'activity'
+    case 'watchlist': return 'watchlist'
+    default: return 'summary'
+  }
+})
+const {
+  data, loadedView, pageCursor, analytics, error, busy, now,
+  refresh, more, resume, queueRefresh, reset: resetFeed, hasNeighborhoodCounts,
+} = useMarketFeed({
+  market, view: pageView, period, invalidDates, query: marketQuery,
+  onPage: at => { prefs.value.last = at },
+  onRefresh: refreshAlerts,
+})
+const {
+  compare, comparing, comparisonFailed, analyticsRange, historyQuery,
+  priorMarket, priorRange, priorHistoryQuery,
+} = useMarketComparison(analytics)
+
+const portals = computed<Portal[]>(() => {
+  const sources: Portal[] = ['address', 'bgproperties', 'home2u', 'imot']
+  if (data.value && ('imoti' in data.value.clocks || 'imoti' in data.value.scan_status ||
+    data.value.coverage?.some(row => row.source === 'imoti'))) sources.push('imoti')
+  return sources
+})
+const offers = computed(() => data.value?.offers ?? [])
+const cards = computed(() => [...offers.value, ...(data.value?.archive ?? [])])
+const byKey = computed(() => new Map(cards.value.map((o) => [key(o), o])))
+const {
+  selected, eventId, current, selectedEvents, selectedEvent, detailsLoading,
+  openBriefListing, openEvent, resetSelection,
+} = useOfferSelection({ market, data, byKey, shopFinder, routeOffer: () => route.query.offer })
+const {
+  types, districts, settlements, settlementsFailed, requestedAreas,
+  overviewAreas, areasFailed, loadFacets, resetFacets,
+} = useMarketFacets(market, filters, data, cards)
+
+const siteBook = ref<InstanceType<typeof SiteWorkspace>>()
+const savedOffer = ref('')
+watch(() => siteBook.value?.saved, name => { savedOffer.value = name ? selected.value : '' })
+
+const regionalSales = ref(false)
+watch([page, market], () => {
+  regionalSales.value = false
+  requestedAreas.value = false
+})
+watch(regionalSales, () => { requestedAreas.value = false })
+const today = computed(() => localDay(now.value))
+const dueCount = computed(() => queue.value.filter(item => item.due <= today.value).length)
+
+let refreshAgain: number
+onMounted(() => {
+  void refresh()
+  refreshAgain = window.setInterval(resume, 180000)
+  document.addEventListener('visibilitychange', resume)
+})
+onUnmounted(() => {
+  document.removeEventListener('visibilitychange', resume)
+  window.clearInterval(refreshAgain)
+})
+watch([filters, houseArea, period, start, end, page, inventory, kind, percent, unread, watched], queueRefresh, { deep: true })
+watch(() => JSON.stringify([prefs.value.stars, prefs.value.searches.map(s => [s.filters, s.districts])]), () => {
+  if (page.value === 'watchlist' || watched.value) queueRefresh()
+})
+watch(bounds, () => {
+  if (pageView.value !== 'viewport') return
+  if (neighborhoodOverview.value && hasNeighborhoodCounts()) return
+  queueRefresh()
+})
+watch(mode, () => { if (page.value === 'map' && !neighborhood.value) queueRefresh() })
+
+const showCommercialTypes = computed(() => !houses.value && (page.value === 'overview' || page.value === 'inventory'))
+// The saved-search rules use the listing's neighborhood field for both markets.
+const searchFilters = computed(() => houses.value
+  ? { ...filters.value, type: 'Houses', district: houseArea.value === 'all' ? '' : houseArea.value }
+  : filters.value)
+const propertyChips = computed(() => {
+  const f = filters.value
+  return propertyLabels(f)
+    .filter(chip => chip.key !== 'type' || !showCommercialTypes.value || !commercialTypes.some(item => item.type === f.type))
+})
+
+function clearEvent() {
+  kind.value = ''
+  unread.value = false
+  watched.value = false
+  percent.value = ''
+}
+function clear() {
+  houseArea.value = market.value === 'houses' ? 'all' : ''
+  resetMapSelection()
+  filters.value = shopFinder.value ? readShopFinder({}, Date.now()).filters : defaults()
+  clearEvent()
+  focus.value = undefined
+}
+watch([market, accountId, isAuthenticated], () => {
+  resetSelection()
+  resetFacets()
+  cancelAlerts()
+  filtersOpen.value = false
+  clear()
+  resetFeed()
+}, { flush: 'sync' })
+watch(page, (p) => {
+  if (p !== 'map') {
+    resetMapSelection()
+    bounds.value = undefined
+    focus.value = undefined
+  }
+  window.scrollTo(0, 0)
+})
 function updateViewport(next: Bounds) {
   // A data refresh redraws markers without changing the visible area.
   if (bounds.value?.every((value, i) => value === next[i])) return
@@ -226,9 +308,6 @@ function chooseNeighborhood(name: string) {
   filters.value.district = name
   if (name && page.value === 'map') revealResults()
 }
-const mapView = ref<{ center: [number, number]; zoom: number }>()
-const neighborhoodOverview = computed(() => page.value === 'map' && mode.value !== 'list' &&
-  inventory.value && !neighborhood.value && (mapView.value?.zoom ?? 10.7) < 15)
 function browseUnpinnedArea(name: string) {
   clearEvent()
   inventory.value = true
@@ -246,353 +325,7 @@ function openPreviewMap() {
   mode.value = 'map'
   void navigate('map')
 }
-let request: AbortController | undefined
-let refreshTimer: number
-let refreshAgain: number
-let versionRequest: AbortController | undefined
-let retryAlerts: AbortController | undefined
-let loadedQuery: URLSearchParams | undefined
-function marketQuery() {
-  const params = monitorParams(market.value, filters.value, houseArea.value)
-  const date = sofiaMidnight
-  if (period.value === 'today' || period.value === 'custom') {
-    const from = date(period.value === 'today' ? localDay(Date.now()) : start.value)
-    if (from && Number.isFinite(+from)) params.set('from', from.toISOString())
-    if (period.value === 'custom' && end.value) {
-      const next = new Date(end.value + 'T00:00:00Z')
-      next.setUTCDate(next.getUTCDate() + 1)
-      if (Number.isFinite(+next)) {
-        const through = date(next.toISOString().slice(0, 10))
-        if (through && Number.isFinite(+through)) params.set('through', through.toISOString())
-      }
-    }
-  } else if (page.value === 'analytics' && Number(period.value) > 1) {
-    const first = shiftDay(localDay(Date.now()), 1 - Number(period.value))
-    params.set('from', date(first)!.toISOString())
-  } else if (period.value !== 'all') {
-    const from = Date.now() - Number(period.value) * 86400000
-    params.set('from', new Date(from).toISOString())
-  }
-  if (kind.value) params.set('kind', kind.value)
-  if (percent.value) params.set('percent', percent.value)
-  if (page.value === 'watchlist' || watched.value) watchFilters(params, prefs.value.stars, prefs.value.searches)
-  if (unread.value) params.set('reviewed', JSON.stringify(prefs.value.reviewed.slice(-1000)))
-  return params
-}
-function pageView(): MarketView {
-  switch (page.value) {
-    case 'overview': return 'summary'
-    case 'activity': return 'activity'
-    case 'analytics': return 'analytics'
-    case 'map': return !inventory.value ? 'activity' : bounds.value && mode.value !== 'list' && !neighborhood.value ? 'viewport' : 'inventory'
-    case 'inventory': return inventory.value ? 'inventory' : 'activity'
-    case 'watchlist': return 'watchlist'
-  }
-}
-function refresh() {
-  window.clearTimeout(refreshTimer)
-  return loadMarket()
-}
-async function loadComparison() {
-  comparisonRequest?.abort()
-  priorMarket.value = undefined
-  priorHistoryQuery.value = undefined
-  comparisonFailed.value = comparing.value = false
-  if (!compare.value || !analyticsRange.value || !historyQuery.value || !data.value ||
-      page.value !== 'analytics' || loadedView.value !== 'analytics') return
-  const params = new URLSearchParams(historyQuery.value)
-  const range = previousRange(analyticsRange.value)
-  if (period.value !== '1') {
-    params.set('from', sofiaMidnight(range.start)!.toISOString())
-    const through = analyticsRange.value.end === localDay(Date.now())
-      ? +sofiaMidnight(range.end)! + (Date.now() - +sofiaMidnight(analyticsRange.value.end)!)
-      : +sofiaMidnight(analyticsRange.value.start)!
-    params.set('through', new Date(Math.min(through, +sofiaMidnight(analyticsRange.value.start)!)).toISOString())
-  } else {
-    const from = params.get('from')!
-    params.set('through', from)
-    params.set('from', new Date(Date.parse(from) - Number(period.value) * 86400000).toISOString())
-  }
-  priorRange.value = {
-    start: localDay(Date.parse(params.get('from')!)),
-    end: localDay(Date.parse(params.get('through')!) - 1),
-  }
-  const previous = previousActivity(data.value, historyQuery.value, params)
-  if (previous) {
-    priorMarket.value = previous
-    if (data.value.coverage) priorHistoryQuery.value = params
-    return
-  }
-  const controller = comparisonRequest = new AbortController()
-  const timer = window.setTimeout(() => controller.abort('timeout'), 15000)
-  comparing.value = true
-  try {
-    const query = new URLSearchParams(params)
-    query.set('part', 'comparison')
-    const result = await fetchMarketPage(sale.value, 'analytics', query, controller.signal)
-    if (!controller.signal.aborted) {
-      priorMarket.value = result
-      if (result.coverage) priorHistoryQuery.value = params
-    }
-  } catch {
-    if (comparisonRequest === controller && (!controller.signal.aborted || controller.signal.reason === 'timeout')) comparisonFailed.value = true
-  } finally {
-    window.clearTimeout(timer)
-    if (comparisonRequest === controller) comparing.value = false
-  }
-}
-watch(compare, loadComparison)
-function more() {
-  if (pageCursor.value && !busy.value) void loadMarket(pageCursor.value)
-}
-async function loadMarket(cursor?: MarketCursor) {
-  request?.abort()
-  const view = pageView()
-  if (invalidDates.value) {
-    busy.value = false
-    return
-  }
-  const controller = (request = new AbortController())
-  const params = cursor && loadedQuery ? new URLSearchParams(loadedQuery) : marketQuery()
-  if (view === 'viewport' && bounds.value) {
-    const [west, south, east, north] = bounds.value
-    params.set('bounds', [Math.max(-180, west), Math.max(-90, south), Math.min(180, east), Math.min(90, north)].join(','))
-    if (neighborhoodOverview.value) params.set('cluster', 'neighborhood')
-    else params.set('pins', '1')
-  }
-  if (cursor) {
-    for (const [name, value] of Object.entries(cursor)) params.set(name, value)
-  } else {
-    loadedQuery = new URLSearchParams(params)
-  }
-  busy.value = true
-  const deadline = window.setTimeout(() => controller.abort('timeout'), view === 'analytics' ? 15000 : 8000)
-  try {
-    const query = view === 'analytics' ? new URLSearchParams(params) : params
-    if (view === 'analytics') query.set('part', 'overview')
-    const market = await fetchMarketPage(sale.value, view, query, controller.signal)
-    if (controller.signal.aborted) return
-    if (cursor && data.value && data.value.version !== market.version) {
-      await loadMarket()
-      return
-    }
-    const previousData = cursor ? data.value : undefined
-    if (previousData) {
-      market.offers = [...new Map([...previousData.offers, ...market.offers].map(o => [key(o), o])).values()]
-      market.events = [...new Map([...previousData.events, ...market.events].map(e => [e.id, e])).values()]
-    }
-    data.value = market
-    loadedView.value = view
-    if (view === 'analytics') {
-      historyQuery.value = params
-      analyticsRange.value = params.has('from') ? {
-        start: localDay(Date.parse(params.get('from')!)),
-        end: localDay(params.has('through') ? Date.parse(params.get('through')!) - 1 : Date.now()),
-      } : undefined
-      void loadComparison()
-    }
-    pageCursor.value = market.next_event ?? market.next_offer
-    error.value = false
-    now.value = Date.now()
-    prefs.value.last = now.value
-    if (!cursor) void refreshAlerts()
-  } catch (failure) {
-    if (request === controller && failure instanceof ListingsRequestError && [401, 403].includes(failure.status)) {
-      data.value = undefined
-      pageCursor.value = undefined
-    }
-    if (request === controller && (!controller.signal.aborted || controller.signal.reason === 'timeout')) error.value = true
-  } finally {
-    window.clearTimeout(deadline)
-    if (request === controller) busy.value = false
-  }
-}
-function queueRefresh() {
-  request?.abort()
-  request = undefined
-  versionRequest?.abort()
-  comparisonRequest?.abort()
-  // Never reuse another view's cards or counts while filters are pending.
-  loadedView.value = undefined
-  error.value = false
-  busy.value = !invalidDates.value
-  window.clearTimeout(refreshTimer)
-  pageCursor.value = undefined
-  refreshTimer = window.setTimeout(refresh, 220)
-}
-async function resume() {
-  if (document.hidden) return
-  now.value = Date.now()
-  if (busy.value || versionRequest || page.value !== 'overview' || invalidDates.value) return
-  // Events can age out of a rolling window without a new portal publication.
-  if (loadedView.value !== 'summary' || error.value ||
-    (data.value?.covered && !['custom', 'all'].includes(period.value))) {
-    await refresh()
-    return
-  }
-  const controller = new AbortController()
-  versionRequest = controller
-  const buying = sale.value
-  const timer = window.setTimeout(() => controller.abort('timeout'), 8000)
-  try {
-    const current = await fetchMarketPage(buying, 'version', monitorParams(market.value), controller.signal)
-    if (controller.signal.aborted || buying !== sale.value || page.value !== 'overview' || busy.value) return
-    if (!data.value || current.version !== data.value.version) {
-      await refresh()
-    } else {
-      data.value = { ...data.value, scan_status: current.scan_status, scan_progress: current.scan_progress }
-      error.value = false
-      void refreshAlerts()
-    }
-  } catch (failure) {
-    if (controller.signal.aborted && controller.signal.reason !== 'timeout') return
-    if (failure instanceof ListingsRequestError && [401, 403].includes(failure.status)) {
-      data.value = undefined
-      pageCursor.value = undefined
-    }
-    error.value = true
-  } finally {
-    window.clearTimeout(timer)
-    if (versionRequest === controller) versionRequest = undefined
-  }
-}
-onMounted(() => {
-  window.clearTimeout(refreshTimer)
-  void refresh()
-  refreshAgain = window.setInterval(resume, 180000)
-  document.addEventListener('visibilitychange', resume)
-})
-onUnmounted(() => {
-  document.removeEventListener('visibilitychange', resume)
-  facetRequest?.abort()
-  comparisonRequest?.abort()
-  request?.abort()
-  versionRequest?.abort()
-  retryAlerts?.abort()
-  window.clearTimeout(refreshTimer)
-  window.clearInterval(refreshAgain)
-})
-watch([filters, houseArea, period, start, end, page, inventory, kind, percent, unread, watched], queueRefresh, { deep: true })
-watch(() => JSON.stringify([prefs.value.stars, prefs.value.searches.map(s => [s.filters, s.districts])]), () => {
-  if (page.value === 'watchlist' || watched.value) queueRefresh()
-})
-watch(bounds, () => {
-  if (pageView() !== 'viewport') return
-  // Whole-neighborhood totals are independent of panning.
-  if (neighborhoodOverview.value && loadedQuery?.get('cluster') === 'neighborhood' && !error.value) return
-  queueRefresh()
-})
-watch(mode, () => { if (page.value === 'map' && !neighborhood.value) queueRefresh() })
-watch([selected, market, () => data.value?.version], async ([id, scope], _, cleanup) => {
-  if (briefSelection.value && key(briefSelection.value.offer) !== id) briefSelection.value = undefined
-  if (id !== route.query.offer && !selectedEvent.value) eventId.value = ''
-  selectedDetails.value = undefined
-  detailsLoading.value = false
-  if (!id || !data.value) return
-  const [source, offerID] = id.split(':')
-  if (!source || !offerID) return
-  const controller = new AbortController()
-  cleanup(() => controller.abort())
-  detailsLoading.value = true
-  try {
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(8000)])
-    const params = monitorParams(scope)
-    params.set('offer_source', source)
-    params.set('offer', offerID)
-    const detail = await fetchMarketPage(scope !== 'rent', 'detail', params, signal)
-    if (!controller.signal.aborted) selectedDetails.value = detail
-  } catch {
-    // The already loaded card remains available when details time out.
-  } finally {
-    if (!controller.signal.aborted) detailsLoading.value = false
-  }
-})
-watch([requestedAreas, filters, sale, () => data.value?.version], async ([open], _, cleanup) => {
-  overviewAreas.value = undefined
-  areasFailed.value = false
-  if (!open || houses.value) return
-  const controller = new AbortController()
-  cleanup(() => controller.abort())
-  const timer = window.setTimeout(() => controller.abort('timeout'), 8000)
-  try {
-    const result = await fetchMarketPage(sale.value, 'areas', marketFilters(filters.value), controller.signal)
-    if (!controller.signal.aborted) overviewAreas.value = result.areas ?? []
-  } catch {
-    if (!controller.signal.aborted || controller.signal.reason === 'timeout') areasFailed.value = true
-  } finally {
-    window.clearTimeout(timer)
-  }
-}, { deep: true })
-async function loadFacets() {
-  if (facets.value.length || settlements.value || facetRequest) return
-  const scope = market.value
-  const request = facetRequest = new AbortController()
-  settlementsFailed.value = false
-  try {
-    const signal = AbortSignal.any([request.signal, AbortSignal.timeout(8000)])
-    const result = await fetchMarketPage(scope !== 'rent', 'facets', monitorParams(scope), signal)
-    signal.throwIfAborted()
-    if (scope === 'houses') {
-      settlements.value = result.areas ?? []
-    } else {
-      facets.value = (result.types ?? []).map(property_type => category({property_type}))
-      cityDistricts.value = (result.areas ?? []).map(a => a.neighborhood)
-    }
-  } catch {
-    // City type options can also come from loaded cards.
-    if (scope === 'houses' && !request.signal.aborted) settlementsFailed.value = true
-  } finally {
-    if (facetRequest === request) facetRequest = undefined
-  }
-}
-const showCommercialTypes = computed(() => !houses.value && (page.value === 'overview' || page.value === 'inventory'))
-// The saved-search rules use the listing's neighborhood field for both markets.
-const searchFilters = computed(() => houses.value
-  ? { ...filters.value, type: 'Houses', district: houseArea.value === 'all' ? '' : houseArea.value }
-  : filters.value)
-const propertyChips = computed(() => {
-  const f = filters.value
-  return propertyLabels(f)
-    .filter(chip => chip.key !== 'type' || !showCommercialTypes.value || !commercialTypes.some(item => item.type === f.type))
-})
 
-function clearEvent() {
-  kind.value = ''
-  unread.value = false
-  watched.value = false
-  percent.value = ''
-}
-function clear() {
-  houseArea.value = market.value === 'houses' ? 'all' : ''
-  resetMapSelection()
-  filters.value = shopFinder.value ? readShopFinder({}, Date.now()).filters : defaults()
-  clearEvent()
-  focus.value = undefined
-}
-watch([market, accountId, isAuthenticated], () => {
-  briefSelection.value = undefined
-  facetRequest?.abort()
-  facetRequest = undefined
-  versionRequest?.abort()
-  retryAlerts?.abort()
-  data.value = undefined
-  settlements.value = undefined
-  settlementsFailed.value = false
-  cityDistricts.value = []
-  facets.value = []
-  selected.value = ''
-  filtersOpen.value = false
-  clear()
-  queueRefresh()
-}, { flush: 'sync' })
-watch(page, (p) => {
-  if (p !== 'map') {
-    resetMapSelection()
-    bounds.value = undefined
-    focus.value = undefined
-  }
-  window.scrollTo(0, 0)
-})
 function activity(type = '', onlyWatched = false) {
   clearEvent()
   kind.value = type
@@ -649,30 +382,8 @@ function locate(o: AddressOffer) {
   if (pin) picked.value = { center: [pin.lng, pin.lat], ids: new Set([key(o)]) }
   focus.value = { ...o }
 }
-const offers = computed(() => data.value?.offers ?? [])
-const cards = computed(() => [...offers.value, ...(data.value?.archive ?? [])])
-const byKey = computed(() => new Map(cards.value.map((o) => [key(o), o])))
 const offer = (e: Event) => byKey.value.get(key(e))!
-const current = computed(() => {
-  const result = selectedDetails.value?.offers[0] ?? byKey.value.get(selected.value) ?? briefSelection.value?.offer
-  if (shopFinder.value && result && category(result) !== 'Shop') return
-  if (houses.value && result && category(result) !== 'Houses') return
-  return result
-})
 const similar = computed(() => matchListings(offers.value))
-const types = computed(() => [...new Set([
-  ...facets.value, ...cards.value.map(category), ...(data.value?.by_type ?? []).map(row => row.category),
-])].sort())
-const districts = computed(() =>
-  [...new Set([
-    ...cityDistricts.value,
-    ...(data.value?.areas ?? []).map(a => a.neighborhood),
-    ...cards.value.flatMap((o) => (o.neighborhood ? [o.neighborhood] : [])),
-    ...(data.value?.districts ?? []).map(d => d.name),
-    ...(data.value?.trends ?? []).flatMap(t => t.districts.map(d => d.district)),
-    ...(filters.value.district ? [filters.value.district] : []),
-  ])].sort(),
-)
 const active = computed(() => offers.value.filter((o) => matches(o, filters.value)))
 const reviewed = computed(() => new Set(prefs.value.reviewed))
 const isWatched = (o: AddressOffer) =>
@@ -687,47 +398,6 @@ const events = computed(() =>
       matches(offer(e), filters.value),
   ),
 )
-function resetAlerts() {
-  retryAlerts?.abort()
-  retryAlerts = undefined
-  prefs.value.alertSince = Date.now()
-  prefs.value.alertCursor = undefined
-  prefs.value.alertThrough = undefined
-  prefs.value.digestDate = undefined
-  prefs.value.pending = []
-}
-async function refreshAlerts() {
-  const p = prefs.value
-  if (retryAlerts || !p.alerts || p.alerts === 'off' || (!p.stars.length && !p.searches.length)) return
-  const today = localDay(Date.now())
-  if (p.alerts === 'daily' && !p.alertCursor && p.digestDate === today) return
-  const since = p.alertSince ?? (previous.value || Date.now())
-  const through = p.alertThrough ?? Date.now()
-  const params = monitorParams(market.value)
-  params.set('published_from', new Date(since).toISOString())
-  params.set('published_through', new Date(through).toISOString())
-  watchFilters(params, p.stars, p.searches)
-  if (p.alertCursor) for (const [name,value] of Object.entries(p.alertCursor)) params.set(name,value)
-  const controller = new AbortController()
-  retryAlerts = controller
-  const timer = window.setTimeout(() => controller.abort(), 8000)
-  try {
-    const activity = await fetchMarketPage(sale.value, 'activity', params, controller.signal)
-    if (controller.signal.aborted || p !== prefs.value) return
-    p.pending = [...new Set([...(p.pending ?? []), ...activity.events.map(e => e.id)])]
-    p.alertCursor = activity.next_event
-    p.alertThrough = activity.next_event ? through : undefined
-    if (!activity.next_event) {
-      p.alertSince = through
-      p.digestDate = today
-    }
-  } catch {
-    // The next refresh retries from the saved checkpoint.
-  } finally {
-    window.clearTimeout(timer)
-    if (retryAlerts === controller) retryAlerts = undefined
-  }
-}
 const notifications = computed(() => (prefs.value.pending ?? []).filter((id) => !reviewed.value.has(id)))
 function openAlerts() {
   clear()
@@ -1351,8 +1021,8 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
           :range="analyticsRange"
           :previous="priorMarket"
           :prior-range="priorRange"
-          :history-query="loadedView === 'analytics' ? historyQuery : undefined"
-          :prior-history-query="loadedView === 'analytics' ? priorHistoryQuery : undefined"
+          :history-query="historyQuery"
+          :prior-history-query="priorHistoryQuery"
           :comparing="comparing"
           :comparison-failed="comparisonFailed"
           v-model:compare="compare"
@@ -1542,7 +1212,7 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
             :selected-event="selectedEvent"
             :sale="sale"
             :oblast="houses"
-            :events="selectedDetails?.events ?? data.events.filter((e) => key(e) === selected)"
+            :events="selectedEvents"
             :starred="prefs.stars.includes(selected)"
             :follow-up="queue.find(item => item.id === selected)"
             :follow-up-failed="followUpFailed"

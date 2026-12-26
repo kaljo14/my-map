@@ -5,7 +5,8 @@ import type { ExpressionSpecification, GeoJSONSource, Map as MapLibreMap } from 
 import { mapOffer, category, listingMatches, ListingsRequestError, type Portal, type AddressOffer, type AdresLocation } from '@/api/adresLocations';
 
 import { useOfferHistories } from './useOfferHistories';
-import { fetchMarketPage, priceRows, key, marketFilters, defaults, type MarketPage } from '@/api/monitor';
+import { fetchMarketPage, priceRows, marketFilters, defaults, type MarketPage } from '@/api/monitor';
+import { applyMarketCursor, mergeMarketPage, mergeOffers } from '@/api/marketPagination';
 import { offerId, type MapPick } from '@/api/mapResults';
 import { accountId, isAuthenticated } from '@/services/auth';
 
@@ -49,8 +50,7 @@ export function useAdresLocationsLayer() {
     const unplaced = computed(() => {
         const query = districtSearch.value.trim().toLowerCase();
         const hidden = hiddenPins.value.filter(o => listingMatches(o, query));
-        const rows = [...hidden, ...(extra.value['no-pin']?.offers ?? [])];
-        return [...new Map(rows.map(o => [key(o), o])).values()];
+        return mergeOffers(hidden, extra.value['no-pin']?.offers ?? []);
     });
     const archive = computed(() => extra.value.archive?.offers ?? []);
     const changes = computed(() => priceRows(extra.value.activity));
@@ -430,7 +430,7 @@ export function useAdresLocationsLayer() {
         const previous = snapshot.value;
         if (!map || !previous?.next_offer || !viewportQuery || mapRequest) return;
         const params = new URLSearchParams(viewportQuery);
-        for (const [k,v] of Object.entries(previous.next_offer)) params.set(k,v);
+        applyMarketCursor(params, previous.next_offer);
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
         mapRequest = controller;
@@ -442,8 +442,7 @@ export function useAdresLocationsLayer() {
                 await refresh(map, true);
                 return;
             }
-            next.offers = [...new Map([...previous.offers, ...next.offers].map(o => [key(o),o])).values()];
-            applySnapshot(next);
+            applySnapshot(mergeMarketPage(previous, next, 'offers'));
             syncLayers(map);
             failed.value = false;
         } catch (error) {
@@ -475,8 +474,7 @@ export function useAdresLocationsLayer() {
             if (Number(minimumCut.value) > 0) params.set('percent', minimumCut.value);
         }
         if ((view === 'no-pin' || view === 'inventory') && districtSearch.value) params.set('query', districtSearch.value);
-        const cursor = previous?.next_event ?? previous?.next_offer;
-        if (more && cursor) for (const [k,v] of Object.entries(cursor)) params.set(k,v);
+        if (more) applyMarketCursor(params, previous?.next_event ?? previous?.next_offer);
         try {
             const next = await fetchMarketPage(sale.value, view, params, controller.signal);
             if (controller.signal.aborted || extraRequest !== controller) return;
@@ -486,11 +484,8 @@ export function useAdresLocationsLayer() {
                 await loadExtra(view);
                 return;
             }
-            if (previous && more) {
-                next.offers = [...new Map([...previous.offers, ...next.offers].map(o => [key(o),o])).values()];
-                next.events = [...new Map([...previous.events, ...next.events].map(e => [e.id, e])).values()];
-            }
-            extra.value = { ...extra.value, [view]: next };
+            const page = mergeMarketPage(more ? previous : undefined, next, 'offers-and-events');
+            extra.value = { ...extra.value, [view]: page };
         } catch (error) {
             if (extraRequest !== controller) return;
             handleAccessError(error);

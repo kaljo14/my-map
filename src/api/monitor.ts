@@ -323,6 +323,26 @@ export async function fetchMarketPage(
   }
 }
 
+// Keep the caller's signal reserved for cancellation. A deadline must surface
+// as a retryable failure, even if a slow response arrives after the timeout.
+export async function fetchMarketPageWithTimeout(
+  sale: boolean, view: MarketView, params: URLSearchParams, signal: AbortSignal,
+) {
+  signal.throwIfAborted()
+  const request = new AbortController()
+  const cancel = () => request.abort()
+  signal.addEventListener('abort', cancel, { once: true })
+  const timer = setTimeout(cancel, view === 'analytics' ? 15_000 : 8_000)
+  try {
+    const result = await fetchMarketPage(sale, view, params, request.signal)
+    request.signal.throwIfAborted()
+    return result
+  } finally {
+    clearTimeout(timer)
+    signal.removeEventListener('abort', cancel)
+  }
+}
+
 export function marketFilters(filters: Filters) {
   const params = new URLSearchParams()
   for (const [name, value] of Object.entries(filters)) {

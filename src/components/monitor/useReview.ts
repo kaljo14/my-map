@@ -14,7 +14,7 @@ export interface SavedSearch extends SearchFilters {
 
 export const initialReviewStart = () => Date.now() - 7 * 86400000
 
-interface Preferences {
+export interface Preferences {
   reviewed: string[]
   stars: string[]
   searches: SavedSearch[]
@@ -59,7 +59,7 @@ export function useReview(market: Ref<PropertyMarket>) {
   watch(
     storageKey,
     (id, _, cleanup) => {
-      let saved = blank()
+      let saved: Preferences
       error.value = false
       try {
         const legacy = userProfile.value?.email || userProfile.value?.username

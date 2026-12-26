@@ -82,7 +82,7 @@ const askingLink = computed(() => '/map?' + new URLSearchParams({
   layers: 'AskingPrices', market: 'off', pricing: props.sale ? 'sale' : 'rent', panel: 'layers',
   kind: props.historyQuery?.get('type') || '', terms: props.historyQuery?.get('vat') || '',
 }))
-const source = 'sofiaplan_neighborhoods_tiles'
+const tileSource = 'sofiaplan_neighborhoods_tiles'
 const fill = 'neighborhood-value'
 const highlight = 'neighborhood-selected'
 const label: ExpressionSpecification = ['get', 'label']
@@ -125,16 +125,16 @@ const stopMap = watch(canvas, async (element, _, onCleanup) => {
       style: {
         version: 8,
         sources: {
-          [source]: { type: 'vector', tiles: [tiles.getSofiaPlanNeighborhoodsTileUrlTemplate()],
+          [tileSource]: { type: 'vector', tiles: [tiles.getSofiaPlanNeighborhoodsTileUrlTemplate()],
             minzoom: 8, maxzoom: 22, attribution: 'SofiaPlan' },
         },
         layers: [
           { id: 'background', type: 'background', paint: { 'background-color': '#edf0f4' } },
-          { id: fill, type: 'fill', source, 'source-layer': source,
+          { id: fill, type: 'fill', source: tileSource, 'source-layer': tileSource,
             paint: { 'fill-color': noDataColor } },
-          { id: 'neighborhood-edge', type: 'line', source, 'source-layer': source,
+          { id: 'neighborhood-edge', type: 'line', source: tileSource, 'source-layer': tileSource,
             paint: { 'line-color': '#fff', 'line-width': 1 } },
-          { id: highlight, type: 'line', source, 'source-layer': source,
+          { id: highlight, type: 'line', source: tileSource, 'source-layer': tileSource,
             filter: ['in', label, ['literal', []]], paint: { 'line-color': '#903116', 'line-width': 3 } },
         ],
       },
@@ -161,13 +161,13 @@ const stopMap = watch(canvas, async (element, _, onCleanup) => {
     instance.addControl(new NavigationControl({ showCompass: false }))
     instance.on('load', paint)
     instance.on('sourcedata', event => {
-      if (event.sourceId === source && event.tile?.state === 'loaded') {
+      if (event.sourceId === tileSource && event.tile?.state === 'loaded') {
         window.clearTimeout(deadline)
         mapStatus.value = 'ready'
       }
     })
     instance.on('error', event => {
-      if (mapStatus.value !== 'ready' && 'sourceId' in event && event.sourceId === source) {
+      if (mapStatus.value !== 'ready' && 'sourceId' in event && event.sourceId === tileSource) {
         mapStatus.value = 'failed'
       }
     })
