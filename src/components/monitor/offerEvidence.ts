@@ -1,5 +1,6 @@
 import { tr, regionalLocale } from '@/language'
-import { hasMapPin, locationLabel, portalName, rentLabel, sofiaDate, type AddressOffer, type Portal } from '@/api/adresLocations'
+import { houseLocation } from '@/api/houseLocations'
+import { category, hasMapPin, locationLabel, portalName, rentLabel, sofiaDate, type AddressOffer, type Portal } from '@/api/adresLocations'
 import { localDay, type Filters, type MarketPage } from '@/api/monitor'
 
 // Keep the API's native category values when creating links and saved searches.
@@ -63,6 +64,11 @@ export function portalOverdue(clock: string | null | undefined, sale: boolean, n
 }
 
 export function offerLocation(offer: AddressOffer, oblast = false) {
+  if (oblast && category(offer) === 'Houses') {
+    const location = houseLocation(offer)
+    if (!location) return tr('Location unknown')
+    if (location.kind === 'area') return tr('Settlement only') + (offer.neighborhood === location.name ? '' : ' · ' + location.name)
+  }
   const r = offer.resolution
   if (r?.status === 'building_confirmed' || r?.status === 'unit_confirmed') return locationLabel(r)
   if (!hasMapPin(offer)) {

@@ -13,8 +13,29 @@ shows reductions across all settlements over the last 30 days.
 Analytics shows the largest reductions and a breakdown for settlements with
 active listings. Switching markets keeps the period and change filters.
 Watchlists, saved searches and in-app alerts are separate for each market.
-Switching to houses from the city map opens Listings. Deploy the GeoPulse
-regional summary, analytics and watchlist endpoints before releasing the monitor.
+Deploy the GeoPulse regional summary, analytics and watchlist endpoints before
+releasing the monitor.
+
+## House map around Sofia
+
+Open [Listings in split view](/monitor/inventory?market=sale&houses=all&mode=split).
+Zoom into a group, then select a settlement to filter the list. Active counts
+cover all matching pages, including houses without pins. Changes uses only
+loaded listings. Open a listing to focus on its location.
+
+An `≈` marker identifies a shared settlement or area reference. The map uses the
+listing's settlement first, then explicit place names in address or description
+text when available. It keeps regional source pins within 8 km of the named
+place. This distance is a sanity check for misplaced pins. Approximate locations
+never overwrite saved coordinates or change the source pin filters.
+
+Settlement points come from the Bulgarian [National Statistical Institute](https://www.nsi.bg/nrnm/spatial-data-files)
+2025.1 populated places layer. To refresh them, unpack the GeoPackage and run
+`python3 local/export_settlements.py /path/to/SU_BG_NSI_NM_2025_1.gpkg`.
+Three additional area references use [Sofia transit stop A2760](https://gtfs.sofiatraffic.bg/api/v1/static)
+for Ярема, the [resort contact location](https://borovets.bg/bg/contacts/) for
+Боровец, and [Danube Basin monitoring site 43](https://www.bd-dunav.bg/uploads/content/files/upravlenie-na-vodite/PURB-2022-2027-final/Razdel%204/p/Pril_4112_final.pdf#page=3)
+for Мечката.
 
 ## Local verification on 24 December 2026
 

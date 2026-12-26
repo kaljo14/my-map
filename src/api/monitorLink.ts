@@ -34,6 +34,12 @@ export function writePick(pick?: MapPick) {
 }
 export type PropertyMarket = 'rent' | 'sale' | 'houses'
 
+function defaultListingMode(section: string) {
+  if (section === 'inventory') return 'list'
+  if (section === 'map') return 'split'
+  return ''
+}
+
 function supportsHouses(section: string) {
   return ['overview', 'inventory', 'activity', 'watchlist', 'analytics'].includes(section)
 }
@@ -104,9 +110,11 @@ export function readMonitor(q: LocationQuery, now: number, section = 'overview')
     unread: get('unread') === '1',
     selected,
     event: selected ? get('event') : '',
-    mode: choice('mode', ['list', 'map']) || 'split',
-    neighborhood: get('neighborhood'),
-    picked: readPick(get('pick')),
+    // Older shared links used "map" for a map without the results pane.
+    mode: get('mode') === 'map' ? 'split' :
+      choice('mode', ['list', 'split']) || defaultListingMode(section),
+    neighborhood: houseArea ? '' : get('neighborhood'),
+    picked: houseArea ? undefined : readPick(get('pick')),
     camera,
   }
 }
@@ -124,12 +132,14 @@ function marketQuery(s: ActivityPeriod & { market: PropertyMarket; houseArea?: s
   return q
 }
 
-type MarketSwitch = ActivityPeriod & Partial<Pick<ReturnType<typeof readMonitor>, 'kind' | 'percent' | 'inventory'>>
+type MarketSwitch = ActivityPeriod & Partial<Pick<ReturnType<typeof readMonitor>, 'kind' | 'percent' | 'inventory' | 'mode'>>
 
 export function marketDestination(market: PropertyMarket, section: string, state: MarketSwitch) {
   const page = market === 'houses' && !supportsHouses(section) ? 'inventory' : section
   const { period, start, end, kind, percent, inventory } = state
   const query = marketQuery({ market, period, start, end }, page)
+  if (section === 'inventory' && state.mode === 'split')
+    query.mode = 'split'
   // Carry the change being compared, leaving property and watch filters in their own market.
   if (section === 'activity' || (section === 'inventory' && inventory === false)) {
     if (section === 'inventory') query.show = 'changes'
@@ -165,10 +175,10 @@ export function monitorQuery(s: ReturnType<typeof readMonitor>, section: string)
     q.offer = s.selected
     if (s.event) q.event = s.event
   }
-  if (section === 'map') {
-    if (s.mode !== 'split') q.mode = s.mode
-    if (s.neighborhood) q.neighborhood = s.neighborhood
-    if (s.picked) q.pick = writePick(s.picked)!
+  if (section === 'map' || (section === 'inventory' && s.mode === 'split')) {
+    if (s.mode && s.mode !== defaultListingMode(section)) q.mode = s.mode
+    if (s.market !== 'houses' && s.neighborhood) q.neighborhood = s.neighborhood
+    if (s.market !== 'houses' && s.picked) q.pick = writePick(s.picked)!
     if (s.camera) {
       const {
         center: [lng, lat],

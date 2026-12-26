@@ -26,7 +26,6 @@ const props = defineProps<{
   focus?: AddressOffer
   polygon?: Vertex[]
   editable?: boolean
-  fullScreen?: boolean
 }>()
 const emit = defineEmits<{
   pick: [pick: MapPick]
@@ -202,7 +201,6 @@ function draw() {
         const samePin = leaves.every(({ geometry: { coordinates: c } }) =>
           c[0] === first[0] && c[1] === first[1])
         const target = samePin ? first as Vertex : center
-        if (props.fullScreen) map.jumpTo({ center: target })
         emit('pick', { center: target, ids: new Set(ids) })
         // Repeated coordinates never split, even at maximum zoom.
         const zoom = samePin ? Math.max(map.getZoom(), 16) :
@@ -221,7 +219,6 @@ function draw() {
       node.setAttribute('aria-label', node.title + ' · ' + node.textContent)
       node.onclick = () => {
         if (draft.value) return
-        if (props.fullScreen) map?.jumpTo({ center })
         emit('pick', { center, ids: new Set([key(o)]) })
       }
       node.onmouseenter = () => emit('hover', key(o))
@@ -426,7 +423,7 @@ const districtOptions = computed(() => [
   font: 600 13px system-ui;
   box-shadow: 0 2px 6px #08090c40;
 }
-.area-picker .app-select { width: 100%; flex-shrink: 0; }
+.area-picker .app-select { width: 100%; max-width: none; flex-shrink: 0; }
 .drawtools {
   position: absolute;
   top: 10px;
@@ -456,13 +453,6 @@ const districtOptions = computed(() => [
 .canvas {
   position: absolute;
   inset: 0;
-}
-.geo span {
-  position: absolute;
-  top: 8px;
-  left: 8px;
-  padding: 4px;
-  background: var(--panel);
 }
 .geo :deep(.pin) {
   background: var(--color-surface);

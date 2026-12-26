@@ -2,6 +2,7 @@
 import { retailPreview } from '@/retailPreview'
 import MetroNearby from '@/components/MetroNearby.vue'
 import { tr } from '@/language'
+import { houseLocation } from '@/api/houseLocations'
 import AppSelect from '@/components/ui/AppSelect.vue'
 import MapLoader from '@/components/ui/MapLoader.vue'
 import OfferPhoto from '@/components/OfferPhoto.vue'
@@ -90,7 +91,7 @@ onMounted(() => {
       <div class="tools">
         <button @click="$emit('star')">{{ starred ? tr('★ Watching') : tr('☆ Watch') }}</button>
         <button v-if="retailPreview && !oblast && offer.source" @click="$emit('saveSite', offer)">{{ tr(siteSaved ? 'Saved to Watchlist' : 'Save as site') }}</button>
-        <button v-if="!oblast && mapOffer(offer)" @click="$emit('locate')">{{ tr('Show on map') }}</button>
+        <button v-if="oblast ? houseLocation(offer) : mapOffer(offer)" @click="$emit('locate')">{{ tr('Show on map') }}</button>
         <a
           v-if="addressLink(offer.url, oblast)"
           :href="addressLink(offer.url, oblast)"

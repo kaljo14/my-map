@@ -2,6 +2,7 @@ import { createRouter, createWebHistory, type RouteLocationNormalized } from 'vu
 import { shallowRef, watch } from 'vue'
 import LandingView from '../views/LandingView.vue'
 import auth from '../services/auth'
+import { monitorRoutes } from './monitor'
 
 const MapView = () => import('../views/MapView.vue')
 const SignInView = () => import('../views/SignInView.vue')
@@ -41,12 +42,7 @@ const router = createRouter({
       name: 'sign-in',
       component: SignInView
     },
-    {
-      path: '/monitor/:section(activity|inventory|map|watchlist|analytics)?',
-      name: 'monitor',
-      component: () => import('../views/MonitorView.vue'),
-      meta: { requiresAuth: true }
-    },
+    ...monitorRoutes,
     {
       path: '/map',
       name: 'map',

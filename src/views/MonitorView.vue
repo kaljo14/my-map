@@ -2,12 +2,13 @@
 import { retailPreview } from '@/retailPreview'
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue'
 import { regionalLocale, tr } from '@/language'
+import { mdiFormatListBulleted, mdiViewSplitVertical } from '@mdi/js'
 import AppSelect from '@/components/ui/AppSelect.vue'
 import { marketDestination, monitorParams, readMonitor, monitorQuery, type PropertyMarket } from '@/api/monitorLink'
 import { accountId, isAuthenticated } from '@/services/auth'
 import { districtResults, mapResults, type MapPick, type Bounds } from '@/api/mapResults'
 import OfferPhoto from '@/components/OfferPhoto.vue'
-import { computed, defineAsyncComponent, defineComponent, h, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
+import { computed, defineAsyncComponent, defineComponent, h, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   areaLabel,
@@ -39,8 +40,10 @@ import {
   type Event,
 } from '@/api/monitor'
 import { boundaryNames } from '@/api/listingDistricts'
+import { houseLocation } from '@/api/houseLocations'
 import DistrictSelect from '@/components/ui/DistrictSelect.vue'
 import NeighborhoodPrices from '@/components/NeighborhoodPrices.vue'
+import NeighborhoodList from '@/components/monitor/NeighborhoodList.vue'
 import { shiftDay, validRange } from '@/api/analytics'
 import { applyMarketPeriod } from '@/api/marketPeriod'
 import { useMarketAlerts } from '@/components/monitor/useMarketAlerts'
@@ -69,8 +72,7 @@ import ShopSiteList from '@/components/monitor/ShopSiteList.vue'
 import { useShopSites } from '@/components/monitor/useShopSites'
 import { readShopFinder, siteFor } from '@/components/monitor/shopSite'
 
-const MarketMap = defineAsyncComponent({
-  loader: () => import('@/components/monitor/MarketMap.vue'),
+const mapLoader = {
   delay: 0,
   loadingComponent: defineComponent({
     inheritAttrs: false,
@@ -80,6 +82,12 @@ const MarketMap = defineAsyncComponent({
     }),
   }),
   errorComponent: () => h('p', { role: 'alert' }, i18n.global.t('loading.mapFailed')),
+}
+const MarketMap = defineAsyncComponent({
+  ...mapLoader, loader: () => import('@/components/monitor/MarketMap.vue'),
+})
+const HouseMap = defineAsyncComponent({
+  ...mapLoader, loader: () => import('@/components/monitor/HouseMap.vue'),
 })
 const localInspector = import.meta.env.VITE_LOCAL_GUEST === true
 
@@ -87,7 +95,6 @@ const navigation = {
   overview: 'Overview',
   inventory: 'Listings',
   activity: 'Activity',
-  map: 'Map',
   watchlist: 'Watchlist',
   analytics: 'Analytics',
 }
@@ -101,8 +108,7 @@ const page = computed<keyof typeof navigation>(() =>
 const market = ref<PropertyMarket>('rent')
 const sale = computed(() => market.value !== 'rent')
 const houses = computed(() => market.value === 'houses')
-const tabs = computed(() => (Object.keys(navigation) as (keyof typeof navigation)[])
-  .filter(section => !houses.value || section !== 'map'))
+const tabs = Object.keys(navigation) as (keyof typeof navigation)[]
 const { prefs, error: storageError, previous, toggle } = useReview(market)
 const { refreshAlerts, resetAlerts, cancelAlerts } = useMarketAlerts(market, prefs, previous)
 const { queue, failed: followUpFailed, schedule, finish } = useFollowUps(market)
@@ -124,17 +130,33 @@ const percent = ref('')
 
 const hover = ref('')
 const focus = ref<AddressOffer>()
-const mode = ref('split')
+const layouts = [
+  { value: 'list', label: 'List', icon: mdiFormatListBulleted },
+  { value: 'split', label: 'Split view', icon: mdiViewSplitVertical },
+]
+const mode = ref('list')
 const inventory = ref(true)
 const resultsPane = ref<HTMLElement>()
+const listings = ref<HTMLElement>()
 const bounds = shallowRef<Bounds>()
 const picked = shallowRef<MapPick>()
 const neighborhood = computed(() => filters.value.district)
-const split = computed(() => page.value === 'map' && mode.value === 'split')
+const canShowMap = computed(() => page.value === 'inventory' && !shopFinder.value)
+const split = computed(() => canShowMap.value && mode.value === 'split')
+const cityMap = computed(() => split.value && !houses.value)
 
 const mapView = ref<{ center: [number, number]; zoom: number }>()
-const neighborhoodOverview = computed(() => page.value === 'map' && mode.value !== 'list' &&
+const neighborhoodOverview = computed(() => cityMap.value && !!bounds.value &&
   inventory.value && !neighborhood.value && (mapView.value?.zoom ?? 10.7) < 15)
+
+async function chooseLayout(layout: string, event: MouseEvent) {
+  const button = event.currentTarget as HTMLButtonElement
+  mode.value = layout
+  await nextTick()
+  // On small screens the filters can leave the newly opened map below the fold.
+  if (split.value && button.getBoundingClientRect().bottom > window.innerHeight / 2)
+    button.scrollIntoView({ block: 'start' })
+}
 
 function marketQuery(view: MarketView, at: number) {
   const params = monitorParams(market.value, filters.value, houseArea.value)
@@ -155,10 +177,9 @@ const pageView = computed<MarketView>(() => {
   switch (page.value) {
     case 'activity': return 'activity'
     case 'analytics': return 'analytics'
-    case 'map':
+    case 'inventory':
       if (!inventory.value) return 'activity'
-      return bounds.value && mode.value !== 'list' && !neighborhood.value ? 'viewport' : 'inventory'
-    case 'inventory': return inventory.value ? 'inventory' : 'activity'
+      return bounds.value && cityMap.value && !neighborhood.value ? 'viewport' : 'inventory'
     case 'watchlist': return 'watchlist'
     default: return 'summary'
   }
@@ -191,7 +212,7 @@ const {
 } = useOfferSelection({ market, data, byKey, shopFinder, routeOffer: () => route.query.offer })
 const {
   types, districts, settlements, settlementsFailed, requestedAreas,
-  overviewAreas, areasFailed, loadFacets, resetFacets,
+  overviewAreas, areasFailed, retryAreas, loadFacets, resetFacets,
 } = useMarketFacets(market, filters, data, cards)
 
 const siteBook = ref<InstanceType<typeof SiteWorkspace>>()
@@ -199,11 +220,10 @@ const savedOffer = ref('')
 watch(() => siteBook.value?.saved, name => { savedOffer.value = name ? selected.value : '' })
 
 const regionalSales = ref(false)
-watch([page, market], () => {
-  regionalSales.value = false
-  requestedAreas.value = false
+watch([page, market], () => { regionalSales.value = false })
+watch([page, market, split, inventory, regionalSales], () => {
+  requestedAreas.value = houses.value && split.value && inventory.value
 })
-watch(regionalSales, () => { requestedAreas.value = false })
 const today = computed(() => localDay(now.value))
 const dueCount = computed(() => queue.value.filter(item => item.due <= today.value).length)
 
@@ -226,7 +246,17 @@ watch(bounds, () => {
   if (neighborhoodOverview.value && hasNeighborhoodCounts()) return
   queueRefresh()
 })
-watch(mode, () => { if (page.value === 'map' && !neighborhood.value) queueRefresh() })
+watch(cityMap, visible => {
+  if (visible) return
+  bounds.value = undefined
+  focus.value = undefined
+  resetMapSelection()
+  if (canShowMap.value && !houses.value && inventory.value && !neighborhood.value) queueRefresh()
+})
+watch([neighborhood, houseArea], () => {
+  // A district selected in the list should be framed when the map reopens.
+  if (!split.value) mapView.value = undefined
+})
 
 const showCommercialTypes = computed(() => !houses.value && (page.value === 'overview' || page.value === 'inventory'))
 // The saved-search rules use the listing's neighborhood field for both markets.
@@ -260,15 +290,9 @@ watch([market, accountId, isAuthenticated], () => {
   clear()
   resetFeed()
 }, { flush: 'sync' })
-watch(page, (p) => {
-  if (p !== 'map') {
-    resetMapSelection()
-    bounds.value = undefined
-    focus.value = undefined
-  }
-  window.scrollTo(0, 0)
-})
+watch(page, () => window.scrollTo(0, 0))
 function updateViewport(next: Bounds) {
+  if (!cityMap.value) return
   // A data refresh redraws markers without changing the visible area.
   if (bounds.value?.every((value, i) => value === next[i])) return
   const boundsBefore = bounds.value
@@ -294,10 +318,6 @@ function revealResults() {
   resultsPane.value?.scrollTo(0, 0)
 }
 function pickMarker(pick: MapPick) {
-  if (page.value !== 'map') {
-    selected.value = pick.ids.values().next().value ?? ''
-    return
-  }
   picked.value = pick
   focus.value = undefined
   revealResults()
@@ -306,7 +326,7 @@ function chooseNeighborhood(name: string) {
   focus.value = undefined
   resetMapSelection()
   filters.value.district = name
-  if (name && page.value === 'map') revealResults()
+  if (name) revealResults()
 }
 function browseUnpinnedArea(name: string) {
   clearEvent()
@@ -317,13 +337,12 @@ function browseUnpinnedArea(name: string) {
   filters.value.location = 'none'
   mode.value = 'split'
   mapView.value = undefined
-  void navigate('map')
+  void navigate('inventory')
 }
-function openPreviewMap() {
-  inventory.value = true
-  focus.value = undefined
-  mode.value = 'map'
-  void navigate('map')
+function openSplitView() {
+  mapView.value = undefined
+  mode.value = 'split'
+  showInventory()
 }
 
 function activity(type = '', onlyWatched = false) {
@@ -358,16 +377,38 @@ function showChangedListings() {
   inventory.value = false
   void navigate('inventory')
 }
+function revealHouseMap() {
+  const panel = listings.value
+  if (!panel) return
+  const rect = panel.getBoundingClientRect()
+  if (rect.top < 0 || rect.top > window.innerHeight / 2)
+    panel.scrollIntoView({ block: 'start' })
+}
 function locate(o: AddressOffer) {
+  if (houses.value) {
+    const location = houseLocation(o)
+    if (!location) return
+    if (!canShowMap.value) {
+      const query = queryFor('inventory')
+      if (page.value === 'activity' || eventId.value || o.lifecycle !== 'active') query.show = 'changes'
+      void router.push({ path: '/monitor/inventory', query: { ...query, mode: 'split', offer: key(o) } })
+      return
+    }
+    mode.value = 'split'
+    selected.value = key(o)
+    mapView.value = { center: location.center, zoom: location.kind === 'pin' ? 15 : 12 }
+    void nextTick(revealHouseMap)
+    return
+  }
   selected.value = ''
   const pin = mapOffer(o)
-  if (page.value !== 'map') {
+  if (!canShowMap.value) {
     if (pin) {
       mapView.value = { center: [pin.lng, pin.lat], zoom: Math.max(mapView.value?.zoom ?? 0, 15) }
       picked.value = { center: [pin.lng, pin.lat], ids: new Set([key(o)]) }
       focus.value = { ...o }
       mode.value = 'split'
-      void navigate('map')
+      void navigate('inventory')
     }
     return
   }
@@ -431,16 +472,20 @@ const mapped = (rows: AddressOffer[]) => rows.filter(mapOffer).length
 const activeAreas = computed(() => marketAreas(active.value, boundaryNames))
 const changedAreas = computed(() => marketAreas(changed.value, boundaryNames))
 const results = computed(() => {
-  if (!split.value) return list.value
+  if (split.value && houses.value && picked.value) {
+    const ids = picked.value.ids
+    return [...list.value].sort((a, b) => Number(ids.has(key(b))) - Number(ids.has(key(a))))
+  }
+  if (!cityMap.value) return list.value
   if (neighborhood.value) return districtResults(list.value, picked.value)
   return bounds.value ? mapResults(list.value, bounds.value, picked.value) : list.value
 })
 const inPanel = computed(() => split.value && !!resultsPane.value)
-watch([bounds, picked, neighborhood], () => {
+watch([bounds, picked, neighborhood, houseArea], () => {
   if (split.value && !selected.value) resultsPane.value?.scrollTo(0, 0)
 })
-watch([filters, inventory, kind, period], () => {
-  if (page.value === 'map') {
+watch([filters, inventory, kind, period, houseArea], () => {
+  if (split.value) {
     resetMapSelection()
     selected.value = ''
   }
@@ -457,6 +502,7 @@ watch(selected, id => {
   if (!split.value || !resultsPane.value) return
   hover.value = ''
   resultsPane.value.scrollTo(0, id ? 0 : listScroll)
+  if (id && houses.value) revealHouseMap()
 }, { flush: 'post' })
 function coverage(rows: AddressOffer[], areas: Map<string, AddressOffer[]>) {
   const pins = mapped(rows)
@@ -467,7 +513,10 @@ const activeCoverage = computed(() => coverage(active.value, activeAreas.value))
 const changedCoverage = computed(() => coverage(changed.value, changedAreas.value))
 const summary = computed(() => loadedView.value === 'summary' && data.value ? marketSummary(data.value) : undefined)
 const countFormat = computed(() => new Intl.NumberFormat(regionalLocale.value))
-const formatCount = (value: number | null) => value == null ? '—' : countFormat.value.format(value)
+const formatCount = (value: number | null | undefined) => value == null ? '—' : countFormat.value.format(value)
+const houseCount = computed(() => overviewAreas.value
+  ?.filter(area => houseArea.value === 'all' || area.neighborhood === houseArea.value)
+  .reduce((total, area) => total + area.count, 0))
 const eventPage = computed(() => loadedView.value === 'summary' || loadedView.value === 'activity')
 const visible = computed(() => {
   if (!eventPage.value) return []
@@ -567,7 +616,7 @@ function queryFor(section: string, navigating = false) {
 function chooseMarket(next: PropertyMarket) {
   void router.push(marketDestination(next, page.value, {
     period: period.value, start: start.value, end: end.value,
-    inventory: inventory.value, kind: kind.value, percent: percent.value,
+    inventory: inventory.value, kind: kind.value, percent: percent.value, mode: mode.value,
   }))
 }
 function url(section: string, navTab = false) {
@@ -578,14 +627,12 @@ function url(section: string, navTab = false) {
     delete query.start
     delete query.end
   }
-  if (navTab && (section === 'map' || section === 'inventory') && page.value !== section) {
+  if (navTab && section === 'inventory' && page.value !== section) {
     delete query.show
-    if (section === 'inventory') {
-      delete query.kind
-      delete query.watched
-      delete query.unread
-      delete query.percent
-    }
+    delete query.kind
+    delete query.watched
+    delete query.unread
+    delete query.percent
   }
   return { path: section === 'overview' ? '/monitor' : '/monitor/' + section, query }
 }
@@ -616,11 +663,11 @@ watch(() => route.fullPath, (_, before) => {
   percent.value = state.percent
   watched.value = state.watched
   unread.value = state.unread
-  if (page.value === 'map') {
-    mode.value = state.mode
+  mode.value = canShowMap.value ? state.mode : 'list'
+  if (canShowMap.value) {
     mapView.value = state.camera
     picked.value = state.picked
-    if (!filters.value.district && state.neighborhood) filters.value.district = state.neighborhood
+    if (!houses.value && !filters.value.district && state.neighborhood) filters.value.district = state.neighborhood
   }
   selected.value = state.selected
   eventId.value = state.event
@@ -628,8 +675,8 @@ watch(() => route.fullPath, (_, before) => {
 
 // Hydrate direct sales links before requesting options. Analytics already
 // supplies the matching categories and districts. Load all options on open.
-watch([page, market, accountId, isAuthenticated], ([section]) => {
-  if (section === 'map' || houses.value) void loadFacets()
+watch([split, market, accountId, isAuthenticated], ([visible]) => {
+  if (visible || houses.value) void loadFacets()
 }, { immediate: true })
 
 watch(sharedQuery, query => {
@@ -869,7 +916,7 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
             <button :aria-label="tr('Remove view ') + item.name" @click="prefs.analytics?.splice(index, 1)">×</button>
           </div>
         </details>
-        <NeighborhoodPrices v-if="sale && filters.district" :district="filters.district" :kind="filters.type" :version="data.version" />
+        <NeighborhoodPrices v-if="sale && filters.district && !split" :district="filters.district" :kind="filters.type" :version="data.version" />
         <div v-if="page === 'overview' && summary" class="metrics">
           <button @click="showInventory">
             <span>{{ tr('Latest inventory') }}</span>
@@ -966,7 +1013,7 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
             <section v-if="!houses">
               <div class="heading">
                 <h2>{{ sale ? tr('Active listings') : tr('Active listings by neighborhood') }}</h2>
-                <button v-if="!regionalSales" @click="openPreviewMap">{{ tr('Open map →') }}</button>
+                <button v-if="!regionalSales" @click="openSplitView">{{ tr('Open split view →') }}</button>
               </div>
               <label v-if="sale" class="overview-region">{{ tr('Region') }}
                 <AppSelect v-model="regionalSales" :aria-label="tr('Sales region')"
@@ -1032,7 +1079,7 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
           @activity="analyticsActivity"
           @event="day"
           @inventory="showInventory"
-          @map="openPreviewMap"
+          @map="openSplitView"
           @area="browseUnpinnedArea"
           @day="day"
           @district="district"
@@ -1053,7 +1100,7 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
             </div>
           </template>
         </MarketStats>
-        <template v-if="page === 'watchlist' || page === 'map' || page === 'inventory'">
+        <template v-if="page === 'watchlist' || page === 'inventory'">
           <div v-if="shopFinder" class="shop-criteria">
             <b>{{ tr('Matching shops') }}</b>
             <span>{{ filters.district || tr('All neighborhoods') }}</span>
@@ -1079,18 +1126,29 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
             >
             <AppSelect v-if="!inventory" v-model="kind" :aria-label="tr('Map change')"
               :options="changeOptions" />
-            <template v-if="page === 'map'">
-              <button
-                v-for="v in ['list', 'split', 'map']"
-                :key="v"
-                :class="{ primary: v === mode }"
-                @click="mode = v"
-              >
-                {{ v }}
-              </button>
-            </template>
-            <small v-if="loadedView && neighborhoodOverview">{{ data.active ?? '…' }} {{ tr('active offers · Select a neighborhood to view listings') }}</small>
+            <small v-if="loadedView && neighborhoodOverview">{{ formatCount(data.active) }} {{ tr('active offers · Select a neighborhood to view listings') }}</small>
+            <small v-else-if="split && houses">
+              <template v-if="!inventory">{{ tr('Showing settlements for the loaded changes.') }}</template>
+              <template v-else-if="houseCount != null">
+                {{ formatCount(houseCount) }}{{ tr(houseCount === 1 ? ' offer' : ' offers') }} ·
+                <template v-if="houseArea === 'all' && !current">{{ tr('Select a settlement to see its houses.') }}</template>
+              </template>
+              {{ tr('≈ indicates an approximate area.') }}
+            </small>
             <small v-else-if="loadedView && !houses">{{ inventory ? activeCoverage : changedCoverage }}</small>
+            <div v-if="canShowMap" class="listing-layout" role="group" :aria-label="tr('Listing layout')">
+              <button
+                v-for="layout in layouts"
+                :key="layout.value"
+                :aria-pressed="layout.value === mode"
+                @click="chooseLayout(layout.value, $event)"
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path :d="layout.icon" />
+                </svg>
+                {{ tr(layout.label) }}
+              </button>
+            </div>
           </div>
           <section v-else>
             <div class="heading">
@@ -1128,24 +1186,31 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
               </div>
             </template>
           </section>
-          <div :class="{ split: page === 'map' && mode === 'split' }">
-            <section v-if="page !== 'map' || mode !== 'map'" ref="resultsPane" class="results">
-              <div v-if="loadedView" v-show="!inPanel || !current" :class="{ 'shop-results': shopFinder }">
+          <div ref="listings" :class="{ split }">
+            <section ref="resultsPane" class="results">
+              <NeighborhoodList v-if="neighborhoodOverview && loadedView === 'viewport'" v-show="!current"
+                :areas="data.areas ?? []" @choose="chooseNeighborhood" />
+              <div v-else-if="loadedView && !neighborhoodOverview" v-show="!inPanel || !current" :class="{ 'shop-results': shopFinder }">
                 <div class="result-heading">
-                  <h2 v-if="neighborhoodOverview">{{ tr('Neighborhood totals') }}</h2>
-                  <h2 v-else aria-live="polite">{{ results.length }} {{ tr('loaded offers') }}</h2>
-                  <small v-if="split && !neighborhood && !neighborhoodOverview">{{ tr('In map view') }}</small>
+                  <h2 aria-live="polite">{{ results.length }} {{ tr('loaded offers') }}</h2>
+                  <small v-if="cityMap && bounds && !neighborhood">{{ tr('In map view') }}</small>
                 </div>
-                <button v-if="split && (neighborhood || picked)" class="map-choice" @click="neighborhood ? chooseNeighborhood('') : resetMapSelection()">
+                <button v-if="split && houses && houseArea !== 'all'" class="map-choice" @click="houseArea = 'all'">
+                  {{ houseArea }} ×
+                </button>
+                <button v-if="split && houses && picked" class="map-choice" @click="resetMapSelection">
+                  {{ tr('Selected offers first ×') }}
+                </button>
+                <button v-if="cityMap && (neighborhood || picked)" class="map-choice" @click="neighborhood ? chooseNeighborhood('') : resetMapSelection()">
                   {{ neighborhood ? neighborhood + tr(' · All matching listings') : tr('Nearest to selection first') }} ×
                 </button>
-                <p v-if="!split && !results.length && !busy && !pageCursor" class="empty">
+                <p v-if="!cityMap && !results.length && !busy && !pageCursor" class="empty">
                   {{ page === 'watchlist' ? tr('No matching listings') : inventory ? tr('No active listings match these filters.') :
                     noScans ? tr('No scans in this period.') : baselineOnly ? tr('Initial scan only') : tr('No matching events in the available scans. Try a longer period or reset filters.') }}
                 </p>
-                <p v-else-if="split && neighborhood && !results.length && !busy" class="foot">{{ tr('No matches in this area with the current filters.') }}</p>
-                <p v-else-if="split && !neighborhood && !results.length" class="foot">
-                  {{ neighborhoodOverview ? tr('Select a neighborhood for all its offers, including those without pins.') : tr('Move the map or zoom out.') }} <button @click="mode = 'list'">{{ tr('All filtered offers') }}</button>
+                <p v-else-if="cityMap && neighborhood && !results.length && !busy" class="foot">{{ tr('No matches in this area with the current filters.') }}</p>
+                <p v-else-if="cityMap && !neighborhood && !results.length" class="foot">
+                  {{ tr('Move the map or zoom out.') }} <button @click="mode = 'list'">{{ tr('All filtered offers') }}</button>
                 </p>
                 <div
                   v-for="o in results"
@@ -1178,12 +1243,26 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
                 <button v-if="pageCursor" :disabled="busy" @click="more">{{ tr('Show more') }}</button>
               </div>
             </section>
+            <HouseMap
+              v-if="split && houses"
+              v-model:view="mapView"
+              v-model:settlement="houseArea"
+              class="bigmap"
+              :offers="loadedView ? list : []"
+              :areas="inventory ? overviewAreas : undefined"
+              :failed="inventory && areasFailed"
+              :selected="current"
+              :highlight="hover"
+              @retry="retryAreas"
+              @pick="pickMarker"
+              @select="selected = $event"
+              @hover="hover = $event"
+            />
             <MarketMap
-              v-if="page === 'map' && mode !== 'list'"
+              v-else-if="cityMap"
               v-model:view="mapView"
               class="bigmap"
               editable
-              :full-screen="mode === 'map'"
               :polygon="filters.polygon"
               @area="filters.polygon = $event"
               :offers="list"
@@ -1200,6 +1279,8 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
               @hover="hover = $event"
             />
           </div>
+          <!-- Keep the map in place when selecting a neighborhood. -->
+          <NeighborhoodPrices v-if="sale && filters.district && split" :district="filters.district" :kind="filters.type" :version="data.version" />
         </template>
         <Teleport v-if="current" :disabled="!inPanel" :to="resultsPane || 'body'">
           <OfferDrawer
@@ -1664,9 +1745,34 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
 .monitor .result-heading { display: flex; align-items: baseline; justify-content: space-between; }
 .monitor .map-choice { margin: 8px 0; color: var(--accent); }
 .monitor .split .results {
-  max-height: 68dvh;
+  height: 68dvh;
   overflow: auto;
 }
+.monitor .listing-layout {
+  display: flex;
+  margin-inline-start: auto;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+}
+.monitor .listing-layout button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  scroll-margin-top: 12px;
+  gap: 6px;
+  padding: 6px 10px;
+  border-color: transparent;
+  border-radius: 7px;
+  white-space: nowrap;
+}
+.monitor .listing-layout button[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--color-bg);
+}
+.monitor .strip > small { flex: 1 1 180px; }
 .monitor .strip > button {
   text-transform: capitalize;
 }
@@ -1738,6 +1844,8 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
     grid-row: 1;
     height: 38dvh;
   }
+  .monitor .listing-layout { flex-basis: 100%; }
+  .monitor .listing-layout button { flex: 1 0 auto; padding-inline: 5px; }
   .monitor .tools > * {
     min-width: 0;
   }

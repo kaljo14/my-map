@@ -2,7 +2,6 @@ import { computed, onScopeDispose, ref, shallowRef, watch, type Ref } from 'vue'
 import { category, type AddressOffer } from '@/api/adresLocations'
 import {
   fetchMarketPageWithTimeout,
-  marketFilters,
   type Filters,
   type MarketPage,
 } from '@/api/monitor'
@@ -19,8 +18,27 @@ export function useMarketFacets(
   const settlements = shallowRef<MarketPage['areas']>()
   const settlementsFailed = ref(false)
   const requestedAreas = ref(false)
-  const overviewAreas = shallowRef<MarketPage['areas']>()
-  const areasFailed = ref(false)
+  const filteredAreas = shallowRef<MarketPage['areas']>()
+  const filteredAreasFailed = ref(false)
+  const areaRevision = ref(0)
+  // The regional menu and map share the same request unless a property
+  // filter is active. The selected settlement only limits the results pane.
+  const areaParams = computed(() =>
+    requestedAreas.value
+      ? monitorParams(market.value, filters.value)
+      : undefined,
+  )
+  const useSettlements = computed(
+    () =>
+      market.value === 'houses' &&
+      areaParams.value?.size === monitorParams('houses').size,
+  )
+  const overviewAreas = computed(() =>
+    useSettlements.value ? settlements.value : filteredAreas.value,
+  )
+  const areasFailed = computed(() =>
+    useSettlements.value ? settlementsFailed.value : filteredAreasFailed.value,
+  )
   let facetRequest: AbortController | undefined
   let areaRequest: AbortController | undefined
 
@@ -54,8 +72,8 @@ export function useMarketFacets(
     cityDistricts.value = []
     settlements.value = undefined
     settlementsFailed.value = false
-    overviewAreas.value = undefined
-    areasFailed.value = false
+    filteredAreas.value = undefined
+    filteredAreasFailed.value = false
   }
   onScopeDispose(resetFacets)
 
@@ -93,31 +111,53 @@ export function useMarketFacets(
     }
   }
 
-  // Overview counts follow the current city filters and publication.
+  function retryAreas() {
+    areaRevision.value++
+  }
+
   watch(
-    [requestedAreas, filters, market, () => data.value?.version],
-    async ([open, selected, scope], _, cleanup) => {
-      overviewAreas.value = undefined
-      areasFailed.value = false
-      if (!open || scope === 'houses') return
+    [market, () => data.value?.version],
+    ([scope, version], [previousScope, previous]) => {
+      if (scope !== previousScope) return
+      if (scope === 'houses') {
+        // The first inventory page arrives alongside the initial facet reads.
+        // Only a subsequent publication invalidates those counts.
+        if (previous == null || version == null) return
+        if (settlements.value || facetRequest) {
+          facetRequest?.abort()
+          facetRequest = undefined
+          settlements.value = undefined
+          void loadFacets()
+        }
+      }
+      retryAreas()
+    },
+  )
+
+  watch(
+    [areaParams, market, areaRevision],
+    async ([params, scope], _, cleanup) => {
+      filteredAreas.value = undefined
+      filteredAreasFailed.value = false
+      if (!params) return
+      if (useSettlements.value) return loadFacets()
       const request = new AbortController()
       areaRequest = request
       cleanup(() => request.abort())
       try {
         const result = await fetchMarketPageWithTimeout(
-          scope === 'sale',
-          'areas',
-          marketFilters(selected),
+          scope !== 'rent',
+          scope === 'houses' ? 'facets' : 'areas',
+          params,
           request.signal,
         )
-        if (!request.signal.aborted) overviewAreas.value = result.areas ?? []
+        if (!request.signal.aborted) filteredAreas.value = result.areas ?? []
       } catch {
-        if (!request.signal.aborted) areasFailed.value = true
+        if (!request.signal.aborted) filteredAreasFailed.value = true
       } finally {
         if (areaRequest === request) areaRequest = undefined
       }
     },
-    { deep: true },
   )
 
   return {
@@ -128,6 +168,7 @@ export function useMarketFacets(
     requestedAreas,
     overviewAreas,
     areasFailed,
+    retryAreas,
     loadFacets,
     resetFacets,
   }

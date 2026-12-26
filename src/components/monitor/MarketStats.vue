@@ -273,7 +273,7 @@ const busiest = computed(() => districts.value.filter(d => d.n >= 10 && d.median
       <div>
         <dt>{{ tr('Active with a saved pin') }}</dt>
         <dd>{{ number.format(coverage.pinned) }}</dd>
-        <button v-if="!oblast" type="button" @click="$emit('map')">{{ tr('Open map →') }}</button>
+        <button v-if="!oblast" type="button" @click="$emit('map')">{{ tr('Open split view →') }}</button>
       </div>
     </dl>
     <div v-if="coverage.active" class="pin-summary">

@@ -92,6 +92,72 @@ test('bounds and VAT follow analytics through listings and saved searches', () =
   assert.equal(search.vat, 'excluded')
 })
 
+test('Listings defaults to the list, while Map still defaults to split view', () => {
+  for (const [section, mode] of [['inventory', 'list'], ['map', 'split']]) {
+    const state = readMonitor({ mode: 'unknown' }, now, section)
+    assert.equal(state.mode, mode)
+    assert.deepEqual(monitorQuery(state, section), {})
+  }
+})
+
+test('city Listings links preserve the layout and map selection only while displaying a map', () => {
+  const filters = { market: 'sale', district: 'Лозенец', type: 'Shop' }
+  const camera = { lat: '42.67', lng: '23.32', zoom: '15' }
+  for (const mode of ['split', 'map']) {
+    const query = { ...filters, ...camera, mode, pick: '23.32,42.67,imot:7' }
+    const state = readMonitor(parseQuery(stringifyQuery(query)), now, 'inventory')
+    assert.equal(state.mode, 'split')
+    assert.deepEqual(monitorQuery(state, 'inventory'), { ...query, mode: 'split' })
+    assert.deepEqual(monitorQuery({ ...state, mode: 'list' }, 'inventory'), filters)
+    assert.deepEqual(marketDestination('rent', 'inventory', state).query, { mode: 'split' })
+  }
+})
+
+test('house split links restore the settlement and camera without city map selections', () => {
+  const camera = { lat: '42.96', lng: '23.35', zoom: '10.5' }
+  for (const houses of ['all', 'Своге']) {
+    const scope = { market: 'sale', houses, source: 'imot', max: '170000' }
+    const query = { ...scope, mode: 'split', ...camera }
+    const state = readMonitor(parseQuery(stringifyQuery({
+      ...query, pick: '23.32,42.67,imot:7', neighborhood: 'Лозенец',
+    })), now, 'inventory')
+    assert.equal(state.market, 'houses')
+    assert.equal(state.houseArea, houses)
+    assert.equal(state.mode, 'split')
+    assert.deepEqual(state.camera, { center: [23.35, 42.96], zoom: 10.5 })
+    assert.equal(state.picked, undefined)
+    assert.equal(state.neighborhood, '')
+    assert.deepEqual(monitorQuery(state, 'inventory'), query)
+    assert.deepEqual(monitorQuery({ ...state, mode: 'list' }, 'inventory'), scope)
+    const city = readMonitor({
+      neighborhood: 'Лозенец', pick: '23.32,42.67,imot:7', polygon: '[[23,42],[23.5,42.7],[24,42]]',
+    }, now, 'inventory')
+    assert.deepEqual(monitorQuery({
+      ...state, picked: city.picked, neighborhood: city.neighborhood,
+      filters: { ...state.filters, polygon: city.filters.polygon },
+    }, 'inventory'), query)
+  }
+})
+
+test('switching between city and regional listings keeps split mode without carrying over the location', () => {
+  for (const market of ['rent', 'sale']) {
+    const city = { mode: 'split', ...(market === 'sale' ? { market } : {}) }
+    const state = readMonitor({
+      ...city, district: 'Лозенец', polygon: '[[23,42],[23.5,42.7],[24,42]]',
+      pick: '23.32,42.67,imot:7', lat: '42.67', lng: '23.32', zoom: '15',
+    }, now, 'inventory')
+    const target = marketDestination('houses', 'inventory', state)
+    assert.deepEqual(target, {
+      path: '/monitor/inventory',
+      query: { market: 'sale', houses: 'all', mode: 'split' },
+    })
+    const regional = readMonitor({
+      ...target.query, houses: 'Своге', lat: '42.96', lng: '23.35', zoom: '10.5',
+    }, now, 'inventory')
+    assert.deepEqual(marketDestination(market, 'inventory', regional).query, city)
+  }
+})
+
 test('a shared map restores the offer, price event, filters, drawn area and pin group', () => {
   const params = {
     market: 'sale',

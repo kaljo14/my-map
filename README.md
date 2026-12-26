@@ -22,9 +22,13 @@ Set `INGEST_ARCHIVE_DIR=/scan-archive` in the Compose environment before startin
 
 ## Review market activity
 
+On **Listings** (Обяви), choose **Split view** (Списък и карта) to [browse Sofia by neighborhood](http://127.0.0.1:8888/monitor/inventory?mode=split). Search the neighborhood list or select an area on the map to see its matching offers, including those without pins. Switch back to **List** to keep browsing with the same filters.
+
+For [Houses around Sofia](http://127.0.0.1:8888/monitor/inventory?market=sale&houses=all&mode=split) (Къщи около София), select a settlement to filter the list. Open any house to view its location. The ≈ symbol marks the approximate area when a usable property pin is missing. This view needs regional sale scans.
+
 Open a metric to inspect changes, or choose **Active now** to browse the current inventory. The default activity period is **Last 24 hours**. Use **All scans** and **Unread only** to work through older changes. Times are local to Sofia.
 
-Use **Map → Draw area** and select at least three points. Apply the area, then name it under **More filters & save**. Watchlist settings, notes and reviews are stored in this browser for each market. In-app alerts run when the selected market is open and visible. No email or Telegram messages are sent.
+Use **Listings → Split view → Draw area** and select at least three points. Apply the area, then name it under **More filters & save**. Watchlist settings, notes and reviews are stored in this browser for each market. In-app alerts run when the selected market is open and visible. No email or Telegram messages are sent.
 
 See [open MVP work](docs/retail-monitoring.md) and the [December archive](docs/completed-2026-12.md) for completed features and verification.
 

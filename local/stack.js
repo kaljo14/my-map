@@ -2,6 +2,7 @@ import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import { RouterView, createRouter, createWebHistory } from 'vue-router'
 import MapView from '@/views/MapView.vue'
+import { monitorRoutes } from '@/router/monitor'
 import i18n from '@/i18n'
 import '@/style.css'
 import 'maplibre-gl/dist/maplibre-gl.css'
@@ -12,7 +13,7 @@ const router = createRouter({
     { path: '/monitor/houses', redirect: '/monitor?market=sale&houses=all' },
     { path: '/retail/shops', name: 'shop-finder', component: () => import('@/views/MonitorView.vue') },
     { path: '/', redirect: '/monitor' },
-    { path: '/monitor/:section(activity|inventory|map|watchlist|analytics)?', component: () => import('@/views/MonitorView.vue') },
+    ...monitorRoutes,
     { path: '/map', name: 'map', component: MapView },
   ],
 })

@@ -40,10 +40,20 @@ test('a regional house opens its sale price history, portal and gallery without 
   }
   assert.match(html, /−11(?:[.,]0)?%/)
   // The regional Imot.bg collection is current even when the city would be overdue.
-  assert.doesNotMatch(html, /Покажи на картата|Данните от портала са остарели|\/мес/)
+  assert.match(html, /Покажи на картата/)
+  assert.doesNotMatch(html, /Данните от портала са остарели|\/мес/)
   assert.equal(get.mock.callCount(), 1)
   const gallery = new URL(get.mock.calls[0].arguments[0], 'http://localhost')
   assert.equal(gallery.pathname, '/api/sale-offers')
   assert.deepEqual(Object.fromEntries(gallery.searchParams),
     { view: 'photos', offer_source: 'imot', offer: '34', region: 'oblast' })
+  const withoutPin = neighborhood => renderToString(createSSRApp(Drawer, {
+    offer: { ...offer, lat: null, lng: null, neighborhood },
+    market: { clocks: { imot: at }, scan_status: {} }, now: Date.parse(at), events: [],
+    sale: true, oblast: true, starred: false, followUpFailed: false, similar: [], sites: [], siteSaveFailed: false,
+  }))
+  const approximate = await withoutPin('Костинброд')
+  assert.match(approximate, /Само населено място/)
+  assert.match(approximate, /Покажи на картата/)
+  assert.doesNotMatch(await withoutPin(null), /Покажи на картата/)
 })

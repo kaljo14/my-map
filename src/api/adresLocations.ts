@@ -193,6 +193,7 @@ export interface AdresLocation extends Terms {
     price_per_sqm?: number | null;
     floor?: number;
     address_text?: string;
+    description?: string;
     lat: number;
     lng: number;
     geo_source?: string;
