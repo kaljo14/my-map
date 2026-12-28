@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import TimeOnMarket from '@/components/TimeOnMarket.vue'
 import { tr } from '@/language'
 import { sofiaDate, type AddressOffer } from '@/api/adresLocations'
 import type { MarketPage } from '@/api/monitor'
@@ -20,6 +21,7 @@ const observation = computed(() => offerObservation(props.offer, props.market, p
   <span class="evidence">
     <small>{{ offerTerms(offer, sale) }}</small>
     <small>{{ offerLocation(offer, oblast) }}<template v-if="offer.lifecycle"> · {{ tr(offer.lifecycle) }}</template></small>
+    <TimeOnMarket :offer="offer" :detail="detail" />
     <small>{{ tr('Last seen') }} · {{ observation.lastSeen ?? '—' }}{{ observation.lastSeen ? ' ' + tr('Sofia') : '' }}</small>
     <small v-if="observation.missing || observation.warning" class="bad">
       {{ [observation.missing && tr('Missing from latest scan') + ' × ' + offer.missing_count, observation.warning].filter(Boolean).join(' · ') }}

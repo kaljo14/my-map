@@ -56,6 +56,7 @@
             </summary>
             <article v-for="{ offer, candidate } in prospects" :key="offer.source + ':' + offer.offer_id">
               <strong>{{ tr(category(offer)) }} · {{ areaLabel(offer) }} · {{ rentLabel(offer) }}</strong>
+              <TimeOnMarket :offer="offer" />
               <small
                 >{{ candidate.covers ? tr('Pin inside outline') : candidate.distance + tr(' m away') }} ·
                 {{ offer.resolution?.candidates.length }} {{ tr('possible buildings') }}</small
@@ -90,6 +91,7 @@
                 </button>
                 <small v-if="!o.resolution?.unit_id">{{ tr('Building only') }}</small>
                 <b>{{ rentLabel(o) }} {{ tr('· Listed') }} {{ areaLabel(o) }}</b>
+                <TimeOnMarket :offer="o" />
                 <small>{{ tr(category(o)) }} {{ tr('· VAT') }} {{ tr(o.vat || 'unknown') }}</small>
                 <a :href="addressLink(o.url)" target="_blank" rel="noopener noreferrer"
                   >{{ portalName(o.source) }} ↗</a
@@ -140,6 +142,7 @@
 
 <script setup lang="ts">
 import { tr } from '@/language'
+import TimeOnMarket from '@/components/TimeOnMarket.vue'
 import MapLoader from '@/components/ui/MapLoader.vue'
 import { computed, watch, onBeforeUnmount, ref, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';

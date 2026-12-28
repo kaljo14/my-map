@@ -28,6 +28,8 @@ For [Houses around Sofia](http://127.0.0.1:8888/monitor/inventory?market=sale&ho
 
 Open a metric to inspect changes, or choose **Active now** to browse the current inventory. The default activity period is **Last 24 hours**. Use **All scans** and **Unread only** to work through older changes. Times are local to Sofia.
 
+**Time on market** (На пазара) counts full 24-hour periods between the first and last confirmed sightings of the same portal listing. The ad may be older. The count includes gaps and relistings under the same ID and stops at the last sighting if an ad goes missing or is withdrawn. **Seen once** means there is only one observation. **No data** means there is no reliable observation span, as with historical snapshots.
+
 Use **Listings → Split view → Draw area** and select at least three points. Apply the area, then name it under **More filters & save**. Watchlist settings, notes and reviews are stored in this browser for each market. In-app alerts run when the selected market is open and visible. No email or Telegram messages are sent.
 
 See [open MVP work](docs/retail-monitoring.md) and the [December archive](docs/completed-2026-12.md) for completed features and verification.

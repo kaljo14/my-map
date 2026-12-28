@@ -28,6 +28,22 @@ export function areaLabel(o: Terms) {
     return o.area_sqm + (o.area_max_sqm ? '–' + o.area_max_sqm : '') + tr(' m²');
 }
 
+// Match the market analytics buckets: full 24-hour periods between confirmed
+// sightings of this ad. The last sighting can predate the latest portal scan.
+export function timeOnMarket(offer: Pick<AdresLocation, 'first_seen' | 'scraped_at'>) {
+    const first = Date.parse(offer.first_seen ?? '');
+    const last = Date.parse(offer.scraped_at ?? '');
+    const days = Math.floor((last - first) / 86_400_000);
+    const prefix = tr('Time on market') + ' · ';
+    if (!Number.isFinite(days) || days < 0) return { label: prefix + tr('No data'), firstSeen: null };
+    let duration = tr('Seen once');
+    if (first !== last) {
+        duration = days === 0 ? tr('Under 1 day tracked') :
+            days.toLocaleString(regionalLocale.value) + ' ' + tr(days === 1 ? 'day tracked' : 'days tracked');
+    }
+    return { label: prefix + duration, firstSeen: offer.first_seen };
+}
+
 export function category(o: Pick<AddressOffer, 'property_type'>) {
     if (/^(къща|къщи|къща\/вила|вила|етаж от къща|houses?|villas?)$/iu.test(o.property_type?.trim() ?? '')) return 'Houses';
     const types: Record<string, string> = {
@@ -168,6 +184,7 @@ export interface DuplicateShop {
     price_eur: number;
     floor: number | null;
     vat: 'included' | 'excluded' | 'unknown';
+    first_seen?: string | null;
     scraped_at: string;
     evidence: 'same_terms' | 'same_floor' | 'nearby_pins';
     distance_m: number | null;
@@ -198,6 +215,7 @@ export interface AdresLocation extends Terms {
     lng: number;
     geo_source?: string;
     hiddenPin?: string;
+    first_seen?: string | null;
     scraped_at?: string;
     missing_count?: number;
 }

@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 register('./source-loader.mjs', import.meta.url)
 const { marketSummary, defaults, marketFilters, matches, watchFilters } = await import('../src/api/monitor.ts')
+const { timeOnMarket } = await import('../src/api/adresLocations.ts')
 const { readMonitor, monitorQuery } = await import('../src/api/monitorLink.ts')
 const { offerLocation, offerObservation, offerTerms } = await import('../src/components/monitor/offerEvidence.ts')
 const { lang } = await import('../src/language.ts')
@@ -55,6 +56,40 @@ test('commercial filters round-trip a district-only shop in inventory and saved 
   const params = new URLSearchParams()
   watchFilters(params, [], [state])
   assert.equal(JSON.parse(params.get('searches'))[0].max_area, 150)
+})
+
+test('time on market uses confirmed observations, independent of price history and withdrawal', () => {
+  lang.value = 'en'
+  const first_seen = '2026-03-28T10:00:00+02:00'
+  const offer = {
+    first_seen, scraped_at: '2026-04-09T12:00:00+03:00', lifecycle: 'active',
+    history: [{ observed_at: '2025-11-01T10:00:00Z', baseline: true }],
+    asking: { first_at: '2026-04-05T09:00:00Z' },
+  }
+  const span = { label: 'Time on market · 12 days tracked', firstSeen: first_seen }
+  assert.deepEqual(timeOnMarket(offer), span)
+  assert.deepEqual(timeOnMarket({ ...offer, missing_count: 2 }), span)
+  assert.deepEqual(timeOnMarket({ ...offer, lifecycle: 'withdrawn' }), span)
+  const label = scraped_at => timeOnMarket({ first_seen, scraped_at }).label
+  assert.equal(label(first_seen), 'Time on market · Seen once')
+  // At the spring clock change, the same local hour a day later is only 23 hours away.
+  assert.equal(label('2026-03-29T10:00:00+03:00'), 'Time on market · Under 1 day tracked')
+  assert.equal(label('2026-03-29T11:00:00+03:00'), 'Time on market · 1 day tracked')
+  lang.value = 'bg'
+  assert.equal(label('2026-03-29T11:00:00+03:00'), 'На пазара · 1 ден по наши данни')
+  assert.equal(timeOnMarket(offer).label, 'На пазара · 12 дни по наши данни')
+})
+
+test('time on market is unknown for snapshots, older responses and invalid intervals', () => {
+  lang.value = 'en'
+  const at = '2026-12-19T13:00:00Z'
+  for (const offer of [
+    { first_seen: null, scraped_at: at, lifecycle: 'historical' }, { scraped_at: at },
+    { first_seen: at }, { first_seen: 'invalid', scraped_at: at },
+    { first_seen: at, scraped_at: 'invalid' }, { first_seen: at, scraped_at: '2026-12-19T12:59:59Z' },
+  ]) {
+    assert.deepEqual(timeOnMarket(offer), { label: 'Time on market · No data', firstSeen: null })
+  }
 })
 
 test('last seen remains distinct from source health, portal timestamps, and a missed listing', () => {

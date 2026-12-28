@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import OfferEvidence from '@/components/monitor/OfferEvidence.vue'
+import TimeOnMarket from '@/components/TimeOnMarket.vue'
 import { portalOverdue, offerTerms } from '@/components/monitor/offerEvidence'
 import MetroNearby from '@/components/MetroNearby.vue'
 import { tr, regionalLocale } from '@/language'
@@ -228,7 +229,10 @@ function locate(o: AddressOffer) {
             <small v-if="o.address_text">{{ o.address_text }}</small>
             <OfferEvidence v-if="tab !== 'archive'" :offer="o" :market="observed" :sale="layer.sale"
               :oblast="layer.oblast" :now="now" />
-            <small v-else>{{ offerTerms(o, layer.sale) }}</small>
+            <template v-else>
+              <small>{{ offerTerms(o, layer.sale) }}</small>
+              <TimeOnMarket :offer="o" />
+            </template>
             <small v-if="o.hiddenPin">{{ tr('Portal pin hidden ·') }} {{ tr(o.hiddenPin) }}</small>
             <small v-if="tab === 'archive'">{{ o.lifecycle === 'withdrawn' ? tr('Withdrawn') : tr('Historical only') }} {{ tr('· Last seen') }} {{ o.scraped_at && sofiaDate(o.scraped_at) }}</small>
             <template v-if="tab !== 'archive'">

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { tr } from '@/language'
+import TimeOnMarket from '@/components/TimeOnMarket.vue'
 import { areaLabel, category, portalName, rentLabel, sofiaDate, type AddressOffer } from '@/api/adresLocations'
 import {
   changeLabel,
@@ -175,7 +176,7 @@ function listing(o: AddressOffer) {
           </div>
           <button v-for="{ event, offer } in rows" :key="event.id" class="result" @click="emit('open', offer, event)">
             <b :data-kind="eventType(event)">{{ tr(labels[eventType(event)]) }} · {{ sofiaDate(event.at) }}</b>
-            <span>{{ listing(offer) }}</span>
+            <span>{{ listing(offer) }}<TimeOnMarket :offer="offer" /></span>
             <b v-if="event.kind === 'price_changed'"
               >{{ snapshotPrice(event.before, sale) }} → {{ snapshotPrice(event.after, sale) }}
               {{ changeLabel(event) }}</b
@@ -190,8 +191,8 @@ function listing(o: AddressOffer) {
         <template v-else>
           <small v-if="active === 0">{{ tr('No active listings match these filters.') }}</small>
           <button v-for="o in inventory" :key="key(o)" class="result" @click="emit('open', o)">
-            <span>{{ listing(o) }}</span
-            ><b>{{ rentLabel(o, sale) }}</b>
+            <span>{{ listing(o) }}<TimeOnMarket :offer="o" /></span>
+            <b>{{ rentLabel(o, sale) }}</b>
           </button>
           <button v-if="afterOffer" :disabled="busy" @click="load('inventory')">
             {{ tr('Show more') }} · {{ inventory.length }} / {{ active }}

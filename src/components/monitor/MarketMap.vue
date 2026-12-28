@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { tr } from '@/language'
+import { lang, tr } from '@/language'
 import AppSelect from '@/components/ui/AppSelect.vue'
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { Map as LibreMap, Marker, NavigationControl } from '@/mapRenderer'
@@ -9,7 +9,7 @@ import { listingDistricts, districtBounds } from '@/api/listingDistricts'
 import { isMarketTile } from '@/api/marketAreas'
 import { fitCount } from './neighborhoodLabels'
 import Supercluster from 'supercluster'
-import { mapOffer, rentLabel, category, type AddressOffer } from '@/api/adresLocations'
+import { mapOffer, rentLabel, category, timeOnMarket, type AddressOffer } from '@/api/adresLocations'
 import { key, type MarketPage, type Vertex } from '@/api/monitor'
 import MapLoader from '@/components/ui/MapLoader.vue'
 import type { Bounds, MapPick } from '@/api/mapResults'
@@ -215,7 +215,7 @@ function draw() {
       node.textContent =
         ({ cut: '↓ ', increase: '↑ ', withdrawn: '× ', new: '+ ', relisted: '↻ ' }[flag] ?? '') +
         rentLabel(o, props.sale)
-      node.title = tr(category(o)) + ' · ' + (o.neighborhood || tr('Sofia'))
+      node.title = [tr(category(o)), o.neighborhood || tr('Sofia'), timeOnMarket(o).label].join(' · ')
       node.setAttribute('aria-label', node.title + ' · ' + node.textContent)
       node.onclick = () => {
         if (draft.value) return
@@ -232,7 +232,7 @@ function focusOffer() {
   const p = props.focus && mapOffer(props.focus)
   if (p) map?.jumpTo({ center: [p.lng, p.lat], zoom: 16 })
 }
-watch([index, () => props.flags, () => props.areas], draw)
+watch([index, () => props.flags, () => props.areas, lang], draw)
 watch(() => props.highlight, highlightMarkers)
 watch(() => props.focus, focusOffer)
 watch(view, camera => {

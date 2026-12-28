@@ -6,6 +6,7 @@ import { houseLocation } from '@/api/houseLocations'
 import AppSelect from '@/components/ui/AppSelect.vue'
 import MapLoader from '@/components/ui/MapLoader.vue'
 import OfferPhoto from '@/components/OfferPhoto.vue'
+import TimeOnMarket from '@/components/TimeOnMarket.vue'
 import SaleInspection from '@/components/map/SaleInspection.vue'
 import ComparableOffers from '@/components/ComparableOffers.vue'
 import ListingHistory from '@/components/ListingHistory.vue'
@@ -113,6 +114,7 @@ onMounted(() => {
       <template v-if="shop">
         <aside v-for="other in offer.possible_duplicates" :key="key(other)" class="match">
           <strong>{{ tr('Possible duplicate') }} · {{ portalName(other.source) }}</strong>
+          <TimeOnMarket :offer="other" />
           <small>{{ tr('Same district, area and monthly asking rent.') }}
             {{ other.vat === 'unknown' ? tr('VAT unknown') : tr('Same VAT label') }}
             <template v-if="other.evidence === 'nearby_pins'"> · {{ tr('Pins apart') }} {{ other.distance_m }} {{ tr('m') }}</template>
@@ -143,6 +145,7 @@ onMounted(() => {
         <h3>{{ tr('Possible matches') }}</h3>
         <button v-for="o in similar" :key="o.source + ':' + o.offer_id" @click="$emit('select', o)">
           {{ portalName(o.source) }} · {{ rentLabel(o, sale) }}
+          <TimeOnMarket :offer="o" />
         </button>
       </template>
       <SaleInspection v-if="sale && !oblast" :offer="offer" />

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TimeOnMarket from '@/components/TimeOnMarket.vue'
 import { tr, regionalLocale } from '@/language'
 import AppSelect from '@/components/ui/AppSelect.vue'
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
@@ -126,6 +127,7 @@ function rate(n: number) {
           </a>
           <span v-else>{{ portalName(peer.source) }} #{{ peer.offer_id }}</span>
           <span>{{ areaLabel(peer) }} · {{ rentLabel(peer, sale) }} · {{ rate(peer.price_per_sqm!) }}</span>
+          <TimeOnMarket :offer="peer" />
           <small v-if="peer.scraped_at">{{ sofiaDate(peer.scraped_at) }} {{ tr('Sofia') }}</small>
         </li>
         </ul>

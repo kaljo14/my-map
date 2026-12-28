@@ -4,7 +4,7 @@ import Supercluster from 'supercluster'
 import { Map as LibreMap, Marker, NavigationControl } from '@/mapRenderer'
 import { key, type MarketPage, type Vertex } from '@/api/monitor'
 import type { Bounds, MapPick } from '@/api/mapResults'
-import { rentLabel, type AddressOffer } from '@/api/adresLocations'
+import { rentLabel, timeOnMarket, type AddressOffer } from '@/api/adresLocations'
 import { houseLocation, settlementPoint } from '@/api/houseLocations'
 import { tr, lang } from '@/language'
 import MapLoader from '@/components/ui/MapLoader.vue'
@@ -129,7 +129,8 @@ function drawPins(current: LibreMap, bounds: Bounds) {
     } else {
       const id = key(p.offer)
       const label = p.area ? '≈ ' + p.area : rentLabel(p.offer, true)
-      const node = marker(center, label, label, p.area ? 'area' : 'price', () => emit('select', id))
+      const title = label + ' · ' + timeOnMarket(p.offer).label
+      const node = marker(center, label, title, p.area ? 'area' : 'price', () => emit('select', id))
       node.dataset.ids = id
       node.onmouseenter = () => emit('hover', id)
       node.onmouseleave = () => emit('hover', '')
@@ -143,7 +144,7 @@ function draw() {
   if (props.selected) {
     if (active) {
       const label = active.kind === 'area' ? '≈ ' + active.name : rentLabel(props.selected, true)
-      marker(active.center, label, label, active.kind === 'area' ? 'area' : 'price')
+      marker(active.center, label, label + ' · ' + timeOnMarket(props.selected).label, active.kind === 'area' ? 'area' : 'price')
     }
     return
   }

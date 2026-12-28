@@ -8,6 +8,7 @@ import { marketDestination, monitorParams, readMonitor, monitorQuery, type Prope
 import { accountId, isAuthenticated } from '@/services/auth'
 import { districtResults, mapResults, type MapPick, type Bounds } from '@/api/mapResults'
 import OfferPhoto from '@/components/OfferPhoto.vue'
+import TimeOnMarket from '@/components/TimeOnMarket.vue'
 import { computed, defineAsyncComponent, defineComponent, h, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
@@ -977,6 +978,7 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
                     >{{ portalName(e.source) }}
                     {{ mapOffer(offer(e)) ? '' : tr('· No pin') }}</small
                   >
+                  <TimeOnMarket :offer="offer(e)" />
                   <small v-if="e.kind === 'terms_changed'">{{
                     changes(e).join(' · ') || tr('Listing refreshed')
                   }}</small>

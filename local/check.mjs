@@ -58,6 +58,8 @@ for (const market of ['rental', 'sale']) {
     assert.equal(new Set(all.map(o => o.source + ':' + o.offer_id)).size, all.length)
     for (const o of all) {
       assert(Array.isArray(o.history))
+      if (o.lifecycle === 'historical') assert.equal(o.first_seen, null)
+      else assert(Date.parse(o.first_seen) <= Date.parse(o.scraped_at), 'Invalid listing observation span')
       if (o.lifecycle === 'active') assert.equal(o.history[0].price_eur, o.price_eur)
       for (let i = 1; i < o.history.length; i++) {
         assert(Date.parse(o.history[i - 1].observed_at) >= Date.parse(o.history[i].observed_at))

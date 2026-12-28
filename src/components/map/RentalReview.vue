@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { tr } from '@/language'
+import TimeOnMarket from '@/components/TimeOnMarket.vue'
 import AppSelect from '@/components/ui/AppSelect.vue'
 import SaleChoice from './SaleChoice.vue'
 import MapLoader from '@/components/ui/MapLoader.vue'
@@ -163,6 +164,7 @@ async function save() {
       <button v-if="!inline" @click="emit('end')">{{ tr('End review') }}</button>
     </div>
     <strong>{{ tr(category(offer)) }} · {{ areaLabel(offer) }} · {{ rentLabel(offer, sale) }}</strong>
+    <TimeOnMarket v-if="!inline" :offer="offer" />
     <span
       >{{ offer.neighborhood || tr('Sofia') }}{{ offer.floor != null ? tr(' · Floor ') + offer.floor : '' }} ·
       {{ locationLabel(match) }}</span

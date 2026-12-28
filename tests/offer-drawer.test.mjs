@@ -17,13 +17,14 @@ test('a regional house opens its sale price history, portal and gallery without 
   t.after(() => vite.close())
   const { default: Drawer } = await vite.ssrLoadModule('/src/components/monitor/OfferDrawer.vue')
   const { default: http } = await vite.ssrLoadModule('/src/api/httpClient.ts')
+  const { sofiaDate } = await vite.ssrLoadModule('/src/api/adresLocations.ts')
   const { lang } = await vite.ssrLoadModule('/src/language.ts')
   lang.value = 'bg'
   const get = t.mock.method(http, 'get', async () => Response.json([]))
   const at = '2026-12-21T07:05:00Z'
   const offer = {
     source: 'imot', offer_id: 34, property_type: 'House', lifecycle: 'active', lat: 42.69, lng: 23.36,
-    area_sqm: 101, price_eur: 89000,
+    area_sqm: 101, price_eur: 89000, first_seen: '2026-11-21T07:05:00Z', scraped_at: at,
     url: 'https://www.imot.bg/obiava-1r179743250986764-prodava-kashta-oblast-sofiya-gr-kostinbrod',
     asking: { first_eur: 100000, last_eur: 89000, cuts: 1, rises: 0,
       first_at: '2026-12-01T12:00:00Z', first_cut_at: at, last_at: at },
@@ -39,6 +40,9 @@ test('a regional house opens its sale price history, portal and gallery without 
     assert.ok(html.includes(text), text)
   }
   assert.match(html, /−11(?:[.,]0)?%/)
+  assert.match(html, /На пазара · 30 дни по наши данни/)
+  assert.ok(html.includes('Първо засичане · ' + sofiaDate(offer.first_seen)))
+  assert.ok(html.includes('Последно засечена · ' + sofiaDate(at)))
   // The regional Imot.bg collection is current even when the city would be overdue.
   assert.match(html, /Покажи на картата/)
   assert.doesNotMatch(html, /Данните от портала са остарели|\/мес/)
