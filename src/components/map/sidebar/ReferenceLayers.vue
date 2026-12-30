@@ -29,7 +29,10 @@ const text = (en: string, bg: string) => (lang.value === 'bg' ? bg : en)
         >
       </ToggleRow>
       <section v-if="r.enabled[e.key]">
-        <small><i :style="{ background: e.color }"></i>{{ e.source }}</small>
+        <small>
+          <i v-if="e.key === 'CyclingPlanned'" class="planned" :style="{ color: e.color }"></i>
+          <i v-else :style="{ background: e.color }"></i>{{ e.source }}
+        </small>
         <p v-if="reviewDue(e.review)" role="status">
           {{ text('Source review overdue', 'Необходима е нова проверка') }}
         </p>
@@ -144,14 +147,26 @@ const text = (en: string, bg: string) => (lang.value === 'bg' ? bg : en)
             )
           }}
         </p>
-        <p v-if="e.key === 'RailwayStations'">
+        <p v-if="e.key === 'CyclingPlanned'">
           {{
             text(
-              'Timetable sample · locations from SofiaPlan',
-              'Извадка от разписанието · местоположение по Софияплан',
+              'Dashed lines show 2020 proposals. Some routes may have changed or opened since then.',
+              'Прекъснатите линии показват предложения от 2020 г. Някои трасета може вече да са променени или изградени.',
             )
           }}
         </p>
+        <template v-if="e.key === 'RailwayStations'">
+          <p>{{ text('Annual passengers · 2019 or 2016', 'Пътници годишно · 2019 или 2016 г.') }}</p>
+          <div class="rail-legend" :style="{ '--rail-color': e.color }">
+            <span>
+              {{ text('Fewer', 'По-малко') }}
+              <i v-for="size in [13, 17, 23]" :key="size" :style="{ width: size + 'px' }"></i>
+              {{ text('More', 'Повече') }}
+            </span>
+            <span><i class="unknown"></i>{{ text('No data', 'Без данни') }}</span>
+          </div>
+          <p>{{ text('Select a station for arrivals and departures. Locations from SofiaPlan.', 'Изберете гара за броя пристигнали и заминали пътници. Местоположение по Софияплан.') }}</p>
+        </template>
       </section>
     </template>
     <ToggleRow
@@ -222,6 +237,37 @@ i {
   border-radius: 3px;
   margin-right: 5px;
 }
+i.planned {
+  width: 26px;
+  height: 0;
+  border-top: 3px dashed;
+  border-radius: 0;
+  vertical-align: middle;
+}
+.rail-legend,
+.rail-legend span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.rail-legend {
+  flex-wrap: wrap;
+  gap: 8px 18px;
+}
+.rail-legend i {
+  box-sizing: border-box;
+  height: auto;
+  aspect-ratio: 1;
+  margin: 0;
+  border: 2px solid white;
+  border-radius: 50%;
+  background: var(--rail-color);
+}
+.rail-legend .unknown {
+  width: 14px;
+  border: 2px solid var(--rail-color);
+  background: white;
+}
 a {
   display: block;
   color: #ffbe8e;
@@ -262,6 +308,10 @@ a {
 }
 :global(.context-card strong) {
   font-size: 17px;
+}
+:global(.context-card b) {
+  color: #943d0b;
+  font-size: 15px;
 }
 :global(.context-card small) {
   padding-right: 29px;

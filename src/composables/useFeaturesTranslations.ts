@@ -160,8 +160,8 @@ function features(locale: 'en' | 'bg'): FeaturesTranslations {
           {
             icon: 'train',
             title: text('Rail stations', 'ЖП гари и спирки'),
-            desc: text('Select a station and follow the link to check the BDZ timetable for your date.',
-              'Изберете гара и отворете разписанието на БДЖ за датата на пътуване.'),
+            desc: text('Select a station for historical passenger counts where available and check the BDZ timetable for your date.',
+              'Изберете гара, за да видите наличните данни за годишния пътникопоток и да проверите разписанието на БДЖ.'),
           },
           {
             icon: 'local_parking',
@@ -188,8 +188,8 @@ function features(locale: 'en' | 'bg'): FeaturesTranslations {
           {
             icon: 'grid_on',
             title: text('Census cells', 'Клетки на преброяването'),
-            desc: text('Select a 1 km² cell for a resident count and age groups. Neighborhood outlines come from SofiaPlan’s 2019 boundaries.',
-              'Изберете клетка от 1 км² за брой жители и възрастови групи. Границите на кварталите са по данни на Софияплан от 2019 г.'),
+            desc: text('Select a 1 km² cell for a resident count. Business selector also shows age groups.',
+              'Изберете клетка от 1 км² за брой жители. В бизнес картата можете да видите и възрастовите групи.'),
           },
           {
             icon: 'place',
@@ -200,8 +200,8 @@ function features(locale: 'en' | 'bg'): FeaturesTranslations {
           {
             icon: 'pedal_bike',
             title: text('Cycleways and health facilities', 'Велоалеи и здравни обекти'),
-            desc: text('These separate OpenStreetMap layers show mapped segments and facilities. Coverage depends on local contributions.',
-              'Двата отделни слоя показват нанесените в OpenStreetMap отсечки и здравни обекти. Покритието зависи от приноса на местната общност.'),
+            desc: text('Compare mapped cycleways with SofiaPlan’s 2020 proposals. OpenStreetMap also shows health facilities in a separate layer.',
+              'Сравнете нанесените велоалеи с предложенията на Софияплан от 2020 г. Отделен слой показва здравни обекти от OpenStreetMap.'),
           },
         ],
       },

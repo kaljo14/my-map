@@ -6,15 +6,6 @@ import { askingPrices } from './askingPrices'
 
 export const referenceEntries = [
   {
-    key: 'Neighborhoods',
-    en: 'Neighborhoods',
-    bg: 'Квартали',
-    icon: 'location_city',
-    color: '#7659bb',
-    review: '2027-03-24',
-    source: 'SofiaPlan · 2019',
-  },
-  {
     key: 'Population2026',
     en: 'Population 2026 · estimate',
     bg: 'Население 2026 · оценка',
@@ -49,6 +40,15 @@ export const referenceEntries = [
     color: '#087b58',
     review: '2027-01-19',
     source: 'OSM · 19.12.2026',
+  },
+  {
+    key: 'CyclingPlanned',
+    en: 'Planned cycleways',
+    bg: 'Планирани велосипедни алеи',
+    icon: 'pedal_bike',
+    color: '#e78308',
+    review: '2027-03-30',
+    source: 'SofiaPlan · 17.02.2020',
   },
   {
     key: 'HealthFacilities',
@@ -104,6 +104,7 @@ export const withdrawn = new Set([
   'HealthServiceConcentration',
   'Income',
   'MetroCatchments',
+  'Neighborhoods',
   'PedestrianSyntax',
   'PopulationPotential',
   'PropertyPrices',
@@ -117,7 +118,6 @@ export const withdrawn = new Set([
   'BusLinesAlt',
   'CyclingNetwork',
   'CyclingNetworkAlt',
-  'CyclingPlanned',
   'MetroAccess1200m',
   'MetroAccess800m',
   'TramLines',

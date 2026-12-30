@@ -131,13 +131,7 @@ async function checkCensus(t, business) {
   }
   const scope = effectScope()
   t.after(() => scope.stop())
-  const state = scope.run(() =>
-    useReferenceLayers(
-      shallowRef(map),
-      () => [],
-      () => true,
-    ),
-  )
+  const state = scope.run(() => useReferenceLayers(shallowRef(map)))
   state.age.value = 'adultPct'
   state.threshold.value = 5000
   await nextTick()

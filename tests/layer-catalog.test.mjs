@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { effectScope, nextTick, shallowRef } from 'vue'
+import { createExpression } from '@maplibre/maplibre-gl-style-spec'
 import { createServer } from 'vite'
 
 register('./source-loader.mjs', import.meta.url)
@@ -85,7 +86,7 @@ const supported = [
   'ParkingPlans',
   'TransitStops',
   'OsmPois',
-  'Neighborhoods',
+  'CyclingPlanned',
   'RailwayStations',
 ]
 
@@ -139,7 +140,7 @@ test('all 60 original keys are accounted for and replacement layers require opt-
   assert.deepEqual([...parseLayerLink('Census2021').requested], ['Census2021'])
 })
 
-test('population editions share the threshold and only one shaded statistic is visible', { timeout: 10000 }, async (t) => {
+async function referenceMap(t) {
   const vite = await createServer({
     root: fileURLToPath(new URL('../', import.meta.url)),
     configFile: false,
@@ -161,7 +162,8 @@ test('population editions share the threshold and only one shaded statistic is v
     getSource: (id) => sources.get(id),
     addSource: (id, source) => sources.set(id, source),
     getLayer: (id) => mounted.get(id),
-    addLayer(layer) {
+    addLayer(layer, before) {
+      layer.before = before
       mounted.set(layer.id, layer)
       layerLoaded?.()
     },
@@ -172,12 +174,21 @@ test('population editions share the threshold and only one shaded statistic is v
   }
   const scope = effectScope()
   t.after(() => scope.stop())
-  const state = scope.run(() => useReferenceLayers(shallowRef(map), () => [], () => true))
+  const state = scope.run(() => useReferenceLayers(shallowRef(map)))
+  const enable = async (key) => {
+    const loaded = new Promise((resolve) => { layerLoaded = resolve })
+    state.toggle(key)
+    await loaded
+    return mounted.get('context-' + key)
+  }
+  return { state, enable, mounted, sources, filters, askingPrices, vite }
+}
+
+test('population editions share the threshold and only one shaded statistic is visible', { timeout: 10000 }, async (t) => {
+  const { state, enable, mounted, sources, filters, askingPrices } = await referenceMap(t)
   assert.equal(state.enabled.Population2026, false)
   askingPrices.visible = true
-  const loaded = new Promise((resolve) => { layerLoaded = resolve })
-  state.toggle('Population2026')
-  await loaded
+  await enable('Population2026')
   const id = 'context-Population2026'
   assert.equal(askingPrices.visible, false)
   assert.equal(mounted.get(id).type, 'fill')
@@ -198,6 +209,79 @@ test('population editions share the threshold and only one shaded statistic is v
   askingPrices.visible = true
   await nextTick()
   assert.equal(mounted.get('context-Census2021').visibility, 'none')
+})
+
+test('planned cycleways have an independent dashed line and wide click target above mapped cycleways', { timeout: 10000 }, async (t) => {
+  const { enable, state, mounted, sources } = await referenceMap(t)
+  assert.equal('Neighborhoods' in state.enabled, false)
+  assert.equal(state.enabled.CyclingPlanned, false)
+  const planned = await enable('CyclingPlanned')
+  const current = await enable('Cycleways')
+  assert.equal(current.before, planned.id)
+  assert.equal(planned.type, 'line')
+  assert.ok(planned.paint['line-dasharray'])
+  assert.notEqual(planned.paint['line-color'], current.paint['line-color'])
+  const target = mounted.get(planned.id + '-labels')
+  assert.ok(target.paint['line-width'] > planned.paint['line-width'])
+  assert.equal(sources.get(planned.id).data.features.length, 51)
+  state.toggle('CyclingPlanned')
+  assert.equal(planned.visibility, 'none')
+  assert.equal(target.visibility, 'none')
+  assert.equal(current.visibility, 'visible')
+})
+
+test('railway circles grow modestly with traffic and distinguish missing counts', { timeout: 10000 }, async (t) => {
+  const { enable, sources, mounted, state } = await referenceMap(t)
+  const stations = await enable('RailwayStations')
+  const records = sources.get(stations.id).data.features.map(f => f.properties)
+  const known = records
+    .filter(p => p.passengers != null)
+    .sort((a, b) => a.passengers - b.passengers)
+  const unknown = records.find(p => p.passengers == null)
+  const paint = key => {
+    const expression = createExpression(stations.paint[key], 'layers[0].paint.' + key)
+    assert.equal(expression.result, 'success')
+    return properties => expression.value.evaluate({ zoom: 13 }, { type: 1, properties })
+  }
+  const radius = paint('circle-radius')
+  const color = paint('circle-color')
+  const sizes = known.map(radius)
+  const middle = sizes[Math.floor(sizes.length / 2)]
+  assert.deepEqual(sizes, [...sizes].sort((a, b) => a - b))
+  assert.ok(sizes[0] >= 4 && sizes[0] <= 5 && sizes.at(-1) <= 10)
+  assert.ok(sizes[0] < middle && middle < sizes.at(-1))
+  assert.ok(radius(unknown) > 0)
+  assert.notDeepEqual(color(unknown), color(known[0]))
+  const hit = mounted.get(stations.id + '-hit')
+  assert.ok(hit.paint['circle-radius'] >= sizes.at(-1))
+  assert.equal(hit.paint['circle-opacity'], 0)
+  state.toggle('RailwayStations')
+  assert.equal(hit.visibility, 'none')
+  assert.equal((await enable('HealthFacilities')).paint['circle-radius'], 6)
+})
+
+test('station labels show dated passenger counts in both languages and preserve unknowns', { timeout: 10000 }, async (t) => {
+  const { enable, mounted, sources, vite } = await referenceMap(t)
+  const { lang } = await vite.ssrLoadModule('/src/language.ts')
+  const stations = await enable('RailwayStations')
+  const layer = mounted.get(stations.id + '-labels')
+  const records = sources.get(stations.id).data.features.map(f => f.properties)
+  const vladaya = records.find(p => p.name === 'гара Владая')
+  const central = records.find(p => p.name === 'Централна гара София')
+  const unknown = records.find(p => p.name === 'гара Световрачене')
+  for (const language of ['bg', 'en']) {
+    lang.value = language
+    await nextTick()
+    const label = createExpression(
+      layer['text-field'] ?? layer.layout['text-field'],
+      'layers[1].layout.text-field',
+    )
+    assert.equal(label.result, 'success')
+    const render = properties => label.value.evaluate({ zoom: 14 }, { type: 1, properties })
+    assert.match(render(central), language === 'bg' ? /4\s470\s278 пътници · 2019/ : /4,470,278 passengers · 2019/)
+    assert.match(render(vladaya), /17[\s,]467 .*2016/)
+    assert.equal(render(unknown), unknown.name)
+  }
 })
 
 test('one click opens one highest priority feature and allows an alternative, tools take precedence', async () => {
@@ -246,10 +330,11 @@ test('one click opens one highest priority feature and allows an alternative, to
   }
 })
 
-test('reviewed context editions contain inspectable features and omit passenger estimates', () => {
+test('reviewed context editions contain inspectable features and dated railway counts', () => {
   for (const [file, count, type] of [
     ['rail', 25, 'Point'],
     ['cycleways', 678, 'LineString'],
+    ['cycling-planned', 51, 'MultiLineString'],
     ['health', 1450, 'Point'],
   ]) {
     const { features } = JSON.parse(
@@ -258,13 +343,28 @@ test('reviewed context editions contain inspectable features and omit passenger 
       ),
     )
     assert.equal(features.length, count)
+    if (file === 'rail') {
+      assert.equal(features.filter(f => f.properties.passengerYear === 2019).length, 15)
+      assert.equal(features.filter(f => f.properties.passengerYear === 2016).length, 4)
+      assert.equal(features.filter(f => !('passengers' in f.properties)).length, 6)
+    }
     for (const { properties: p, geometry: g } of features) {
       assert.equal(g.type, type)
-      for (const [x, y] of type === 'Point' ? [g.coordinates] : g.coordinates)
+      const points = type === 'Point' ? [g.coordinates] : type === 'MultiLineString' ? g.coordinates.flat() : g.coordinates
+      for (const [x, y] of points)
         assert.ok(x > 22.8 && x < 24 && y > 42.2 && y < 43.2)
       if (file === 'rail') {
         assert.ok(p.name && p.train)
-        assert.deepEqual(Object.keys(p).sort(), ['name', 'train'])
+        if ('passengers' in p) {
+          assert.ok([2016, 2019].includes(p.passengerYear))
+          assert.ok([p.arrivals, p.departures].every(n => Number.isInteger(n) && n >= 0))
+          assert.equal(p.passengers, p.arrivals + p.departures)
+        } else {
+          assert.deepEqual(Object.keys(p).sort(), ['name', 'train'])
+        }
+      } else if (file === 'cycling-planned') {
+        assert.ok(p.metres > 0 && g.coordinates.every(part => part.length >= 2))
+        assert.equal(typeof p.name, 'string')
       } else {
         assert.match(p.osm, /^(node|way)\/\d+$/)
         if (file === 'health') assert.ok(p.kind && p.name)
