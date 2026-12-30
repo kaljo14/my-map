@@ -1,8 +1,10 @@
 import { reactive, shallowRef, type Ref } from 'vue'
 import { fetchMarketPage, key } from '@/api/monitor'
 import type { AddressOffer, RentPoint } from '@/api/adresLocations'
+import { businessSelector } from '@/businessSelector'
+import { isCommercialOffer } from './commercialListings'
 
-type Listing = Pick<AddressOffer, 'source' | 'offer_id'>
+type Listing = Pick<AddressOffer, 'source' | 'offer_id' | 'property_type'>
 
 export function useOfferHistories(sale: Ref<boolean>, onError?: (error: unknown) => void, oblast?: Ref<boolean>) {
   const offerHistories = shallowRef(new Map<string, RentPoint[]>())
@@ -20,6 +22,7 @@ export function useOfferHistories(sale: Ref<boolean>, onError?: (error: unknown)
   }
 
   async function loadHistory(offer: Listing) {
+    if (businessSelector && !isCommercialOffer(offer)) return
     const id = key(offer)
     if (offerHistories.value.has(id) || historyLoading.has(id)) return
     const controller = new AbortController()
@@ -33,7 +36,8 @@ export function useOfferHistories(sale: Ref<boolean>, onError?: (error: unknown)
       }), controller.signal)
       if (historyLoading.get(id) !== controller) return
       const ad = next.offers.find(o => key(o) === id)
-      if (!ad || controller.signal.aborted) throw Error('Listing history unavailable')
+      if (!ad || controller.signal.aborted || (businessSelector && !isCommercialOffer(ad, offer.property_type)))
+        throw Error('Listing history unavailable')
       offerHistories.value = new Map(offerHistories.value).set(id, ad.history ?? [])
     } catch (error) {
       if (historyLoading.get(id) === controller) {

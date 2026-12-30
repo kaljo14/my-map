@@ -3,9 +3,11 @@ import http from '@/api/httpClient'
 import { fetchMarketPage, type MarketPage } from '@/api/monitor'
 import { portals } from '@/api/monitorLink'
 import { tr } from '@/language'
+import { businessSelector } from '@/businessSelector'
+import { isCommercialOffer } from '@/composables/commercialListings'
 import { hourLabel, sofiaDate } from '@/composables/surfaceService'
 import { inSofia, nearbyCategories, type NearbyRow } from '../monitor/shopSite'
-import type { SiteRow } from './site'
+import { visibleSite, type SiteRow } from './site'
 
 interface Layer {
   source: string
@@ -64,7 +66,7 @@ export function pinRequest(rows: SiteRow[]) {
   const pins: number[][] = []
   for (const { data } of rows) {
     const p = data.location.point
-    if (!p || !inSofia(p)) return
+    if (!p || !inSofia(p) || !visibleSite(data)) return
     pins.push([p.lng, p.lat])
   }
   return { view: 'site-analysis', pins: JSON.stringify(pins) }
@@ -147,6 +149,7 @@ function rentalKey(key: string) {
   }
 }
 export function rentalOptions(row: SiteRow) {
+  if (!visibleSite(row.data)) return []
   return row.data.sources
     .filter((s) => s.kind === 'rent' && rentalKey(s.key))
     .map((s) => ({ value: s.key, label: s.label || s.key }))
@@ -174,6 +177,7 @@ export async function fetchRates(keys: string[], signal: AbortSignal, fetchPage 
         const c = page.comparison
         if (
           c?.category !== 'Shop' ||
+          (businessSelector && !page.offers.every((peer) => isCommercialOffer(peer, 'Shop'))) ||
           !Number.isFinite(c.rate) ||
           c.rate <= 0 ||
           !Number.isFinite(c.area) ||

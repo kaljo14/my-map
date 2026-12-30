@@ -1,4 +1,5 @@
 import { reactive, toRef, computed } from 'vue';
+import { businessSelector } from '@/businessSelector';
 import { usePlaces } from './usePlaces';
 import { usePolygonFilter } from './usePolygonFilter';
 
@@ -17,7 +18,7 @@ export const PLACE_TYPES: PlaceTypeConfig[] = [
     { category: 'carwash',       emoji: 'directions_car',  labelKey: 'showCarwashes',      markerClass: 'carwash-marker',    clusterColor: '#4db89e' },
 ];
 
-export function usePlacesManager(types: PlaceTypeConfig[] = PLACE_TYPES) {
+export function usePlacesManager(types: PlaceTypeConfig[] = PLACE_TYPES, business = businessSelector) {
     const polygonFilter = usePolygonFilter();
     const { activePolygon, isInsideActivePolygon } = polygonFilter;
 
@@ -34,11 +35,11 @@ export function usePlacesManager(types: PlaceTypeConfig[] = PLACE_TYPES) {
         const inst = reactive({
             config,
             places: places.places,
-            isLoading: places.isLoading,
+            isLoading: business && places.isLoading,
             error: places.error,
             visible: false,
             filteredPlaces: polygonFilteredPlaces,
-            fetchPlaces: places.fetchPlaces,
+            fetchPlaces: business ? places.fetchPlaces : async () => {},
             filters: places.filters,
             availableServices: places.availableServices,
             selectedByUser: false,
@@ -56,6 +57,7 @@ export function usePlacesManager(types: PlaceTypeConfig[] = PLACE_TYPES) {
     const fetchAll = () => Promise.all(instances.map(i => i.fetchPlaces()));
 
     const toggleVisible = (category: string) => {
+        if (!business) return;
         const inst = instances.find(i => i.config.category === category);
         if (!inst) return;
         inst.visible = !inst.visible;
@@ -71,7 +73,7 @@ export function usePlacesManager(types: PlaceTypeConfig[] = PLACE_TYPES) {
         : toRef({ selectedTagFilters: [] as string[] }, 'selectedTagFilters');
 
     const toggleGroceryTagFilter = (tag: string) => {
-        if (!groceryInst) return;
+        if (!business || !groceryInst) return;
         groceryInst.selectedByUser = true;
         const current: string[] = groceryInst.selectedTagFilters;
         if (tag === 'all') {

@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, nextTick, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { tr } from '@/language'
+import { wording } from '@/composables/businessEvidence'
 import { isLoaded, isAuthenticated, userProfile } from '@/services/auth'
 import { localDay } from '@/api/monitor'
 import type { SavedSearch } from '../monitor/useReview'
 import { evidenceOptions, siteMap } from '../monitor/shopSite'
 import { fetchSites, IdentityError, localMode, saveSite, SiteError } from './siteStore'
-import { clone, freshSite, linkSource, revision, recurring, sameSource, stages, type Seed, type SiteRow } from './site'
+import { clone, freshSite, linkSource, revision, recurring, sameSource, stages, visibleSeed, type Seed, type SiteRow } from './site'
 import SiteEditor from './SiteEditor.vue'
 const SiteComparison = defineAsyncComponent(() => import('./SiteComparison.vue'))
 
@@ -82,6 +83,7 @@ function edit(id?: string) {
   void nextTick(() => dialog.value?.querySelector('input')?.focus())
 }
 async function open(seed: Seed = {}, id?: string) {
+  if (!visibleSeed(seed)) return
   close()
   saved.value = ''
   pending = seed
@@ -92,7 +94,7 @@ async function open(seed: Seed = {}, id?: string) {
   if (!seed.source || !rows.value.length || match) edit(match?.id ?? id)
 }
 async function submit() {
-  if (saving.value || !draft.value || editor.value?.checking) return
+  if (saving.value || !draft.value || editor.value?.checking || editor.value?.residential) return
   if (editor.value?.invalid) {
     error.value = 'Enter both coordinates in Sofia or remove the pin.'
     return
@@ -256,7 +258,7 @@ defineExpose({ open, saved })
           </fieldset>
           <footer class="bar">
             <p v-if="error" role="alert">{{ tr(error) }}</p>
-            <button type="submit" class="primary" :disabled="saving || editor?.checking">
+            <button type="submit" class="primary" :disabled="saving || editor?.checking || editor?.residential">
               {{ tr(saving ? 'Saving…' : 'Save site') }}
             </button>
             <button type="button" :disabled="saving" @click="close">{{ tr('Cancel') }}</button>
@@ -288,8 +290,8 @@ defineExpose({ open, saved })
       <button @click="failed = false">{{ tr('Close ×') }}</button>
     </div>
     <div v-if="saved" class="site-saved" role="status">
-      <RouterLink v-if="!visible" to="/monitor/watchlist">{{ tr('Saved to Watchlist') }} →</RouterLink>
-      <span v-else>{{ tr('Saved to Watchlist') }}</span> · {{ saved }}
+      <RouterLink v-if="!visible" to="/business/sites">{{ wording('Saved to retail sites', 'Запазено в търговски обекти') }} →</RouterLink>
+      <span v-else>{{ wording('Site saved', 'Обектът е запазен') }}</span> · {{ saved }}
       <button @click="saved = ''">{{ tr('Close ×') }}</button>
     </div>
   </Teleport>

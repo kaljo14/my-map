@@ -2,6 +2,7 @@ import { createRouter, createWebHistory, type RouteLocationNormalized } from 'vu
 import { shallowRef, watch } from 'vue'
 import LandingView from '../views/LandingView.vue'
 import auth from '../services/auth'
+import { businessRoutes, registerWorkspaceRoutes } from './business'
 import { monitorRoutes } from './monitor'
 
 const MapView = () => import('../views/MapView.vue')
@@ -21,12 +22,7 @@ const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
     { path: '/monitor/houses', redirect: '/monitor?market=sale&houses=all' },
-    {
-      path: '/retail/shops',
-      name: 'shop-finder',
-      component: () => import('../views/MonitorView.vue'),
-      meta: { requiresAuth: true },
-    },
+    ...businessRoutes,
     {
       path: '/',
       name: 'home',
@@ -51,6 +47,8 @@ const router = createRouter({
     }
   ]
 })
+
+registerWorkspaceRoutes(router)
 
 export const pendingRoute = shallowRef<RouteLocationNormalized>()
 export const initialRouteFailed = shallowRef(false)

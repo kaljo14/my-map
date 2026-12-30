@@ -1,4 +1,5 @@
-import { category } from '@/api/adresLocations'
+import { category, type AddressOffer } from '@/api/adresLocations'
+import type { Event, MarketPage } from '@/api/monitor'
 import { lang } from '@/language'
 
 // GeoPulse uses exact, case-sensitive category names after normalising portal
@@ -41,6 +42,7 @@ const labels = new Map<string, [string, string]>([
 ])
 
 const allKinds = [...labels.keys()]
+export const commercialTypesParam = JSON.stringify(allKinds)
 const commonKinds = ['Shop', 'Office', 'Заведение', 'Склад']
 
 // The server ORs these read-only search rules before counting, clustering
@@ -50,8 +52,43 @@ export const commercialSearches = JSON.stringify(
 )
 
 export function commercialKind(input: string): string {
+  if (typeof input !== 'string') return ''
   const kind = category({ property_type: input.trim() })
   return labels.has(kind) ? kind : ''
+}
+
+export function isCommercialOffer(
+  offer: Pick<AddressOffer, 'property_type'>,
+  kind = '',
+) {
+  const actual = commercialKind(offer.property_type ?? '')
+  return !!actual && (!kind || actual === commercialKind(kind))
+}
+
+// Activity is joined to today's card by portal ID. Older observations can
+// describe a previous use of that ID, including a different property type.
+export function isCommercialEvent(event: Event) {
+  return [event.before, event.after].every(
+    (row) =>
+      row?.property_type == null ||
+      (typeof row.property_type === 'string' &&
+        !!commercialKind(row.property_type)),
+  )
+}
+
+// The benchmark and its peers come from the subject ID independently of
+// inventory filters. Reject the entire benchmark if any contributor is wrong.
+export function isCommercialComparison(
+  subject: AddressOffer,
+  page: Pick<MarketPage, 'offers' | 'comparison'>,
+) {
+  const kind = commercialKind(subject.property_type ?? '')
+  if (!kind) return false
+  if (!page.comparison) return !page.offers.length
+  return (
+    commercialKind(page.comparison.category) === kind &&
+    page.offers.every((peer) => isCommercialOffer(peer, kind))
+  )
 }
 
 export function commercialLabel(kind: string): string {

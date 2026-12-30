@@ -1,3 +1,4 @@
+import { businessSelector } from '@/businessSelector'
 import { ref, watch, type Ref } from 'vue'
 import { accountId, userProfile } from '@/services/auth'
 import type { SearchFilters, MarketCursor } from '@/api/monitor'
@@ -52,7 +53,7 @@ export function useReview(market: Ref<PropertyMarket>) {
   const previous = ref(0)
   const pastIds = ref<Set<string>>()
   const visits = new Map<string, Pick<Preferences, 'last' | 'seenEvents'>>()
-  const suffix = () => '.' + market.value
+  const suffix = () => (businessSelector ? '.business.' : '.') + market.value
   const storageKey = () => accountId.value
     ? 'lonctus.monitor.v2.' + accountId.value + suffix()
     : import.meta.env?.VITE_LOCAL_GUEST === true ? 'lonctus.monitor.v1.guest' + suffix() : ''

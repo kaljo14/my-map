@@ -2,7 +2,7 @@
 
 30 December 2026 · [Layer index](layers.md) · [Access and population](access-grids.md) · [Trees, land use and heat](environment-layers.md)
 
-Open [Business selector](http://127.0.0.1:8888/map?retailPreview=1&market=rent&panel=listings) from the storefront in the map header. The selector opens Sofia commercial rentals across 28 eligible categories. Switch to sales or narrow the list by property type, district, budget and floor area. The mode stays active in this tab until you use **×**. Regular map links without the selector ignore the extra layers, census age options and service hour.
+Choose **Business** in the property monitor or map header to open [Business mode](http://127.0.0.1:8888/business?market=rent&panel=listings). The map starts with Sofia commercial rentals across 28 eligible categories. Switch to sales or narrow the list by property type, district, budget and floor area. **Listings**, **Activity**, **Saved sites** and **Find a shop** stay within the commercial workspace. Use **Exit business mode** to return to property mode. The URL determines the workspace, so a regular map link always ignores business layers, census age options and the service hour.
 
 Open **Location intelligence** from Listings or select **Layers**. Tap a feature and choose **Find properties in** the named district. Results use the district advertised by the portal and include properties without pins. If the district is uncertain, **Open commercial listings** lets you choose it yourself. Save individual properties as sites to compare the surroundings within 500 m of confirmed pins.
 
@@ -18,10 +18,10 @@ Search by layer name, or use the three groups below. Switches, filters and the v
 
 ## Example views on the local map
 
-* [School footprints and modelled primary school distance](http://127.0.0.1:8888/map?retailPreview=1&panel=layers&market=rent&layers=Destinations,PrimarySchools&geometry=areas&destination=school&lat=42.696&lng=23.321&zoom=13.7)
-* [Scheduled service at 08:00 and residents aged 65+](http://127.0.0.1:8888/map?retailPreview=1&panel=layers&market=rent&layers=TransitStops,Census2021&hour=8&age=seniorPct&lat=42.696&lng=23.321&zoom=14)
-* [Summer heat and historical park entrances](http://127.0.0.1:8888/map?retailPreview=1&panel=layers&market=rent&layers=SurfaceHeat,ParkGates&lat=42.696&lng=23.321&zoom=14)
-* [Reported pedestrian collisions and mapped crossings](http://127.0.0.1:8888/map?retailPreview=1&panel=layers&market=rent&layers=Crossings,CollisionHistory&collision=pedestrian&lat=42.696&lng=23.321&zoom=15)
+* [School footprints and modelled primary school distance](http://127.0.0.1:8888/business?panel=layers&market=rent&layers=Destinations,PrimarySchools&geometry=areas&destination=school&lat=42.696&lng=23.321&zoom=13.7)
+* [Scheduled service at 08:00 and residents aged 65+](http://127.0.0.1:8888/business?panel=layers&market=rent&layers=TransitStops,Census2021&hour=8&age=seniorPct&lat=42.696&lng=23.321&zoom=14)
+* [Summer heat and historical park entrances](http://127.0.0.1:8888/business?panel=layers&market=rent&layers=SurfaceHeat,ParkGates&lat=42.696&lng=23.321&zoom=14)
+* [Reported pedestrian collisions and mapped crossings](http://127.0.0.1:8888/business?panel=layers&market=rent&layers=Crossings,CollisionHistory&collision=pedestrian&lat=42.696&lng=23.321&zoom=15)
 
 The [catalogue](../src/composables/intelligence.ts) defines layer keys, allowable filters, dates and translations. The seven 100 m grids use EPSG:3035 and load only when selected. The browser builds visible Web Mercator tiles and identifies cells with the same inverse projection. Missing values are transparent. Zero residents also appear transparent and remain identifiable on tap. A missing download gives a retry control.
 

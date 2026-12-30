@@ -1,5 +1,7 @@
 import type { AddressOffer } from './adresLocations'
 import { fetchMarketPage, key } from './monitor'
+import { businessSelector } from '@/businessSelector'
+import { isCommercialOffer } from '@/composables/commercialListings'
 
 // A private bookmark is separate from the shared cadastral resolution.
 export function saleChoiceKey(account: string, offer: AddressOffer) {
@@ -19,11 +21,13 @@ export function saleChoice(offer: AddressOffer, raw: string | null) {
 }
 
 export async function saleReviewDetail(offer: AddressOffer, signal: AbortSignal) {
+  if (businessSelector && !isCommercialOffer(offer)) return
   const params = new URLSearchParams({
     cadastre: '1', offer_source: offer.source ?? 'address', offer: String(offer.offer_id),
   })
   const page = await fetchMarketPage(true, 'detail', params, signal)
   const ad = page.offers.find(o => key(o) === key(offer))
   if (!ad?.resolution?.version || !ad.resolution.fingerprint || ad.lifecycle !== 'active') return
+  if (businessSelector && !isCommercialOffer(ad, offer.property_type)) return
   return ad
 }

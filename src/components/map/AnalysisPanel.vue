@@ -2,7 +2,7 @@
   <div class="analysis-panel">
     <div v-show="tab === 'listings'" class="panel-scroll">
       <RetailListingsSection @intelligence="$emit('intelligence')" @save-offer="$emit('saveOffer',$event)" />
-      <SidebarSection v-if="isAuthenticated" :title="$t('analysis.settings.admin')" icon="admin_panel_settings">
+      <SidebarSection v-if="businessSelector && isAuthenticated" :title="$t('analysis.settings.admin')" icon="admin_panel_settings">
         <ToggleRow
           :label="$t('analysis.settings.addProperty')"
           variant="sidebar"
@@ -14,13 +14,14 @@
       </SidebarSection>
     </div>
     <div v-show="tab === 'layers'" class="panel-scroll">
-      <LayerBrowser :places="placeTypes" @toggle="$emit('togglePlaceType', $event)">
+      <LayerBrowser :places="businessSelector ? placeTypes : []" @toggle="$emit('togglePlaceType', $event)">
         <div v-if="businessSelector" class="intelligence-guide">
           <strong>{{ tr('Location intelligence') }}</strong>
           <p>{{ tr('Search by district or explore a layer and select a location.') }}</p>
         </div>
         <IntelligenceLayers v-if="businessSelector" />
         <DataLayersSection
+          v-if="businessSelector"
           :placeTypes="placeTypes"
           :enableClustering="enableClustering"
           :groceryTagFilters="groceryTagFilters"

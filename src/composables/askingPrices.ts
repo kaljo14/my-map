@@ -1,16 +1,23 @@
-import { reactive } from 'vue'
+import { computed, reactive, ref } from 'vue'
+import { businessPath, businessSelector } from '@/businessSelector'
 import type { Portal } from '@/api/adresLocations'
 import { minMapSample } from '@/components/monitor/neighborhoodAnalytics'
 
-export const priceKinds = [
+export const priceKinds = businessSelector ? ['Shop', 'Office'] : [
   '', 'Studio', '1-bedroom apartment', '2-bedroom apartment', '3-bedroom apartment',
   'Large apartment', 'Houses', 'Shop', 'Office',
 ]
 export const priceTerms = ['unknown', 'included', 'excluded']
+const selectedKind = ref(priceKinds[0]!)
 export const askingPrices = reactive({
   visible: false,
   sale: true,
-  kind: '',
+  // Keep the request, district popup and outgoing links in the same scope,
+  // even when a legacy map link restores an empty or residential kind.
+  kind: computed({
+    get: () => selectedKind.value,
+    set: (kind: string) => { selectedKind.value = priceKinds.includes(kind) ? kind : priceKinds[0]! },
+  }),
   vat: 'unknown',
   metric: 'median' as 'median' | 'count',
   focused: 0,
@@ -18,7 +25,7 @@ export const askingPrices = reactive({
 
 export function readAskingPrices(market: string, kind: string, vat: string, metric: string) {
   askingPrices.sale = market !== 'rent'
-  askingPrices.kind = priceKinds.includes(kind) ? kind : ''
+  askingPrices.kind = kind
   askingPrices.vat = priceTerms.includes(vat) ? vat : 'unknown'
   askingPrices.metric = metric === 'count' ? 'count' : 'median'
 }
@@ -64,5 +71,5 @@ export function offerHref(name: string, member: string) {
   const { sale, kind, vat } = askingPrices
   const p = new URLSearchParams({ district: name, vat, offer: member, market: sale ? 'sale' : 'rent' })
   if (kind) p.set('type', kind)
-  return '/monitor/inventory?' + p
+  return (businessSelector ? businessPath('inventory') : '/monitor/inventory') + '?' + p
 }

@@ -1,19 +1,21 @@
 import { register } from 'node:module'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { nextTick } from 'vue'
+import { setImmediate as flush } from 'node:timers/promises'
+import { effectScope, nextTick, reactive, ref, shallowRef } from 'vue'
 
 register('./source-loader.mjs', import.meta.url)
-// Exercise the same opt-in that the browser reads before loading the map.
-globalThis.window = {
-  location: { search: '?retailPreview=1' },
-  sessionStorage: { setItem() {} },
-}
+globalThis.window = { location: { pathname: '/business', search: '' } }
 const { businessSelector } = await import('../src/businessSelector.ts')
 delete globalThis.window
 
-const { commercialKind, commercialLabel, commercialSearches } =
-  await import('../src/composables/commercialListings.ts')
+const {
+  commercialKind,
+  commercialLabel,
+  commercialSearches,
+  commercialTypesParam,
+  isCommercialComparison,
+} = await import('../src/composables/commercialListings.ts')
 const { useAdresLocationsLayer } =
   await import('../src/composables/useAdresLocationsLayer.ts')
 const { default: http } = await import('../src/api/httpClient.ts')
@@ -27,6 +29,7 @@ const shop = {
   lng: 23.3,
 }
 const office = { ...shop, offer_id: 2, property_type: 'Offices' }
+const apartment = { ...shop, property_type: 'Тристаен апартамент' }
 function page(view, fields = {}) {
   return new Response(
     JSON.stringify({ version: 'test', offers: [], ...fields }),
@@ -80,6 +83,7 @@ test('business mode uses exact commercial categories with bilingual labels', () 
   assert.ok(rules.length <= 50)
   const names = new Set(rules.map((r) => r.type))
   assert.equal(names.size, rules.length)
+  assert.deepEqual(JSON.parse(commercialTypesParam), [...names])
   for (const kind of [
     'Shop',
     'Office',
@@ -245,10 +249,151 @@ test('a replaced or invalid response cannot leave unrelated pins or rows in the 
   await layer.toggleAdresLocations(map)
 })
 
+test('a stale card cannot open a residential building, history or price change', async (t) => {
+  const { saleReviewDetail } = await import('../src/api/saleChoice.ts')
+  let detail = apartment
+  const event = {
+    ...shop,
+    kind: 'price_changed',
+    before: { property_type: 'House' },
+    after: { property_type: 'Shop' },
+  }
+  const { map, layer, calls } = setup(t, (q) =>
+    q.view === 'detail'
+      ? page(q.view, {
+          offers: [
+            {
+              ...detail,
+              lifecycle: 'active',
+              history: [{ price_eur: 600 }],
+              resolution: { version: 'v', fingerprint: 'f' },
+            },
+          ],
+        })
+      : page(q.view, { offers: [shop], events: [event] }),
+  )
+  await layer.toggleAdresLocations(map, true)
+  layer.inspect(apartment)
+  layer.pickOffer(apartment)
+  assert.equal(layer.currentOffer.value, undefined)
+  assert.equal(layer.picked.value, undefined)
+  await layer.loadHistory({ source: shop.source, offer_id: shop.offer_id })
+  assert.equal(calls.length, 1)
+  await layer.loadExtra('activity')
+  assert.deepEqual(layer.changes.value, [])
+  const inspect = () => saleReviewDetail(shop, new AbortController().signal)
+  assert.equal(await inspect(), undefined)
+  await layer.loadHistory(shop)
+  assert.equal(layer.offerHistories.value.size, 0)
+  detail = { ...shop, property_type: 'Shop' }
+  layer.inspect(await inspect())
+  assert.equal(layer.currentOffer.value.property_type, 'Shop')
+  await layer.loadHistory(shop)
+  assert.equal(layer.offerHistories.value.get('address:1')[0].price_eur, 600)
+})
+
+test('legacy ad IDs, old saved results and incorrect detail responses cannot reveal homes', async (t) => {
+  const { useOfferSelection } =
+    await import('../src/components/monitor/useOfferSelection.ts')
+  const scope = effectScope()
+  t.after(() => scope.stop())
+  let detail = apartment
+  const event = {
+    ...shop,
+    id: 'old',
+    kind: 'price_changed',
+    before: { property_type: 'Къща' },
+  }
+  const { calls } = setup(t, (q) =>
+    page(q.view, { offers: [detail], events: [event] }),
+  )
+  const byKey = shallowRef(new Map([['address:1', apartment]]))
+  const market = ref('rent')
+  const s = scope.run(() =>
+    useOfferSelection({
+      byKey,
+      market,
+      data: shallowRef({ events: [event] }),
+      shopFinder: ref(false),
+      routeOffer: () => 'address:1',
+    }),
+  )
+  s.openBriefListing(apartment)
+  s.openEvent(event)
+  assert.equal(s.selected.value, '')
+  s.selected.value = 'address:1'
+  assert.equal(s.current.value, undefined)
+  await flush()
+  assert.equal(s.current.value, undefined)
+  assert.equal(s.selectedEvent.value, undefined)
+  assert.deepEqual(s.selectedEvents.value, [])
+  byKey.value = new Map([['address:1', shop]])
+  s.selected.value = 'address:1'
+  await flush()
+  assert.equal(s.current.value, undefined)
+  detail = office
+  s.selected.value = 'address:1'
+  await flush()
+  assert.equal(s.current.value, undefined)
+  detail = shop
+  s.selected.value = 'address:1'
+  s.eventId.value = event.id
+  await flush()
+  assert.deepEqual(s.current.value, shop)
+  assert.deepEqual(s.selectedEvents.value, [])
+  assert.equal(s.selectedEvent.value, undefined)
+  market.value = 'houses'
+  await flush()
+  assert.equal(s.current.value, undefined)
+  assert.equal(calls.length, 4)
+  assert.ok(calls.every(({ path }) => path === '/api/rental-offers'))
+})
+
+test('commercial comparisons verify the subject, benchmark category and every peer', () => {
+  const comparison = { category: 'Shop' }
+  const valid = {
+    offers: [shop, { ...shop, property_type: 'Shop' }],
+    comparison,
+  }
+  assert.equal(isCommercialComparison(shop, valid), true)
+  assert.equal(isCommercialComparison(apartment, valid), false)
+  assert.equal(
+    isCommercialComparison(shop, {
+      ...valid,
+      comparison: { category: 'Houses' },
+    }),
+    false,
+  )
+  for (const peer of [apartment, office, { ...shop, property_type: null }])
+    assert.equal(
+      isCommercialComparison(shop, { comparison, offers: [shop, peer] }),
+      false,
+    )
+})
+
+test('business asking prices stay scoped on initialization, restore and district links', async () => {
+  const { askingPrices, priceKinds, readAskingPrices, offerHref } =
+    await import('../src/composables/askingPrices.ts')
+  assert.deepEqual(priceKinds, ['Shop', 'Office'])
+  assert.equal(askingPrices.kind, 'Shop')
+  for (const kind of ['', 'Houses', 'Studio', 'Office']) {
+    readAskingPrices('rent', kind, 'unknown', 'count')
+    assert.equal(askingPrices.kind, kind === 'Office' ? 'Office' : 'Shop')
+    const url = new URL(
+      offerHref('Лозенец', 'address:1'),
+      'https://example.test',
+    )
+    assert.equal(url.pathname, '/business/listings')
+    assert.equal(url.searchParams.get('type'), askingPrices.kind)
+    assert.equal(url.searchParams.get('offer'), 'address:1')
+  }
+  askingPrices.kind = 'Apartment'
+  assert.equal(askingPrices.kind, 'Shop')
+})
+
 test('business map links restore a city search before the first request and keep visible filters', async (t) => {
-  const { effectScope, reactive, shallowRef } = await import('vue')
   const route = reactive({
-    name: 'map',
+    name: 'business',
     query: {
       retailPreview: '1',
       region: 'oblast',
@@ -298,7 +443,7 @@ test('business map links restore a city search before the first request and keep
     assert.equal(calls[0].q.district, 'Лозенец')
     assert.equal(calls[0].q.region, undefined)
     assert.equal(calls[0].q.settlement, undefined)
-    assert.equal(route.query.retailPreview, '1')
+    assert.equal(route.query.retailPreview, undefined)
     assert.equal(route.query.market, 'rent')
     assert.equal(route.query.type, 'Office')
     assert.equal(String(route.query.max_area), '120')

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { businessSelector } from '@/businessSelector'
 import { computed, ref, shallowRef } from 'vue'
 import { lang, tr } from '@/language'
 import type { AddressOffer } from '@/api/adresLocations'
@@ -53,7 +54,7 @@ function metres(m: number) {
         <small v-else>{{ failed ? tr('Metro plans unavailable. Toggle to retry.') : tr('Loading…') }}</small>
       </section>
       <small>{{ tr('Straight-line estimates from the pin. Planned locations and dates may change.') }}</small>
-      <a :href="'/map?panel=layers&market=off&layers=MetroVector,MetroStops,MetroPlans&metroPeriod=all&lat=' + point.lat + '&lng=' + point.lng + '&zoom=12'"
+      <a :href="(businessSelector ? '/business' : '/map') + '?panel=layers&market=off&layers=MetroVector,MetroStops,MetroPlans&metroPeriod=all&lat=' + point.lat + '&lng=' + point.lng + '&zoom=12'"
          target="_blank" rel="noopener">{{ tr('View metro plans') }} ↗</a>
     </template>
   </details>

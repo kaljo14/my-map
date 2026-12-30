@@ -1,4 +1,6 @@
 import { lang } from '@/language'
+import { businessSelector } from '@/businessSelector'
+import type { ExpressionSpecification } from 'maplibre-gl'
 import { wording } from './businessEvidence'
 
 // The table is versioned to keep a cached tile and its evidence date together.
@@ -19,6 +21,37 @@ export const poiCategories = {
   other: ['Other', 'Други'],
 } as const
 export type PoiCategory = keyof typeof poiCategories
+
+// The Sofia extract groups car washes under Other, hotels under Culture and
+// gyms under Leisure. Restrict mixed categories by the actual source tags.
+const communityCategories: PoiCategory[] = ['education', 'health', 'culture', 'leisure', 'other']
+
+export function visiblePoiCategory(key: string, business = businessSelector): key is PoiCategory {
+  return Object.hasOwn(poiCategories, key) && (business || communityCategories.includes(key as PoiCategory))
+}
+
+export const communityPoiFilter: ExpressionSpecification = [
+  'all',
+  ['in', ['get', 'category'], ['literal', communityCategories]],
+  ['==', ['coalesce', ['get', 'shop'], ''], ''],
+  ['any',
+    ['==', ['get', 'category'], 'health'],
+    ['in', ['get', 'amenity'], ['literal', [
+      'school', 'university', 'college', 'library', 'kindergarten', 'childcare', 'faculty',
+      'arts_centre', 'auditorium', 'community_centre', 'theatre', 'stage', 'recreation_ground',
+      'bench', 'bicycle_parking', 'charging_station', 'clock', 'courthouse', 'drinking_water',
+      'fire_station', 'fountain', 'parking', 'parking_entrance', 'parking_space', 'place_of_worship',
+      'police', 'recycling', 'shelter', 'social_facility', 'taxi', 'ticket_validator', 'toilets',
+      'townhall', 'waste_basket', 'waste_disposal',
+    ]]],
+    ['in', ['get', 'tourism'], ['literal', [
+      'artwork', 'information', 'museum', 'picnic_site', 'viewpoint',
+    ]]],
+    ['in', ['get', 'leisure'], ['literal', [
+      'dog_park', 'fitness_station', 'garden', 'park', 'picnic_table', 'pitch', 'playground',
+    ]]],
+  ],
+]
 
 export function poiCategory(key: string) {
   const labels = Object.hasOwn(poiCategories, key) ? poiCategories[key as PoiCategory] : poiCategories.other

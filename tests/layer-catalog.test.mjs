@@ -90,12 +90,20 @@ const supported = [
 ]
 
 test('all 60 original keys are accounted for and replacement layers require opt-in', () => {
-  const available = layers({
+  const store = {
     parking: {},
     transitStops: {},
     reference: { entries: referenceEntries },
     metroPlans: {},
-  }).map(([name]) => name)
+  }
+  const available = layers(store, false).map(([name]) => name)
+  const commercial = layers(store, true).map(([name]) => name)
+  for (const key of ['ManualRetail', 'Destinations', 'TreeCover']) {
+    assert.equal(available.includes(key), false)
+    assert.equal(commercial.includes(key), true)
+    assert.equal(parseLayerLink(key, false).requested.has(key), false)
+    assert.equal(parseLayerLink(key, true).requested.has(key), true)
+  }
   assert.equal(original.length, 60)
   assert.equal(withdrawn.size, 49)
   assert.deepEqual(new Set([...supported, ...withdrawn]), new Set(original))
@@ -116,7 +124,6 @@ test('all 60 original keys are accounted for and replacement layers require opt-
     'SurfaceLines',
     'Cycleways',
     'HealthFacilities',
-    'ManualRetail',
     'Census2021',
     'Population2026',
   ]) {

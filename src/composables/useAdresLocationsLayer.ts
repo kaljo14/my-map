@@ -1,6 +1,6 @@
 import { offerHit } from './mapHits'
 import { businessSelector } from '@/businessSelector'
-import { commercialKind, commercialKinds, commercialSearches } from './commercialListings'
+import { commercialKind, commercialKinds, commercialSearches, isCommercialOffer } from './commercialListings'
 import { pickingBuilding } from './buildingPicker';
 import { computed, reactive, ref, shallowRef, watch } from 'vue';
 import type { ExpressionSpecification, GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
@@ -102,10 +102,12 @@ export function useAdresLocationsLayer() {
     const inventoryCount = computed(() => snapshot.value?.active ?? 0);
     const matchInventory = computed(() => [...all.value, ...(extra.value['no-pin']?.offers ?? [])]);
     const request = shallowRef<{source?:Portal; id:number; candidate?:string; saleOffer?:AddressOffer}>();
+    const selectedKind = computed(() => businessSelector ? commercialKind(filters.kind) : filters.kind);
+    const inScope = (offer: AddressOffer) => !businessSelector || isCommercialOffer(offer, selectedKind.value);
     const currentOffer = computed(() => showAdresLocations.value && request.value
         ? request.value.saleOffer ?? filtered.value.find(o=>o.offer_id===request.value!.id && o.source===request.value!.source) : undefined);
     function inspect(offer?:AddressOffer, candidate?:string) {
-        request.value = offer ? {source:offer.source, id:offer.offer_id, candidate, saleOffer:sale.value ? offer : undefined} : undefined;
+        request.value = offer && inScope(offer) ? {source:offer.source, id:offer.offer_id, candidate, saleOffer:sale.value ? offer : undefined} : undefined;
     }
     const observedAt = ref<string | null>(null);
     const failed = ref(false);
@@ -159,6 +161,7 @@ export function useAdresLocationsLayer() {
     }
 
     function pickOffer(offer: AdresLocation) {
+        if (!inScope(offer)) return;
         const id = groupId(offer);
         picked.value = {
             center: [offer.lng, offer.lat],
@@ -353,7 +356,7 @@ export function useAdresLocationsLayer() {
     });
 
     function queryFilters() {
-        const kind = businessSelector ? commercialKind(filters.kind) : filters.kind;
+        const kind = selectedKind.value;
         const params = marketFilters({
             ...defaults(), source: filters.source, type: kind, district: oblast.value ? '' : filters.district,
             max: String(filters.maxRent), min: String(filters.minArea),
@@ -369,12 +372,7 @@ export function useAdresLocationsLayer() {
     }
 
     function checkScope(page: MarketPage) {
-        if (!businessSelector) return;
-        const kind = commercialKind(filters.kind);
-        if (page.offers.some(offer => {
-            const actual = commercialKind(offer.property_type ?? '');
-            return !actual || (kind && actual !== kind);
-        })) throw Error('Unexpected non-matching commercial listing');
+        if (businessSelector && !page.offers.every(inScope)) throw Error('Unexpected non-matching commercial listing');
     }
 
     async function refresh(map: MapLibreMap | null, force = false) {

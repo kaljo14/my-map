@@ -1,5 +1,15 @@
 <template>
-  <div class="area-panel">
+  <div v-if="!businessSelector" class="area-panel area-filter">
+    <PanelHeader icon="hexagon" :title="tr('Area selected')" :close-title="tr('Clear Selection')" @close="$emit('clear')" />
+    <p class="coverage">{{ wording(
+      'This selection only filters the OSM POIs layer. Property listings are unchanged.',
+      'Изборът филтрира само слоя „Обекти от OSM“. Обявите за имоти остават непроменени.',
+    ) }}</p>
+    <button v-if="!store.osmPois.showOsmPois" class="show-amenities" @click="store.toggleOsmPois()">
+      {{ wording('Show local amenities', 'Покажи обектите в зоната') }}
+    </button>
+  </div>
+  <div v-else class="area-panel">
     <PanelHeader icon="hexagon" :title="tr('Area Analysis')" :close-title="tr('Clear Selection')" @close="$emit('clear')" />
 
     <p class="coverage">{{ wording('Visible businesses in this area, including active filters. OSM points are separate. Saved ratings have no date.',
@@ -39,6 +49,8 @@
 </template>
 
 <script setup lang="ts">
+import { businessSelector } from '@/businessSelector'
+import { useLayerStore } from '@/stores/layerStore'
 import { tr } from '@/language'
 import { businessLabel, combinedRating, wording } from '@/composables/businessEvidence'
 import { computed } from 'vue';
@@ -67,6 +79,7 @@ defineEmits<{
   (e: 'clear'): void;
 }>();
 
+const store = useLayerStore();
 const loading = computed(() => props.stats.filter(s => s.loading).map(s => businessLabel(s.category)));
 const failed = computed(() => props.stats.filter(s => s.error).map(s => businessLabel(s.category)));
 const complete = computed(() => !loading.value.length && !failed.value.length);
@@ -93,6 +106,8 @@ const overallAvgRating = computed(() => combinedRating(categoriesWithData.value)
   overflow: hidden;
 }
 
+.area-filter { height: fit-content; }
+.show-amenities { color: #ffbc98; background: none; border: 0; min-height: 44px; cursor: pointer; }
 .coverage { font-size: 12px; color: #d3cdc6; margin: 0; padding: 8px 12px; line-height: 1.4; }
 @media (max-width: 720px) {
   .area-panel { top: auto; max-height: 45%; bottom: 60px; right: 8px; width: calc(100% - 16px); }

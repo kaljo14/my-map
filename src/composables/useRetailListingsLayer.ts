@@ -1,8 +1,9 @@
-import { retailPreview } from '@/retailPreview'
+import { businessSelector } from '@/businessSelector'
 import { tr } from '@/language'
 import { pickingBuilding } from './buildingPicker';
 import { ref, getCurrentScope, onScopeDispose } from 'vue';
 import { offerHit } from './mapHits';
+import { visibleRetailListing } from './retailScope'
 import { hasCoordinates, needsReview, observationDate, wording, webLink } from './businessEvidence';
 import * as maplibregl from 'maplibre-gl';
 import { type Map as MapLibreMap } from 'maplibre-gl';
@@ -11,7 +12,7 @@ import RetailListingsAPI, { type RetailListing } from '@/api/retailListings';
 const TEAL = '#0d9488';
 const TEAL_TRANSLUCENT = 'rgba(13, 148, 136, 0.35)';
 
-export function useRetailListingsLayer() {
+export function useRetailListingsLayer(business = businessSelector) {
     const showRetailListings = ref(false);
     const siteRequest = ref<RetailListing>();
     const listings = ref<RetailListing[]>([]);
@@ -85,7 +86,7 @@ export function useRetailListingsLayer() {
         }
         link(item.listing_url, tr('View listing') + ' ↗');
         link(item.google_maps_url, 'Google Maps ↗');
-        if (!retailPreview) return box;
+        if (!business) return box;
         const button = document.createElement('button');
         button.type = 'button';
         button.style.cssText = 'background:#0d746d;color:white;border:0;border-radius:6px;padding:8px 12px;cursor:pointer;margin-top:8px';
@@ -168,7 +169,7 @@ export function useRetailListingsLayer() {
     }
 
     const refresh = async (map: MapLibreMap | null) => {
-        if (!map || !showRetailListings.value) return;
+        if (!business || !map || !showRetailListings.value) return;
         const generation = ++request;
         loading.value = true;
         failed.value = false;
@@ -178,7 +179,7 @@ export function useRetailListingsLayer() {
         try {
             const rows = await RetailListingsAPI.getListings();
             if (request !== generation) return;
-            listings.value = rows.filter(hasCoordinates);
+            listings.value = rows.filter(item => hasCoordinates(item) && visibleRetailListing(item, business));
             ensureLayers(map);
             visible(map, true);
         } catch {
@@ -189,7 +190,7 @@ export function useRetailListingsLayer() {
     };
 
     const toggleRetailListings = async (map: MapLibreMap | null) => {
-        if (!map) return;
+        if (!business || !map) return;
         showRetailListings.value = !showRetailListings.value;
         if (showRetailListings.value) return refresh(map);
         request++;

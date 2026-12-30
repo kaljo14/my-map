@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { tr } from '@/language'
+import { businessSelector } from '@/businessSelector'
 import { wording } from '@/composables/businessEvidence'
 import { useLayerStore } from '@/stores/layerStore'
 
@@ -12,6 +13,7 @@ function filter(event: Event) {
 <template>
   <section class="poi-status">
     <p>{{ poi.coverage }} · © OpenStreetMap contributors</p>
+    <p v-if="!businessSelector">{{ wording('Local amenities and public facilities only.', 'Само местни удобства и обществени обекти.') }}</p>
     <label>
       {{ wording('Point category', 'Вид обект') }}
       <select :value="poi.activeCategoryFilter ?? ''" @change="filter">

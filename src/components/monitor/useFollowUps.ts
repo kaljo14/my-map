@@ -1,3 +1,4 @@
+import { businessSelector } from '@/businessSelector'
 import { computed, onScopeDispose, ref, shallowRef, watch, type Ref } from 'vue'
 import { accountId } from '@/services/auth'
 import { category, type AddressOffer, type Portal } from '@/api/adresLocations'
@@ -33,7 +34,7 @@ function valid(item: FollowUp) {
 export function useFollowUps(market: Ref<PropertyMarket>) {
   // Keep the original boolean keys for existing city follow-ups.
   const storageKey = computed(() => 'lonctus.follow-ups.v1.' + JSON.stringify([
-    accountId.value, market.value === 'houses' ? 'houses' : market.value === 'sale',
+    accountId.value, ...(businessSelector ? ['business'] : []), market.value === 'houses' ? 'houses' : market.value === 'sale',
   ]))
   const items = shallowRef<FollowUp[]>([])
   const failed = ref(false)

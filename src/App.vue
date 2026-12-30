@@ -11,7 +11,7 @@ provide(mapSettledKey, mapSettled)
 
 const routeLoading = computed(() => {
   const current = router.currentRoute.value
-  return !current.matched.length || (current.name === 'map' && !mapSettled.value)
+  return !current.matched.length || ((current.name === 'map' || current.name === 'business') && !mapSettled.value)
     || (!!pendingRoute.value && pendingRoute.value.name !== current.name)
 })
 
@@ -23,7 +23,7 @@ watch([routeLoading, initialRouteFailed], ([loading, failed]) => {
   const visible = loading && !failed
   if (visible && status) {
     const target = pendingRoute.value ?? router.currentRoute.value
-    status.textContent = t(target.name === 'map' ? 'loading.map' : 'loading.app')
+    status.textContent = t(target.name === 'map' || target.name === 'business' ? 'loading.map' : 'loading.app')
   }
   screen?.classList.toggle('is-hidden', !visible)
   screen?.setAttribute('aria-hidden', String(!visible))

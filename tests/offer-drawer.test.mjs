@@ -6,7 +6,7 @@ import { createServer } from 'vite'
 import { createSSRApp } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 
-test('a regional house opens its sale price history, portal and gallery without city lookups', async t => {
+async function drawerServer(t) {
   const vite = await createServer({
     root: fileURLToPath(new URL('../', import.meta.url)),
     configFile: false, plugins: [vue()],
@@ -15,6 +15,11 @@ test('a regional house opens its sale price history, portal and gallery without 
     optimizeDeps: { noDiscovery: true },
   })
   t.after(() => vite.close())
+  return vite
+}
+
+test('a regional house opens its sale price history, portal and gallery without city lookups', async t => {
+  const vite = await drawerServer(t)
   const { default: Drawer } = await vite.ssrLoadModule('/src/components/monitor/OfferDrawer.vue')
   const { default: http } = await vite.ssrLoadModule('/src/api/httpClient.ts')
   const { sofiaDate } = await vite.ssrLoadModule('/src/api/adresLocations.ts')
@@ -60,4 +65,40 @@ test('a regional house opens its sale price history, portal and gallery without 
   assert.match(approximate, /Само населено място/)
   assert.match(approximate, /Покажи на картата/)
   assert.doesNotMatch(await withoutPin(null), /Покажи на картата/)
+})
+
+test('the business drawer renders only verified commercial cards, matches and activity', async t => {
+  const vite = await drawerServer(t)
+  globalThis.window = { location: { pathname: '/business/listings', search: '' } }
+  try {
+    const { businessSelector } = await vite.ssrLoadModule('/src/businessSelector.ts')
+    assert.equal(businessSelector, true)
+  } finally {
+    delete globalThis.window
+  }
+  const { default: Drawer } = await vite.ssrLoadModule('/src/components/monitor/OfferDrawer.vue')
+  const { default: http } = await vite.ssrLoadModule('/src/api/httpClient.ts')
+  const get = t.mock.method(http, 'get', async () => Response.json([]))
+  const at = '2026-12-21T07:05:00Z'
+  const office = {
+    source: 'address', offer_id: 1, property_type: 'Офис', lifecycle: 'active',
+    lat: null, lng: null, price_eur: 600, scraped_at: at, url: 'https://address.bg/offer1',
+    reposts: ['https://address.bg/offer2'],
+    other_listings: [{ source: 'address', offer_id: 3, url: 'https://address.bg/offer3' }],
+  }
+  const apartment = { ...office, property_type: 'Studio', offer_id: 4, price_eur: 744 }
+  const event = { ...office, id: 'e', at, kind: 'terms_changed',
+    before: { property_type: 'House' }, after: { property_type: 'Офис' } }
+  const render = offer => renderToString(createSSRApp(Drawer, {
+    offer, market: { clocks: { address: at }, scan_status: {} }, now: Date.parse(at),
+    events: [event], sale: true, starred: false, followUpFailed: false,
+    similar: [apartment, { ...office, offer_id: 5, price_eur: 855 }],
+    sites: [], siteSaveFailed: false,
+  }))
+  assert.doesNotMatch(await render(apartment), /article|744|Studio/)
+  assert.equal(get.mock.callCount(), 0)
+  const html = await render(office)
+  assert.ok(html.includes(office.url))
+  assert.match(html, /855/)
+  assert.doesNotMatch(html, /offer2|offer3|744|House|Studio/)
 })

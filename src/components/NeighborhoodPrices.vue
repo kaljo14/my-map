@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { businessSelector } from '@/businessSelector'
 import { tr, regionalLocale } from '@/language'
 import AppSelect from '@/components/ui/AppSelect.vue'
 import { computed, ref, watch } from 'vue'
@@ -26,6 +27,8 @@ const difference = computed(() => {
 watch(
   [() => props.district, () => props.kind, () => props.version, retry],
   async (_, __, cleanup) => {
+    // This endpoint benchmarks homes only.
+    if (businessSelector) return
     const controller = new AbortController()
     cleanup(() => controller.abort())
     rows.value = undefined
@@ -51,7 +54,7 @@ watch(
 )
 </script>
 <template>
-  <section class="benchmark" aria-live="polite">
+  <section v-if="!businessSelector" class="benchmark" aria-live="polite">
     <strong>{{ district }} {{ tr('· Asking prices') }}</strong>
     <button v-if="failed" @click="retry++">
       {{ tr('Comparison unavailable · Retry') }}

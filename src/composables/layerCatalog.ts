@@ -131,7 +131,10 @@ export const retiredNotice = ref<string[]>([])
 
 export function parseLayerLink(value: string, business = businessSelector) {
   const requested = new Set(value.split(',').filter(Boolean))
-  if (!business) for (const key of intelligenceKeys) requested.delete(key)
+  if (!business) {
+    requested.delete('ManualRetail')
+    for (const key of intelligenceKeys) requested.delete(key)
+  }
   const retired = [...requested].filter((id) => withdrawn.has(id))
   for (const id of retired) requested.delete(id)
   if (!requested.has('ParkingZones')) {
@@ -190,11 +193,13 @@ export function layers(
       () => transit.toggleSurfaceLines(store.mapInstance),
     ],
     ['OsmPois', () => store.osmPois.showOsmPois, store.toggleOsmPois],
-    [
-      'ManualRetail',
-      () => store.retailListings.showRetailListings,
-      store.toggleRetailListings,
-    ],
+    ...(business
+      ? [[
+          'ManualRetail',
+          () => store.retailListings.showRetailListings,
+          store.toggleRetailListings,
+        ] as const]
+      : []),
     [
       'AskingPrices',
       () => askingPrices.visible,

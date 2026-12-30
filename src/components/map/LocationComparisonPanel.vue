@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { businessLabel } from '@/composables/businessEvidence'
-import { retailPreview } from '@/retailPreview'
+import { businessSelector } from '@/businessSelector'
 import MetroNearby from '@/components/MetroNearby.vue'
 import { computed } from 'vue'
 import { regionalLocale, tr } from '@/language'
@@ -27,7 +27,7 @@ function lengthLabel(metres: number) {
 </script>
 
 <template>
-  <section class="comparison-panel" :aria-label="tr('Location Comparison')">
+  <section v-if="businessSelector" class="comparison-panel" :aria-label="tr('Location Comparison')">
     <PanelHeader :title="tr('Location Comparison')" @close="$emit('close')" />
     <div class="panel-body">
       <table>
@@ -64,7 +64,7 @@ function lengthLabel(metres: number) {
           <span>{{ pin.lat.toFixed(5) }}, {{ pin.lng.toFixed(5) }}</span>
           <small v-if="i > 0 && pins[0]">{{ tr('Distance from pin 1') }} · {{ lengthLabel(distance(pins[0], pin)) }}</small>
         </summary>
-        <button v-if="retailPreview" @click="$emit('saveSite', pin)">{{ tr('Save as site') }}</button>
+        <button @click="$emit('saveSite', pin)">{{ tr('Save as site') }}</button>
         <MetroNearby :pin="pin" />
         <template v-for="row in rows" :key="row.label">
           <div v-if="row.status === 'ready' && row.nearby[i]?.length" class="group">

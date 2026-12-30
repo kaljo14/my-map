@@ -6,6 +6,7 @@ import MapLoader from '@/components/ui/MapLoader.vue'
 import api, { type RetailListing } from '@/api/retailListings'
 import { sofiaDate } from '@/api/adresLocations'
 import { inPeriod } from '@/api/monitor'
+import { visibleRetailListing } from '@/composables/retailScope'
 const props = defineProps<{ period: string; now: number; start: string; end: string }>()
 defineEmits<{ saveSite: [listing: RetailListing] }>()
 const rows = ref<RetailListing[]>()
@@ -18,7 +19,8 @@ async function load() {
   if (loading.value) return
   loading.value = true
   try {
-    rows.value = (await api.getListings()).sort((a, b) => (stamp(b) || '').localeCompare(stamp(a) || ''))
+    rows.value = (await api.getListings()).filter(item => visibleRetailListing(item))
+      .sort((a, b) => (stamp(b) || '').localeCompare(stamp(a) || ''))
     error.value = false
   } catch {
     error.value = true

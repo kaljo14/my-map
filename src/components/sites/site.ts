@@ -1,8 +1,12 @@
 import { category, portalName, type AddressOffer } from '@/api/adresLocations'
 import { fetchMarketPage, key, localDay } from '@/api/monitor'
 import retail, { type RetailListing } from '@/api/retailListings'
+import { businessSelector } from '@/businessSelector'
+import { commercialKind, isCommercialOffer } from '@/composables/commercialListings'
+import { residentialTitle, visibleRetailListing } from '@/composables/retailScope'
 import type { Location } from '@/composables/buildingPicker'
-import { askingSnapshot, inSofia, siteFor, type ShopSite, type SiteEvidence } from '../monitor/shopSite'
+import { askingSnapshot, inSofia, pinCategory, siteFor, type ShopSite, type SiteEvidence } from '../monitor/shopSite'
+import type { SavedSearch } from '../monitor/useReview'
 
 export const criteria = [
   'Frontage',
@@ -27,6 +31,7 @@ export const stages = {
 type Checks = Record<(typeof criteria)[number], { required: boolean; status: 'pass' | 'fail' | 'unknown' }>
 export interface SiteSource {
   kind: 'rent' | 'sale' | 'manual'
+  property_type?: string
   key: string
   label: string
   observedAt: string
@@ -49,6 +54,7 @@ export interface Evidence {
 export interface SiteDocument {
   schema: 1
   name: string
+  legacyCategory?: string
   district: string
   stage: keyof typeof stages
   location: Evidence
@@ -80,6 +86,39 @@ export interface Seed {
   source?: SiteSource
 }
 
+export function usableBrief(search: SavedSearch) {
+  if (!search.format && !search.requirements) return false
+  if (!businessSelector) return true
+  const kind = search.filters?.type
+  if (kind !== '' && !commercialKind(kind)) return false
+  return !residentialTitle(search.name) && !residentialTitle(search.format ?? '')
+}
+
+function commercialSource(source: SiteSource, legacyCategory = '') {
+  if (source.kind === 'manual')
+    return visibleRetailListing({ title: source.label, property_type: source.property_type })
+  if (residentialTitle(source.label)) return false
+  if (source.property_type !== undefined) return !!commercialKind(source.property_type)
+  return source.savedPin === true || !!legacyCategory
+}
+
+export function visibleSeed(seed: Seed) {
+  return !businessSelector || (!residentialTitle(seed.name ?? '') && (!seed.source || commercialSource(seed.source)))
+}
+
+export function visibleSite(data: SiteDocument) {
+  if (!businessSelector) return true
+  // Older portal snapshots saved the category only in the generated site name.
+  const legacyCategory = commercialKind(data.legacyCategory ?? data.name.split(' · ')[0]!)
+  const allowed = (source: SiteSource) => commercialSource(source, legacyCategory)
+  return (
+    !residentialTitle(data.name) &&
+    !residentialTitle(data.format) &&
+    data.sources.every(allowed) &&
+    data.history.every(allowed)
+  )
+}
+
 export function fromOffer(offer: AddressOffer, sale: boolean, pins: ShopSite[]): Seed {
   const { lat, lng } = offer.originalPin === undefined ? offer : (offer.originalPin ?? { lat: null, lng: null })
   const pin = !sale && siteFor(pins, offer)
@@ -90,6 +129,7 @@ export function fromOffer(offer: AddressOffer, sale: boolean, pins: ShopSite[]):
     source: {
       key: key(offer),
       kind: sale ? 'sale' : 'rent',
+      property_type: category(offer),
       label: portalName(offer.source) + ' · ' + offer.offer_id,
       original: lat != null && lng != null ? { lat, lng } : undefined,
       observedAt: offer.scraped_at ?? '',
@@ -99,13 +139,14 @@ export function fromOffer(offer: AddressOffer, sale: boolean, pins: ShopSite[]):
   }
 }
 
-export function fromListing(l: RetailListing): Seed {
+export function fromListing(l: RetailListing & { property_type?: string }): Seed {
   return {
     name: l.title,
     address: l.address,
     source: {
       key: 'manual:' + l.id,
       kind: 'manual',
+      property_type: l.property_type,
       label: l.title,
       original: { lat: l.lat, lng: l.lng },
       observedAt: l.updated_at ?? l.created_at ?? '',
@@ -214,6 +255,16 @@ export function recordCorrection(draft: SiteRow, prior?: Evidence): SiteRow {
 
 export function revision(draft: SiteRow, prior?: SiteRow) {
   const row = recordCorrection(draft, prior?.data.location)
+  // Preserve the original category evidence when a legacy site is renamed.
+  if (
+    businessSelector &&
+    prior &&
+    prior.data.name !== row.data.name &&
+    !row.data.legacyCategory &&
+    [...prior.data.sources, ...prior.data.history].some((s) => !s.property_type && !s.savedPin && s.kind !== 'manual')
+  ) {
+    row.data.legacyCategory = commercialKind(prior.data.name.split(' · ')[0]!)
+  }
   const { stage, decision } = row.data
   if (prior?.data.stage !== stage || prior.data.decision !== decision) {
     row.data.decisions = [
@@ -315,6 +366,7 @@ export function fromSavedPin(pin: ShopSite): Seed {
     source: {
       key: pin.id,
       kind: 'rent',
+      property_type: pinCategory(pin),
       label: pin.id,
       savedPin: true,
       observedAt: pin.savedAt,
@@ -332,7 +384,12 @@ export async function latestSource(source: SiteSource, signal: AbortSignal, fetc
   if (source.kind === 'manual') {
     if (offer_source !== 'manual' || !/^[0-9a-f-]{36}$/i.test(offer)) throw Error()
     const item = await retail.getListing(offer, signal)
-    if (item?.id !== offer || !item.updated_at || Date.parse(item.updated_at) < Date.parse(source.observedAt))
+    if (
+      item?.id !== offer ||
+      !visibleRetailListing(item) ||
+      !item.updated_at ||
+      Date.parse(item.updated_at) < Date.parse(source.observedAt)
+    )
       throw Error()
     return fromListing(item).source!
   }
@@ -341,6 +398,7 @@ export async function latestSource(source: SiteSource, signal: AbortSignal, fetc
   const match = page.offers.find((o) => key(o) === source.key)
   if (
     !match?.lifecycle ||
+    (businessSelector && !isCommercialOffer(match)) ||
     !match.scraped_at ||
     (!source.savedPin && Date.parse(match.scraped_at) < Date.parse(source.observedAt))
   )
