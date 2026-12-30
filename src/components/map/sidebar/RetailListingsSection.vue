@@ -1,6 +1,14 @@
 <template>
   <SidebarSection ref="section" :default-open="true" :title="$t('analysis.settings.commercial')" icon="real_estate_agent">
     <ToggleRow
+      :label="tr('Properties for sale')"
+      variant="sidebar"
+      :model-value="store.adresLocations.showAdresLocations && store.adresLocations.sale"
+      @toggle="store.toggleAdresLocations(true)"
+    >
+      <template #icon><span class="material-symbols-outlined">apartment</span></template>
+    </ToggleRow>
+    <ToggleRow
       :label="tr('Rentals')"
       variant="sidebar"
       :model-value="store.adresLocations.showAdresLocations && !store.adresLocations.sale"
@@ -9,14 +17,6 @@
       <template #icon>
         <span class="material-symbols-outlined">real_estate_agent</span>
       </template>
-    </ToggleRow>
-    <ToggleRow
-      :label="tr('Properties for sale')"
-      variant="sidebar"
-      :model-value="store.adresLocations.showAdresLocations && store.adresLocations.sale"
-      @toggle="store.toggleAdresLocations(true)"
-    >
-      <template #icon><span class="material-symbols-outlined">apartment</span></template>
     </ToggleRow>
     <ToggleRow
       :label="tr('Manual retail')"

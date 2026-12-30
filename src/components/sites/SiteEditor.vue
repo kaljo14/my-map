@@ -151,7 +151,7 @@ defineExpose({ invalid, checking })
           v-if="s.kind !== 'manual'"
           :to="{
             path: '/monitor/inventory',
-            query: { offer: s.key, ...(s.kind === 'sale' ? { market: 'sale' } : {}) },
+            query: { offer: s.key, market: s.kind },
           }"
           target="_blank"
           rel="noopener"

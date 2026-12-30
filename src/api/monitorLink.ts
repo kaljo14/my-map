@@ -34,6 +34,13 @@ export function writePick(pick?: MapPick) {
 }
 export type PropertyMarket = 'rent' | 'sale' | 'houses'
 
+export function readCityMarket(q: LocationQuery): 'sale' | 'rent' {
+  const market = field(q, 'market')
+  if (market === 'sale' || market === 'rent') return market
+  // Older rental links left out the market. Keep their listing IDs in the rental inventory.
+  return offerPattern.test(field(q, 'offer')) || readPick(field(q, 'pick')) ? 'rent' : 'sale'
+}
+
 function defaultListingMode(section: string) {
   if (section === 'inventory') return 'list'
   if (section === 'map') return 'split'
@@ -94,7 +101,7 @@ export function readMonitor(q: LocationQuery, now: number, section = 'overview')
     get('lng') && get('lat') && get('zoom') && point(center) && zoom >= 0 && zoom <= 24
       ? { center, zoom }
       : undefined
-  const market: PropertyMarket = houseArea ? 'houses' : get('market') === 'sale' ? 'sale' : 'rent'
+  const market: PropertyMarket = houseArea ? 'houses' : readCityMarket(q)
   const selected = offerPattern.test(get('offer')) ? get('offer') : ''
   return {
     filters,
@@ -122,8 +129,7 @@ export function readMonitor(q: LocationQuery, now: number, section = 'overview')
 type ActivityPeriod = Pick<ReturnType<typeof readMonitor>, 'period' | 'start' | 'end'>
 
 function marketQuery(s: ActivityPeriod & { market: PropertyMarket; houseArea?: string }, section: string) {
-  const q: Record<string, string> = {}
-  if (s.market !== 'rent') q.market = 'sale'
+  const q: Record<string, string> = { market: s.market === 'rent' ? 'rent' : 'sale' }
   if (s.market === 'houses' && supportsHouses(section)) {
     q.houses = s.houseArea || 'all'
   }

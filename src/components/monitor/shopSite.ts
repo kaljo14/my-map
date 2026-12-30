@@ -27,7 +27,7 @@ export function shopTargets(filters: Filters) {
 // Only fields the shop customer can see and edit may constrain these results.
 export function readShopFinder(q: LocationQuery, now: number) {
   const { min, max_area, max, district, offer } = q
-  const state = readMonitor({ min, max_area, max, district, offer }, now)
+  const state = readMonitor({ min, max_area, max, district, offer, market: 'rent' }, now)
   const targets = shopTargets(state.filters)
   state.filters = shopSearch(targets.area, targets.tolerance, targets.budget, targets.district)!
   return state

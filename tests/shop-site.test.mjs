@@ -51,7 +51,9 @@ test('dedicated shop links keep only rental shop search criteria and the open of
 
 test('invalid shop ranges use the displayed defaults and never broaden to other property types', () => {
   for (const q of [{}, { min: '2', max_area: '1', max: '1' }, { min: '10', max_area: '10', max: ['1', '2'] }]) {
-    assert.deepEqual(readShopFinder(q, Date.now()).filters, shopSearch(100, 0, 2000, ''))
+    const state = readShopFinder(q, Date.now())
+    assert.equal(state.market, 'rent')
+    assert.deepEqual(state.filters, shopSearch(100, 0, 2000, ''))
   }
 })
 

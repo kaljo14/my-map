@@ -13,9 +13,18 @@ export const referenceEntries = [
     source: 'SofiaPlan · 2019',
   },
   {
+    key: 'Population2026',
+    en: 'Population 2026 · estimate',
+    bg: 'Население 2026 · оценка',
+    icon: 'group',
+    color: '#2166ac',
+    review: '2027-03-30',
+    source: 'WorldPop Global2 · 2026',
+  },
+  {
     key: 'Census2021',
-    en: 'Residents · 1 km²',
-    bg: 'Население · 1 км²',
+    en: 'Population 2021 · census',
+    bg: 'Население 2021 · преброяване',
     icon: 'group',
     color: '#2166ac',
     review: '2027-03-24',
@@ -49,6 +58,14 @@ export const referenceEntries = [
     source: 'OSM · 19.12.2026',
   },
 ] as const
+
+export const populationLayers = ['Population2026', 'Census2021'] as const
+export const worldPopSource = 'https://hub.worldpop.org/doi/10.5258/SOTON/WP00839'
+export const worldPopLicense = 'https://creativecommons.org/licenses/by/4.0/'
+
+export function isPopulationLayer(key: string) {
+  return populationLayers.some((edition) => edition === key)
+}
 
 export function reviewDue(review: string, now = Date.now()) {
   return now >= Date.parse(review + 'T00:00:00+02:00')
@@ -117,7 +134,9 @@ export function parseLayerLink(value: string) {
     requested.delete('HideBlueZone')
     requested.delete('HideGreenZone')
   }
-  if (requested.has('AskingPrices')) requested.delete('Census2021')
+  if (requested.has('AskingPrices'))
+    for (const key of populationLayers) requested.delete(key)
+  else if (requested.has('Population2026')) requested.delete('Census2021')
   return { requested, retired }
 }
 

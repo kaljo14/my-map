@@ -7,6 +7,24 @@ const { readMonitor, monitorQuery, readPoints, marketDestination } = await impor
 const { matches, watchFilters, marketFilters } = await import('../src/api/monitor.ts')
 const now = Date.parse('2026-12-01T10:00:00Z')
 
+test('the monitor opens on sales and keeps the selected market in shared links', () => {
+  for (const section of ['overview', 'inventory', 'analytics', 'activity', 'watchlist']) {
+    const state = readMonitor({}, now, section)
+    assert.equal(state.market, 'sale')
+    assert.equal(monitorQuery(state, section).market, 'sale')
+    const rental = marketDestination('rent', section, state)
+    assert.equal(readMonitor(rental.query, now, section).market, 'rent')
+  }
+})
+
+test('older links with an unqualified rental listing ID stay in rentals', () => {
+  const legacy = { offer: 'address:31' }
+  const state = readMonitor(legacy, now, 'inventory')
+  assert.equal(state.market, 'rent')
+  assert.deepEqual(monitorQuery(state, 'inventory'), { ...legacy, market: 'rent' })
+  assert.equal(readMonitor({ ...legacy, market: 'sale' }, now, 'inventory').market, 'sale')
+})
+
 test('switching to houses preserves the monitoring section and dates, falling back to inventory from the city map', () => {
   const dates = { period: 'custom', start: '2026-11-02', end: '2026-11-15' }
   for (const section of ['overview', 'inventory', 'analytics', 'activity', 'watchlist', 'map']) {
@@ -15,7 +33,7 @@ test('switching to houses preserves the monitoring section and dates, falling ba
       path: section === 'overview' ? '/monitor' : '/monitor/' + (section === 'map' ? 'inventory' : section),
       query: { market: 'sale', houses: 'all', ...dates },
     })
-    assert.deepEqual(marketDestination('rent', section, dates).query, dates)
+    assert.deepEqual(marketDestination('rent', section, dates).query, { market: 'rent', ...dates })
     assert.deepEqual(marketDestination('sale', section, dates).query, { market: 'sale', ...dates })
   }
 })
@@ -28,7 +46,7 @@ test('switching markets keeps a price cut threshold without carrying over the li
   assert.deepEqual(marketDestination('houses', 'inventory', state).query, { ...query, show: 'changes' })
   assert.deepEqual(marketDestination('houses', 'overview', state).query, { market: 'sale', houses: 'all', period: '7' })
   assert.deepEqual(marketDestination('rent', 'activity', readMonitor(query, now, 'activity')).query,
-    { period: '7', kind: 'cut', percent: '10' })
+    { market: 'rent', period: '7', kind: 'cut', percent: '10' })
 })
 
 test('old settlement links survive listings navigation and cannot open an unrelated city ad', () => {
@@ -43,9 +61,9 @@ test('old settlement links survive listings navigation and cannot open an unrela
     assert.deepEqual(monitorQuery(state, 'inventory'), { market: 'sale', houses: 'Своге' })
     assert.deepEqual(monitorQuery(state, 'map'), { market: 'sale' })
   }
-  assert.equal(readMonitor({ houses: ['all', 'Своге'] }, now).market, 'rent')
+  assert.equal(readMonitor({ houses: ['all', 'Своге'] }, now).market, 'sale')
   assert.equal(readMonitor({ market: 'sale', houses: 'all' }, now, 'map').market, 'sale')
-  assert.equal(readMonitor({ type: 'Shop' }, now).market, 'rent')
+  assert.equal(readMonitor({ type: 'Shop' }, now).market, 'sale')
 })
 
 test('house cut links retain the settlement, dates, change filters and selected event through reloads', () => {
@@ -69,14 +87,14 @@ test('house cut links retain the settlement, dates, change filters and selected 
 test('analytics links preserve explicit periods including 24 hours', () => {
   for (const period of ['1', '7', '30', '90', '180', '365', 'all', 'today']) {
     const state = readMonitor({ period }, now)
-    assert.deepEqual(monitorQuery(state, 'analytics'), { period })
+    assert.deepEqual(monitorQuery(state, 'analytics'), { market: 'sale', period })
   }
 })
 
 test('bounds and VAT follow analytics through listings and saved searches', () => {
   const query = { min_price:'300', max_area:'40', min_rate:'9', vat:'excluded' }
   const state = readMonitor(query, now)
-  assert.deepEqual(monitorQuery(state, 'inventory'), query)
+  assert.deepEqual(monitorQuery(state, 'inventory'), { market: 'sale', ...query })
   assert.deepEqual(Object.fromEntries(marketFilters(state.filters)), query)
   const listing = { price_eur:360, area_sqm:40, price_per_sqm:9, vat:'excluded' }
   assert.equal(matches(listing, state.filters), true)
@@ -96,7 +114,7 @@ test('Listings defaults to the list, while Map still defaults to split view', ()
   for (const [section, mode] of [['inventory', 'list'], ['map', 'split']]) {
     const state = readMonitor({ mode: 'unknown' }, now, section)
     assert.equal(state.mode, mode)
-    assert.deepEqual(monitorQuery(state, section), {})
+    assert.deepEqual(monitorQuery(state, section), { market: 'sale' })
   }
 })
 
@@ -109,7 +127,7 @@ test('city Listings links preserve the layout and map selection only while displ
     assert.equal(state.mode, 'split')
     assert.deepEqual(monitorQuery(state, 'inventory'), { ...query, mode: 'split' })
     assert.deepEqual(monitorQuery({ ...state, mode: 'list' }, 'inventory'), filters)
-    assert.deepEqual(marketDestination('rent', 'inventory', state).query, { mode: 'split' })
+    assert.deepEqual(marketDestination('rent', 'inventory', state).query, { market: 'rent', mode: 'split' })
   }
 })
 
@@ -141,7 +159,7 @@ test('house split links restore the settlement and camera without city map selec
 
 test('switching between city and regional listings keeps split mode without carrying over the location', () => {
   for (const market of ['rent', 'sale']) {
-    const city = { mode: 'split', ...(market === 'sale' ? { market } : {}) }
+    const city = { mode: 'split', market }
     const state = readMonitor({
       ...city, district: 'Лозенец', polygon: '[[23,42],[23.5,42.7],[24,42]]',
       pick: '23.32,42.67,imot:7', lat: '42.67', lng: '23.32', zoom: '15',
@@ -195,9 +213,9 @@ test('a shared map restores the offer, price event, filters, drawn area and pin 
 test('links omit personal data, defaults and unrelated section controls', () => {
   const state = readMonitor({ mode: 'list', notes: 'private', stars: 'private', kind: 'new', show: 'changes' }, now)
   state.filters.notes = 'private'
-  assert.deepEqual(monitorQuery(state, 'overview'), {})
-  assert.deepEqual(monitorQuery(state, 'activity'), { kind: 'new' })
-  assert.deepEqual(monitorQuery(state, 'map'), { mode: 'list', show: 'changes', kind: 'new' })
+  assert.deepEqual(monitorQuery(state, 'overview'), { market: 'sale' })
+  assert.deepEqual(monitorQuery(state, 'activity'), { market: 'sale', kind: 'new' })
+  assert.deepEqual(monitorQuery(state, 'map'), { market: 'sale', mode: 'list', show: 'changes', kind: 'new' })
 })
 
 test('invalid or repeated parameters cannot select a different item or break the market query', () => {

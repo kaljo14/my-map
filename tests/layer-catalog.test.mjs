@@ -2,6 +2,9 @@ import { register } from 'node:module'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { effectScope, nextTick, shallowRef } from 'vue'
+import { createServer } from 'vite'
 
 register('./source-loader.mjs', import.meta.url)
 const { layers, parseLayerLink, referenceEntries, reviewDue, withdrawn } =
@@ -115,6 +118,7 @@ test('all 60 original keys are accounted for and replacement layers require opt-
     'HealthFacilities',
     'ManualRetail',
     'Census2021',
+    'Population2026',
   ]) {
     assert.ok(available.includes(key))
     assert.equal(parseLayerLink(original.join(',')).requested.has(key), false)
@@ -123,10 +127,70 @@ test('all 60 original keys are accounted for and replacement layers require opt-
   assert.deepEqual([...link.requested], ['MetroStops', 'ParkingZones'])
   assert.deepEqual(link.retired, ['PropertyPrices'])
   assert.equal(parseLayerLink('HideBlueZone').requested.size, 0)
-  assert.equal(
-    parseLayerLink('Census2021,AskingPrices').requested.has('Census2021'),
-    false,
-  )
+  assert.deepEqual([...parseLayerLink('Census2021,Population2026,AskingPrices').requested], ['AskingPrices'])
+  assert.deepEqual([...parseLayerLink('Census2021,Population2026').requested], ['Population2026'])
+  assert.deepEqual([...parseLayerLink('Census2021').requested], ['Census2021'])
+})
+
+test('population editions share the threshold and only one shaded statistic is visible', { timeout: 10000 }, async (t) => {
+  const vite = await createServer({
+    root: fileURLToPath(new URL('../', import.meta.url)),
+    configFile: false,
+    resolve: { alias: { '@': fileURLToPath(new URL('../src', import.meta.url)) } },
+    server: { middlewareMode: true, hmr: false, watch: null, ws: false },
+    optimizeDeps: { noDiscovery: true },
+  })
+  t.after(() => vite.close())
+  const previousWindow = globalThis.window
+  globalThis.window = { location: new URL('http://localhost') }
+  t.after(() => { globalThis.window = previousWindow })
+  const { useReferenceLayers } = await vite.ssrLoadModule('/src/composables/useReferenceLayers.ts')
+  const { askingPrices } = await vite.ssrLoadModule('/src/composables/askingPrices.ts')
+  const mounted = new Map()
+  const sources = new Map()
+  const filters = new Map()
+  let layerLoaded
+  const map = {
+    getSource: (id) => sources.get(id),
+    addSource: (id, source) => sources.set(id, source),
+    getLayer: (id) => mounted.get(id),
+    addLayer(layer) {
+      mounted.set(layer.id, layer)
+      layerLoaded?.()
+    },
+    getStyle: () => ({ layers: [] }),
+    setLayoutProperty: (id, key, value) => (mounted.get(id)[key] = value),
+    setFilter: (id, filter) => filters.set(id, filter),
+    on() {},
+  }
+  const scope = effectScope()
+  t.after(() => scope.stop())
+  const state = scope.run(() => useReferenceLayers(shallowRef(map), () => [], () => true))
+  assert.equal(state.enabled.Population2026, false)
+  askingPrices.visible = true
+  const loaded = new Promise((resolve) => { layerLoaded = resolve })
+  state.toggle('Population2026')
+  await loaded
+  const id = 'context-Population2026'
+  assert.equal(askingPrices.visible, false)
+  assert.equal(mounted.get(id).type, 'fill')
+  assert.equal(sources.get(id).type, 'geojson')
+  const { populationYear, features } = sources.get(id).data
+  assert.equal(populationYear, 2026)
+  assert.equal(features.length, 1615)
+  assert.equal(new Set(features.map((f) => f.id)).size, features.length)
+  assert.ok(features.some((f) => f.properties.population >= 5000))
+  assert.ok(features.every((f) => Number.isInteger(f.properties.population) && f.properties.population >= 0))
+
+  state.threshold.value = 5000
+  await nextTick()
+  assert.deepEqual(filters.get(id), ['>=', ['get', 'population'], 5000])
+  state.toggle('Census2021')
+  assert.equal(mounted.get(id).visibility, 'none')
+  assert.deepEqual(filters.get('context-Census2021'), filters.get(id))
+  askingPrices.visible = true
+  await nextTick()
+  assert.equal(mounted.get('context-Census2021').visibility, 'none')
 })
 
 test('one click opens one highest priority feature and allows an alternative, tools take precedence', async () => {

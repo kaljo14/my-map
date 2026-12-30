@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { lang, tr } from '@/language'
 import { useLayerStore } from '@/stores/layerStore'
-import { reviewDue } from '@/composables/layerCatalog'
+import { isPopulationLayer, reviewDue, worldPopLicense, worldPopSource } from '@/composables/layerCatalog'
 import { censusRamp } from '@/composables/useReferenceLayers'
 import PoiStatus from '../PoiStatus.vue'
 import SidebarSection from '../SidebarSection.vue'
@@ -65,7 +65,7 @@ const text = (en: string, bg: string) => (lang.value === 'bg' ? bg : en)
             )
           }}
         </div>
-        <template v-if="e.key === 'Census2021'">
+        <template v-if="isPopulationLayer(e.key)">
           <label
             >{{ text('Minimum residents per cell', 'Минимум жители в клетка') }}
             <select v-model.number="r.threshold">
@@ -84,17 +84,23 @@ const text = (en: string, bg: string) => (lang.value === 'bg' ? bg : en)
               >{{ ['0', '1k', '5k', '10k', '15k'][j] }}+</span
             >
           </div>
-          {{ text('Counts from the 2021 census.', 'Преброяване през 2021 г.') }}
-          <a
-            href="https://ec.europa.eu/eurostat/web/gisco/geodata/population-distribution/population-grids"
-            target="_blank"
-            rel="noopener"
-            >© EU 2026 ·
-            {{
-              text('cropped and reprojected', 'изрязани и препроектирани данни')
-            }}
-            ↗</a
-          >
+          <template v-if="e.key === 'Population2026'">
+            <p class="population-note">{{ text('Modeled population for 2026 per 1 km².', 'Моделна оценка за 2026 г. на 1 км².') }}</p>
+            <div class="population-credit">
+              <a :href="worldPopSource" target="_blank" rel="noopener">WorldPop Global2 ↗</a>
+              <a :href="worldPopLicense" target="_blank" rel="noopener">CC BY 4.0 ↗</a>
+            </div>
+          </template>
+          <template v-else>
+            <p class="population-note">{{ text('Counts from the 2021 census per 1 km².', 'Преброяване през 2021 г. на 1 км².') }}</p>
+            <a
+              href="https://ec.europa.eu/eurostat/web/gisco/geodata/population-distribution/population-grids"
+              target="_blank"
+              rel="noopener"
+              >{{ text('Eurostat · © EU 2026', 'Евростат · © ЕС 2026') }}
+              · {{ text('cropped and reprojected', 'изрязани и препроектирани данни') }} ↗</a
+            >
+          </template>
         </template>
         <select
           v-if="e.key === 'HealthFacilities'"
@@ -169,6 +175,7 @@ details {
   padding: 6px 12px 10px;
 }
 small {
+  display: block;
   font-size: 12px;
 }
 summary {
@@ -200,6 +207,14 @@ a {
   display: flex;
   justify-content: space-between;
   font-size: 11px;
+}
+.population-note {
+  margin: 6px 0 0;
+}
+.population-credit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
 }
 :global(.maplibregl-popup-content) {
   color: #172033;
