@@ -10,16 +10,21 @@ import {
 import * as maplibregl from 'maplibre-gl'
 import {
   type Map as LibreMap,
+  type ExpressionSpecification,
   type MapGeoJSONFeature,
   type LayerSpecification,
 } from 'maplibre-gl'
 import { lang, regionalLocale } from '@/language'
 import { businessSelector } from '@/businessSelector'
-import TilesAPI from '@/api/tiles'
 import { API_CONFIG } from '@/api/config'
 import { offerHit } from './mapHits'
 import { askingPrices } from './askingPrices'
-import { censusFill, censusFilter, censusMetric, censusReading } from './censusAge'
+import {
+  censusFill,
+  censusFilter,
+  censusMetric,
+  censusReading,
+} from './censusAge'
 
 import {
   isPopulationLayer,
@@ -28,8 +33,15 @@ import {
   reviewDue,
   worldPopSource,
 } from './layerCatalog'
-import { listingDistricts } from '@/api/listingDistricts'
+
 type Key = (typeof entries)[number]['key']
+const geojsonLoaders = {
+  Population2026: () => import('@/data/context/population2026.json'),
+  RailwayStations: () => import('@/data/context/rail.json'),
+  Cycleways: () => import('@/data/context/cycleways.json'),
+  CyclingPlanned: () => import('@/data/context/cycling-planned.json'),
+  HealthFacilities: () => import('@/data/context/health.json'),
+}
 const text = (en: string, bg: string) => (lang.value === 'bg' ? bg : en)
 const count = (value: unknown) =>
   value == null ? '—' : Number(value).toLocaleString(regionalLocale.value)
@@ -41,44 +53,66 @@ const kinds: Record<string, [string, string]> = {
   dentist: ['Dentist', 'Стоматолог'],
 }
 
-function card(
-  key: Key,
-  f: MapGeoJSONFeature,
-  districts: string[],
-  sale: boolean,
-  age: string,
-) {
+// Traffic ranges from under 2,000 to over 4 million. Each tenfold
+// increase adds 1.5 px so smaller stations remain distinguishable.
+const stationRadius: ExpressionSpecification = [
+  'case',
+  ['has', 'passengers'],
+  [
+    'interpolate',
+    ['linear'],
+    ['log10', ['max', 1, ['get', 'passengers']]],
+    3,
+    4,
+    7,
+    10,
+  ],
+  5,
+]
+
+function stationLabel(): ExpressionSpecification {
+  return [
+    'case',
+    ['has', 'passengers'],
+    [
+      'concat',
+      ['get', 'name'],
+      '\n',
+      [
+        'number-format',
+        ['get', 'passengers'],
+        { locale: regionalLocale.value },
+      ],
+      text(' passengers · ', ' пътници · '),
+      ['get', 'passengerYear'],
+    ],
+    ['get', 'name'],
+  ]
+}
+
+function card(key: Key, f: MapGeoJSONFeature, age: string) {
   const p = f.properties
   const entry = entries.find((e) => e.key === key)!
   const label: string = entry[lang.value]
   const result = {
-    title: String(p.name || p.label || label),
+    title: String(p.name || label),
+    highlight: '',
+    source: undefined as { url: string; action: string } | undefined,
     subtitle: label,
     lines: [] as string[],
     url: '',
     action: '',
   }
-  if (key === 'Neighborhoods') {
-    result.lines = [
-      text('SofiaPlan boundary · 2019', 'Граница по Софияплан · 2019'),
-    ]
-    const district = listingDistricts(districts).get(result.title)
-    result.url = district
-      ? (businessSelector ? '/business' : '/map') +
-        '?panel=listings&browse=open&tab=inventory&market=' +
-        (sale ? 'sale' : 'rent') +
-        '&district=' +
-        encodeURIComponent(district)
-      : 'https://api.sofiaplan.bg/datasets/297'
-    result.action = district
-      ? sale
-        ? text('Explore sales', 'Виж продажбите')
-        : text('Explore rentals', 'Виж наемите')
-      : text('Source geometry', 'Изходни граници')
-  } else if (key === 'Population2026') {
-    result.title = '≈ ' + count(p.population) + ' ' + text('residents', 'жители')
+  if (key === 'Population2026') {
+    result.title =
+      '≈ ' + count(p.population) + ' ' + text('residents', 'жители')
     result.subtitle = text('2026 estimate · 1 km²', 'Оценка за 2026 г. · 1 км²')
-    result.lines = [text('Modeled residential population.', 'Моделна оценка на постоянно живеещите.')]
+    result.lines = [
+      text(
+        'Modeled residential population.',
+        'Моделна оценка на постоянно живеещите.',
+      ),
+    ]
     result.url = worldPopSource
     result.action = 'WorldPop Global2'
   } else if (key === 'Census2021') {
@@ -113,16 +147,59 @@ function card(
       'https://ec.europa.eu/eurostat/web/gisco/geodata/population-distribution/population-grids'
     result.action = 'Eurostat GISCO'
   } else if (key === 'RailwayStations') {
-    result.lines = [
-      text('Scheduled train', 'Влак по разписание') + ' ' + String(p.train),
-      text('SofiaPlan location · 2021', 'Местоположение по Софияплан · 2021'),
+    if (p.passengers != null) {
+      const total = count(p.passengers)
+      result.highlight = text(
+        `${total} passengers in ${p.passengerYear}`,
+        `${total} пътници през ${p.passengerYear} г.`,
+      )
+      result.lines.push(
+        text('Arrivals', 'Пристигнали') + ' · ' + count(p.arrivals),
+        text('Departures', 'Заминали') + ' · ' + count(p.departures),
+      )
+      result.source =
+        p.passengerYear === 2016
+          ? {
+              url: 'https://vizia.sofia.bg/wp-content/uploads/2018/01/Доклад_Транспорт.pdf#page=156',
+              action: text('NRIC · Vision for Sofia', 'НКЖИ · Визия за София'),
+            }
+          : {
+              url: 'https://api.sofiaplan.bg/datasets/602',
+              action: text('BDZ · SofiaPlan', 'БДЖ · Софияплан'),
+            }
+    } else {
+      result.lines.push(
+        text('Passenger counts unavailable.', 'Липсват данни за броя пътници.'),
+      )
+    }
+    result.lines.push(
+      text('Scheduled train', 'Влак по разписание') +
+        ' ' +
+        String(p.train) +
+        ' · 24.12.2026',
       text(
-        'BDZ timetable checked on 24 Dec 2026. Confirm your travel date.',
-        'Разписание на БДЖ от 24.12.2026 г. Проверете деня на пътуване.',
+        'Check the timetable for your date.',
+        'Проверете разписанието за датата на пътуване.',
       ),
-    ]
+    )
     result.url = 'https://razpisanie.bdz.bg/' + lang.value
     result.action = text('Check trains', 'Разписание на БДЖ')
+  } else if (key === 'CyclingPlanned') {
+    result.subtitle = label + ' · 2020'
+    result.lines.push(
+      text('Planned length', 'Планирана дължина') +
+        ' ≈ ' +
+        count(p.metres) +
+        text(' m', ' м'),
+      text(
+        'SofiaPlan proposal from 2020. Current status unverified.',
+        'Предложение на Софияплан от 2020 г. Текущият статус не е потвърден.',
+      ),
+    )
+    if (p.note)
+      result.lines.push(text('Plan note', 'Бележка от плана') + ' · ' + p.note)
+    result.url = 'https://api.sofiaplan.bg/datasets/146'
+    result.action = text('SofiaPlan data', 'Данни на Софияплан')
   } else {
     if (key === 'HealthFacilities') {
       result.subtitle =
@@ -175,17 +252,15 @@ function card(
 
 export function useReferenceLayers(
   instance: ShallowRef<LibreMap | null>,
-  districts: () => string[],
-  sale: () => boolean,
   commercialSearch?: ReturnType<typeof useCommercialSearch>,
 ) {
   const focused = ref(0)
   const enabled = reactive<Record<Key, boolean>>({
-    Neighborhoods: false,
     Population2026: false,
     Census2021: false,
     RailwayStations: false,
     Cycleways: false,
+    CyclingPlanned: false,
     HealthFacilities: false,
   })
   const errors = reactive(new Set<Key>())
@@ -202,7 +277,12 @@ export function useReferenceLayers(
     },
   })
   const facility = ref('')
-  const ids = (key: Key) => ['context-' + key, 'context-' + key + '-labels']
+  const ids = (key: Key) => {
+    const id = 'context-' + key
+    return key === 'RailwayStations'
+      ? [id, id + '-labels', id + '-hit']
+      : [id, id + '-labels']
+  }
   const types = computed(() =>
     Object.entries(kinds).map(([v, n]) => ({
       value: v,
@@ -215,12 +295,18 @@ export function useReferenceLayers(
     active = undefined
   }
   onScopeDispose(close)
+  watch(lang, () => {
+    close()
+    const map = instance.value
+    const id = ids('RailwayStations')[1]!
+    if (map?.getLayer(id))
+      map.setLayoutProperty(id, 'text-field', stationLabel())
+  })
   watch(
     () => askingPrices.visible,
     (visible) => {
       if (visible)
-        for (const key of populationLayers)
-          if (enabled[key]) toggle(key)
+        for (const key of populationLayers) if (enabled[key]) toggle(key)
     },
   )
   function update(map: LibreMap, key: Key) {
@@ -308,22 +394,12 @@ export function useReferenceLayers(
     errors.delete(key)
     try {
       const data =
-        key === 'Cycleways'
-          ? (await import('@/data/context/cycleways.json')).default
-          : key === 'HealthFacilities'
-            ? (await import('@/data/context/health.json')).default
-            : key === 'RailwayStations'
-              ? (await import('@/data/context/rail.json')).default
-              : key === 'Population2026'
-                ? (await import('@/data/context/population2026.json')).default
-                : undefined
+        key === 'Census2021' ? undefined : (await geojsonLoaders[key]()).default
       if (instance.value !== map) return
       const color = entries.find((x) => x.key === key)!.color
-      const district = key === 'Neighborhoods'
       const population = isPopulationLayer(key)
-      const sourceLayer = district
-        ? 'sofiaplan_neighborhoods_tiles'
-        : 'sofia_census_2021'
+      const cycling = key === 'Cycleways' || key === 'CyclingPlanned'
+      const sourceLayer = 'sofia_census_2021'
       if (!map.getSource(id)) {
         if (data)
           map.addSource(id, {
@@ -336,9 +412,7 @@ export function useReferenceLayers(
             minzoom: 8,
             maxzoom: 14,
             tiles: [
-              district
-                ? TilesAPI.getSofiaPlanNeighborhoodsTileUrlTemplate()
-                : API_CONFIG.MARTIN_BASE_URL + '/sofia_census_2021/{z}/{x}/{y}',
+              API_CONFIG.MARTIN_BASE_URL + '/' + sourceLayer + '/{z}/{x}/{y}',
             ],
           })
       }
@@ -346,55 +420,58 @@ export function useReferenceLayers(
         ? { source: id }
         : { source: id, 'source-layer': sourceLayer }
       const targets = [id]
-      const layer: LayerSpecification =
-        district || population
-          ? {
-              id,
-              ...input,
-              type: 'fill',
-              ...(population ? { minzoom: 8 } : {}),
-              ...(district
-                ? {
-                    filter: [
-                      '!=',
-                      ['get', 'label'],
-                      '---',
-                    ] as maplibregl.FilterSpecification,
-                  }
-                : {}),
-              paint: {
-                'fill-color': population
-                  ? censusFill(key === 'Census2021' ? age.value : '')
-                  : color,
-                'fill-opacity': population ? 0.57 : 0.11,
-                'fill-outline-color': color,
-              },
-            }
-          : key === 'Cycleways'
-            ? {
-                id,
-                ...input,
-                type: 'line',
-                paint: { 'line-width': 4, 'line-color': color },
-              }
-            : {
-                id,
-                ...input,
-                type: 'circle',
-                minzoom: key === 'HealthFacilities' ? 12 : 0,
-                paint: {
-                  'circle-color': color,
-                  'circle-radius': 6,
-                  'circle-stroke-width': 2,
-                  'circle-stroke-color': 'white',
-                },
-              }
-      const before =
-        district || population
-          ? map.getStyle().layers.find((x) => !x.id.startsWith('basemap-'))?.id
-          : undefined
+      let layer: LayerSpecification
+      let before: string | undefined
+      if (population) {
+        layer = {
+          id,
+          ...input,
+          type: 'fill',
+          minzoom: 8,
+          paint: {
+            'fill-color': censusFill(key === 'Census2021' ? age.value : ''),
+            'fill-opacity': 0.57,
+            'fill-outline-color': color,
+          },
+        }
+        before = map
+          .getStyle()
+          .layers.find((x) => !x.id.startsWith('basemap-'))?.id
+      } else if (cycling) {
+        layer = {
+          id,
+          ...input,
+          type: 'line',
+          paint: {
+            'line-width': 4,
+            'line-color': color,
+            ...(key === 'CyclingPlanned' ? { 'line-dasharray': [2, 1.5] } : {}),
+          },
+        }
+        // Keep the solid line visible through the gaps whichever layer loads first.
+        if (key === 'Cycleways' && map.getLayer('context-CyclingPlanned'))
+          before = 'context-CyclingPlanned'
+      } else {
+        const railway = key === 'RailwayStations'
+        layer = {
+          id,
+          ...input,
+          type: 'circle',
+          minzoom: key === 'HealthFacilities' ? 12 : 0,
+          paint: {
+            'circle-color': railway
+              ? ['case', ['has', 'passengers'], color, 'white']
+              : color,
+            'circle-radius': railway ? stationRadius : 6,
+            'circle-stroke-width': 2,
+            'circle-stroke-color': railway
+              ? ['case', ['has', 'passengers'], 'white', color]
+              : 'white',
+          },
+        }
+      }
       map.addLayer(layer, before)
-      if (key === 'Cycleways') {
+      if (cycling) {
         map.addLayer({
           id: id + '-labels',
           ...input,
@@ -402,26 +479,26 @@ export function useReferenceLayers(
           paint: { 'line-width': 18, 'line-opacity': 0 },
         })
         targets.push(id + '-labels')
-      } else if (district || key === 'RailwayStations') {
+      } else if (key === 'RailwayStations') {
+        // Keep a consistent touch target even for the quietest stops.
+        map.addLayer({
+          id: id + '-hit',
+          ...input,
+          type: 'circle',
+          paint: { 'circle-radius': 12, 'circle-opacity': 0 },
+        })
         map.addLayer({
           id: id + '-labels',
           ...input,
           type: 'symbol',
-          ...(district
-            ? {
-                filter: [
-                  '!=',
-                  ['get', 'label'],
-                  '---',
-                ] as maplibregl.FilterSpecification,
-              }
-            : {}),
-          minzoom: district ? 11 : 12,
+          minzoom: 12,
           layout: {
             'text-font': ['Noto Sans Regular'],
-            'text-field': ['get', district ? 'label' : 'name'],
+            'text-field': stationLabel(),
             'text-size': 12,
-            'text-offset': [0, 1.3],
+            'text-anchor': 'top',
+            'text-offset': [0, 1.2],
+            'text-max-width': 16,
           },
           paint: {
             'text-color': '#172033',
@@ -429,16 +506,16 @@ export function useReferenceLayers(
             'text-halo-width': 2,
           },
         })
-        targets.push(id + '-labels')
+        targets.push(id + '-labels', id + '-hit')
       }
       map.on('click', targets, (e) => {
         const f = e.features?.[0]
         if (!f || !enabled[key]) return
-        const info = card(key, f, districts(), sale(), age.value)
+        const info = card(key, f, age.value)
         offerHit(
           map,
           e,
-          district ? 10 : population ? 25 : key === 'Cycleways' ? 48 : 89,
+          population ? 25 : cycling ? 48 : 89,
           info.title,
           () => {
             close()
@@ -447,19 +524,23 @@ export function useReferenceLayers(
             for (const [tag, value] of [
               ['small', info.subtitle],
               ['strong', info.title],
+              ...(info.highlight ? [['b', info.highlight]] : []),
               ...info.lines.map((v) => ['div', v]),
             ] as [string, string][]) {
               const el = document.createElement(tag)
               el.textContent = value
               root.appendChild(el)
             }
-            const a = document.createElement('a')
-            a.href = info.url
-            a.target = '_blank'
-            a.rel = 'noopener noreferrer'
-            a.textContent = info.action + ' ↗'
-            root.appendChild(a)
-            commercialSearch?.append(root,e.lngLat)
+            for (const link of [info.source, info]) {
+              if (!link) continue
+              const a = document.createElement('a')
+              a.href = link.url
+              a.target = '_blank'
+              a.rel = 'noopener noreferrer'
+              a.textContent = link.action + ' ↗'
+              root.appendChild(a)
+            }
+            commercialSearch?.append(root, e.lngLat)
             const mobile = window.matchMedia(
               '(max-width: 767px), (pointer: coarse)',
             ).matches

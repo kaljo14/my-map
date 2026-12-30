@@ -3,16 +3,12 @@ import argparse
 import json
 import hashlib
 from pathlib import Path
-import osmium
-from shapely.geometry import LineString, Polygon
-from pyproj import Geod
 
 parser = argparse.ArgumentParser()
-parser.add_argument("pbf")
+parser.add_argument("pbf", nargs="?", help="Omit to regenerate just the railway stations")
 parser.add_argument("rail")
 opts = parser.parse_args()
 out = Path(__file__).resolve().parents[1] / "src/data/context"
-geod = Geod(ellps="WGS84")
 out.mkdir(parents=True, exist_ok=True)
 # The railway crosswalk uses dataset-local IDs. Do not silently join a later
 # edition to the December timetable review or relabel an unrelated PBF.
@@ -20,16 +16,14 @@ for file, digest in [
     (opts.rail, "48b92c0bbd3c10aa6d3f93a7afa2710ff168e057d7dc809ec587d5adc6481a78"),
     (opts.pbf, "f79d820d40a2bc7cc361dd7fe8f7b0a3bc2565bc398e3891ec90606890f84feb"),
 ]:
+    if file is None:
+        continue
     with open(file, "rb") as source:
         h = hashlib.sha256()
         for block in iter(lambda: source.read(1024 * 1024), b""):
             h.update(block)
     if h.hexdigest() != digest:
         raise ValueError(f"{file} changed, refresh the review and release metadata first")
-
-if not osmium.io.Reader(opts.pbf).header().get("osmosis_replication_timestamp").startswith("2026-12-19"):
-    raise ValueError("Check extract date and update review metadata")
-bikes, health, rail = [], [], []
 
 def save(name, features):
     if not features:
@@ -41,18 +35,51 @@ def save(name, features):
 def feature(geom, coords, **props):
     return {"type":"Feature", "properties":props, "geometry":{"type":geom,"coordinates":coords}}
 
-# Dataset 602 supplies locations only. Link each matching record to an actual
-# BDZ timetable on the review date. Unmatched records are not published.
+# Keep only locations with a reviewed BDZ timetable call.
 checked = {
     50111:[1,2,6,8], 10267:[3,4,22,23], 20111:[5,11,12,18],
     13203:[7,13,27], 10200:[9,16,25,28], 30111:[10,14,15,17,19,20],
 }
+# Where dataset 602 has no counts, use the NRIC table in Vision for Sofia,
+# Transport, p. 155 (PDF page 156). Pairs are arrivals, departures.
+traffic_2016 = {
+    1: (9704, 7763),     # Владая
+    11: (12091, 8410),   # Кумарица
+    12: (22596, 22020),  # Курило
+    18: (18355, 17441),  # Илиянци
+}
+
+def traffic(p):
+    year = 2019
+    arrivals, departures = p["2019_prist"], p["2019_zamin"]
+    if arrivals is None or departures is None:
+        if p["id"] not in traffic_2016:
+            return {}
+        year = 2016
+        arrivals, departures = traffic_2016[p["id"]]
+    return dict(passengerYear=year, arrivals=int(arrivals), departures=int(departures),
+                passengers=int(arrivals + departures))
+
+rail = []
 for f in json.loads(Path(opts.rail).read_text())["features"]:
     p = f["properties"]
     train = next((train for train,ids in checked.items() if p["id"] in ids),None)
     if train:
-        rail.append(feature("Point",f["geometry"]["coordinates"][0], name=p["tradename"].strip(), train=train))
+        rail.append(feature("Point", f["geometry"]["coordinates"][0],
+                            name=" ".join(p["tradename"].split()), train=train, **traffic(p)))
 save("rail",rail)
+
+if not opts.pbf:
+    raise SystemExit
+
+import osmium
+from shapely.geometry import LineString, Polygon
+from pyproj import Geod
+
+if not osmium.io.Reader(opts.pbf).header().get("osmosis_replication_timestamp").startswith("2026-12-19"):
+    raise ValueError("Check extract date and update review metadata")
+geod = Geod(ellps="WGS84")
+bikes, health = [], []
 
 class Context(osmium.SimpleHandler):
     def facility(self, obj, coords, kind):

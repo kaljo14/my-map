@@ -36,12 +36,7 @@ export const useLayerStore = defineStore('layers', () => {
     mapInstance,
     () => adresLocations.districts.value,
   )
-  const reference = useReferenceLayers(
-    mapInstance,
-    () => adresLocations.districts.value,
-    () => adresLocations.sale.value,
-    commercialSearch,
-  )
+  const reference = useReferenceLayers(mapInstance, commercialSearch)
 
   const intelligence = useIntelligence(mapInstance, reference, commercialSearch)
 
