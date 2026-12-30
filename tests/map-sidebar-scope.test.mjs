@@ -61,6 +61,7 @@ for (const path of ['/map', '/business']) {
     assert.equal(html.includes('Draw an area for OSM POIs'), path === '/map')
     for (const label of [
       'Location intelligence', 'Manual retail', 'Add property', 'Gyms',
+      'Pedestrian traffic by street',
       'Shops &amp; services', 'Food &amp; drink', 'Location Comparison', 'Shade cells by',
       '/business/sites#retail-sites', '/business/shops',
     ]) assert.equal(html.includes(label), path === '/business', label)

@@ -10,6 +10,8 @@ import {
   collisions,
   destinationShapes,
   details,
+  footfallPlaces,
+  footfallThresholds,
   isAccess,
   isGrid,
   kinds,
@@ -18,6 +20,8 @@ import {
   type IntelKey,
 } from '@/composables/intelligence'
 import { gridLegend } from '@/composables/intelligenceGrid'
+import { footfallBands, placeBands } from '@/composables/streetFootfall'
+import StreetEvidence from './StreetEvidence.vue'
 import SidebarSection from '../SidebarSection.vue'
 import ToggleRow from '../../ui/ToggleRow.vue'
 
@@ -26,6 +30,10 @@ const r = store.intelligence
 const o = r.options
 const t = (en: string, bg: string) => (lang.value === 'bg' ? bg : en)
 const linked = String(useRoute().query.layers ?? '').split(',')
+const trafficLegend = footfallBands.map((band, i) => ({
+  ...band,
+  range: `${band.min || 1}–${(footfallBands[i + 1]?.min ?? 101) - 1}`,
+}))
 function legend(k: IntelKey) {
   if (isGrid(k)) return gridLegend(k, lang.value)
   if (k === 'CollisionHistory')
@@ -66,6 +74,13 @@ function legend(k: IntelKey) {
 }
 </script>
 <template>
+  <Teleport v-if="r.streetCard" :to="r.streetCard.target">
+    <StreetEvidence
+      :point="r.streetCard.point"
+      :first="r.referenceStreet"
+      @compare="r.compare"
+    />
+  </Teleport>
   <SidebarSection
     v-for="group in sections"
     :key="group.icon"
@@ -90,6 +105,52 @@ function legend(k: IntelKey) {
         >
       </ToggleRow>
       <section v-if="r.enabled.has(k)" :data-intelligence="k">
+        <template v-if="k === 'StreetFootfall'">
+          <div
+            class="street-colors"
+            role="group"
+            :aria-label="t('Colour streets by', 'Оцветяване на улиците')"
+          >
+            <button
+              type="button"
+              :aria-pressed="!o.byPlaces"
+              @click="o.byPlaces = false"
+            >
+              {{ t('Activity score', 'Оценка') }}
+            </button>
+            <button
+              type="button"
+              :aria-pressed="o.byPlaces"
+              @click="o.byPlaces = true"
+            >
+              {{ t('Places in 200 m', 'Обекти до 200 м') }}
+            </button>
+          </div>
+          <label>
+            {{ t('Minimum activity', 'Минимален пешеходен поток') }}
+            <select v-model="o.footfall">
+              <option
+                v-for="{ value, label } in footfallThresholds"
+                :key="value"
+                :value="value"
+              >
+                {{ say(label, lang) }}
+              </option>
+            </select>
+          </label>
+          <label>
+            {{ t('Minimum places within 200 m', 'Минимум обекти до 200 м') }}
+            <select v-model="o.minPlaces">
+              <option
+                v-for="value in footfallPlaces"
+                :key="value"
+                :value="value"
+              >
+                {{ value ? value + '+' : t('Any number', 'Без ограничение') }}
+              </option>
+            </select>
+          </label>
+        </template>
         <template v-if="k === 'Destinations'">
           <label
             >{{ t('Destination type', 'Вид обект') }}
@@ -170,6 +231,40 @@ function legend(k: IntelKey) {
             t('No matching features in view.', 'Няма съвпадения в този изглед.')
           }}
         </div>
+        <template v-if="k === 'StreetFootfall'">
+          <ul v-if="o.byPlaces" class="place-key">
+            <li
+              v-for="band in placeBands"
+              :key="band.min"
+              :class="{ muted: band.min < o.minPlaces }"
+            >
+              <i :style="{ background: band.color }"></i>{{ band.range }}
+            </li>
+          </ul>
+          <ul class="traffic-key">
+            <li
+              v-for="band in o.byPlaces ? [] : trafficLegend"
+              :key="band.min"
+              :class="{ muted: band.min < o.footfall }"
+            >
+              <i :style="{ background: band.color }"></i>
+              {{ say(band.title, lang) }}
+              <span>{{ band.range }}</span>
+            </li>
+            <li v-if="!o.footfall && !o.minPlaces">
+              <i class="insufficient"></i>
+              {{ t('Insufficient data', 'Недостатъчно данни') }}
+            </li>
+          </ul>
+          <p>
+            <strong>{{
+              t(
+                'Tap a street to see nearby places or compare two sections.',
+                'Докоснете улица, за да видите близките обекти или да сравните два участъка.',
+              )
+            }}</strong>
+          </p>
+        </template>
         <div
           v-if="legend(k).length"
           class="key"
@@ -184,7 +279,15 @@ function legend(k: IntelKey) {
             ><i :style="{ background: step.color }"></i>{{ step.label }}</span
           >
         </div>
-        <p>{{ say(details[k].note, lang) }}</p>
+        <p v-if="k === 'StreetFootfall' && o.byPlaces">
+          {{
+            t(
+              'Colours show mapped destinations within 200 m of each section’s midpoint. Transit and separate mall tenants are excluded. Check which entrances face the street.',
+              'Цветът показва броя обекти до 200 м от средата на участъка, без спирки и отделни обекти в молове. Проверете кои входове гледат към улицата.',
+            )
+          }}
+        </p>
+        <p v-else>{{ say(details[k].note, lang) }}</p>
         <p v-if="isGrid(k)">
           {{
             t(
@@ -216,7 +319,51 @@ function legend(k: IntelKey) {
         <p v-if="reviewDue(details[k].review)" role="status">
           {{ t('Source review overdue', 'Необходима е нова проверка') }}
         </p>
-        <a :href="details[k].url" target="_blank" rel="noopener"
+        <template v-if="k === 'StreetFootfall'">
+          <details class="reliability">
+            <summary>
+              {{ t('How reliable is this?', 'Колко надеждна е оценката?') }}
+            </summary>
+            <p>
+              {{
+                t(
+                  'In June 2024 data from 27 counters in Lozenets, the score agreed with the busier location in 63% of 348 comparisons. Counting mapped places within 200 m alone reached 66%.',
+                  'При 348 сравнения по данни от 27 брояча в Лозенец през юни 2024 г. оценката посочи по-оживеното място в 63% от случаите. Само броят обекти до 200 м даде 66%.',
+                )
+              }}
+            </p>
+            <p>
+              {{
+                t(
+                  'Agreement was 56% for gaps of 1–19 points and 76% for larger gaps. Counters repeat, and matching them to streets is uncertain. Results apply only to this sample.',
+                  'Съвпаденията са 56% при разлика 1–19 точки и 76% при по-голяма разлика. Броячите се повтарят и е трудно да се свържат с точната улица. Резултатите важат само за тази извадка.',
+                )
+              }}
+            </p>
+            <p>
+              {{
+                t(
+                  'The comparison tool flagged a higher score and more places in just 37 pairs. Counters agreed in 25 of those.',
+                  'Само при 37 двойки инструментът открои участък с по-висока оценка и повече обекти. При 25 от тях броячите потвърдиха избора.',
+                )
+              }}
+            </p>
+            <a
+              href="/intelligence/footfall/validation.json"
+              target="_blank"
+              rel="noopener"
+              >{{ t('View results (JSON)', 'Резултати (JSON)') }} ↗</a
+            >
+          </details>
+          <small>{{ details[k].source }}</small>
+          <a :href="details[k].url" target="_blank" rel="noopener">
+            {{
+              t('Sources, method and licences', 'Източници, метод и лицензи')
+            }}
+            ↗
+          </a>
+        </template>
+        <a v-else :href="details[k].url" target="_blank" rel="noopener"
           >{{ details[k].source }} ↗</a
         >
         <a
@@ -275,6 +422,32 @@ function legend(k: IntelKey) {
   </SidebarSection>
 </template>
 <style scoped>
+:global(.maplibregl-marker.street-reference) {
+  pointer-events: none;
+  background: #122541;
+  color: white;
+  border: 2px solid white;
+  border-radius: 50%;
+  box-shadow: 0 1px 5px #0006;
+  font: bold 13px/23px system-ui;
+  text-align: center;
+  width: 27px;
+  height: 27px;
+}
+:global(.context-card.street-card) {
+  gap: 4px;
+  line-height: 1.35;
+  max-height: min(460px, 54vh, var(--available-height, 460px));
+}
+:global(.context-card.street-card small:not(:first-child)) {
+  padding: 0;
+}
+.reliability summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: #ffbe8e;
+  padding: 6px 0;
+}
 :global(.commercial-search) {
   border-radius: 8px;
   border: 0;
@@ -350,6 +523,68 @@ button {
 .key.classes i {
   width: 14px;
 }
+.street-colors,
+.place-key {
+  display: flex;
+  gap: 4px;
+}
+.street-colors button {
+  color: #eee;
+  background: #161920;
+  border-color: #ffffff26;
+  font-size: 12px;
+  padding: 6px 2px;
+}
+.street-colors [aria-pressed='true'] {
+  color: #ffbe8e;
+  background: #382a29;
+  border-color: #c7885e;
+}
+.place-key {
+  padding: 0;
+  list-style: none;
+  margin: 10px 0;
+  font-size: 11px;
+}
+.place-key li {
+  flex: 1;
+  text-align: center;
+}
+.place-key i {
+  display: block;
+  height: 5px;
+  border-radius: 3px;
+  margin-bottom: 3px;
+}
+.place-key .muted {
+  opacity: 0.4;
+}
+.traffic-key {
+  margin: 8px 0;
+  padding: 0;
+  font-variant-numeric: tabular-nums;
+}
+.traffic-key li {
+  display: grid;
+  grid-template-columns: 24px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  line-height: 1.65;
+}
+.traffic-key i {
+  height: 5px;
+  border-radius: 3px;
+}
+.traffic-key .insufficient {
+  height: 0;
+  border-top: 3px dashed #818996;
+}
+.traffic-key .muted {
+  color: #979daa;
+}
+.traffic-key .muted i {
+  opacity: 0.3;
+}
 p {
   margin: 4px 0;
 }
@@ -357,6 +592,11 @@ a {
   display: block;
   color: #ffbe8e;
   padding: 3px 0;
+}
+@media (max-width: 767px), (pointer: coarse) {
+  :global(.context-card.street-card) {
+    max-height: clamp(140px, min(62vh, 100dvh - 260px), 540px);
+  }
 }
 @media (pointer: coarse) {
   select,

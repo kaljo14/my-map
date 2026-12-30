@@ -131,6 +131,14 @@ server {
         add_header Cache-Control "no-cache";
     }
 
+    # Street estimates are versioned in the layer URL. Reuse tiles while zooming.
+    location /intelligence/footfall/ {
+        types { application/vnd.mapbox-vector-tile pbf; text/plain txt; application/json json; }
+        charset utf-8;
+        try_files $uri =404;
+        expires 1d;
+    }
+
     # Cache static assets
     location ~* \.(js|css|png|jpg|jpeg|gif|ico|svg)$ {
         expires 1y;
