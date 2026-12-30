@@ -132,14 +132,21 @@ export function complete(report: Analysis, size: number) {
     )
   )
 }
+// Only the ordered subset with coordinates crosses the spatial API boundary.
+// Retain the original 1-based positions for table columns and the public CSV.
+export function spatialRows(rows: SiteRow[]) {
+  if (rows.length > 5 || rows.some(row => !visibleSite(row.data))) return []
+  return rows.flatMap((row, i) => row.data.location.point ? [{ row, index: i + 1 }] : [])
+}
 export async function fetchAnalysis(rows: SiteRow[], signal: AbortSignal) {
-  const request = pinRequest(rows)
+  const subset = spatialRows(rows)
+  const request = pinRequest(subset.map(item => item.row))
   if (!request) throw Error('Invalid site selection')
   const response = await http.post('/api/rental-offers', request, signal)
   if (!response.ok || response.headers.get('X-Market-View') !== request.view) throw Error('Site analysis unavailable')
   const report: Analysis = await response.json()
-  if (!complete(report, rows.length)) throw Error('Incomplete analysis')
-  return report
+  if (!complete(report, subset.length)) throw Error('Incomplete analysis')
+  return { ...report, sites: report.sites.map((site, i) => ({...site, index:subset[i]!.index})) }
 }
 
 function rentalKey(key: string) {

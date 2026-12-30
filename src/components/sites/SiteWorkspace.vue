@@ -1,19 +1,51 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, onScopeDispose, ref, shallowRef, watch } from 'vue'
+import {
+  computed,
+  defineAsyncComponent,
+  nextTick,
+  onScopeDispose,
+  ref,
+  shallowRef,
+  watch,
+} from 'vue'
 import { tr } from '@/language'
 import { wording } from '@/composables/businessEvidence'
 import { isLoaded, isAuthenticated, userProfile } from '@/services/auth'
 import { localDay } from '@/api/monitor'
 import type { SavedSearch } from '../monitor/useReview'
 import { evidenceOptions, siteMap } from '../monitor/shopSite'
-import { fetchSites, IdentityError, localMode, saveSite, SiteError } from './siteStore'
-import { clone, freshSite, linkSource, revision, recurring, sameSource, stages, visibleSeed, type Seed, type SiteRow } from './site'
+import {
+  fetchSites,
+  IdentityError,
+  localMode,
+  saveSite,
+  SiteError,
+} from './siteStore'
+import {
+  clone,
+  freshSite,
+  linkSource,
+  revision,
+  recurring,
+  sameSource,
+  stages,
+  visibleSeed,
+  type Seed,
+  type SiteRow,
+} from './site'
 import SiteEditor from './SiteEditor.vue'
-const SiteComparison = defineAsyncComponent(() => import('./SiteComparison.vue'))
+import { validAmount, validPlan, type Plan } from './plan'
+import { fieldAlertCount, validField } from './field'
+import { exampleSites } from './exampleSites'
+const SiteDecision = defineAsyncComponent(() => import('./SiteDecision.vue'))
 
 const props = defineProps<{ visible?: boolean; searches?: SavedSearch[] }>()
 const owner = computed(() =>
-  localMode ? 'local-guest' : isLoaded.value && isAuthenticated.value ? (userProfile.value?.id ?? '') : '',
+  localMode
+    ? 'local-guest'
+    : isLoaded.value && isAuthenticated.value
+      ? (userProfile.value?.id ?? '')
+      : '',
 )
 const rows = shallowRef<SiteRow[]>([])
 const expanded = ref(false)
@@ -24,10 +56,18 @@ const filtered = computed(() =>
 )
 const selected = ref<string[]>([])
 const chosen = computed(() =>
-  selected.value.flatMap((id) => rows.value.filter((r) => r.id === id && r.data.location.point)),
+  selected.value.flatMap((id) => rows.value.filter((r) => r.id === id)),
 )
-const mapLink = computed(() => siteMap(chosen.value.map((r) => r.data.location.point!)))
+const portfolio = computed(() =>
+  rows.value.filter((r) => r.data.stage !== 'archived'),
+)
+const mapLink = computed(() =>
+  chosen.value.every((r) => r.data.location.point)
+    ? siteMap(chosen.value.map((r) => r.data.location.point!))
+    : undefined,
+)
 const compare = ref(false)
+const examples = shallowRef<SiteRow[]>([])
 const dialog = ref<HTMLDialogElement>()
 const draft = ref<SiteRow>()
 const editor = ref<InstanceType<typeof SiteEditor>>()
@@ -90,25 +130,59 @@ async function open(seed: Seed = {}, id?: string) {
   pendingId = id
   dialog.value?.showModal()
   if (!(await load()) || !dialog.value?.open) return
-  const match = seed.source && rows.value.find((r) => r.data.sources.some((s) => sameSource(s, seed.source!)))
+  const match =
+    seed.source &&
+    rows.value.find((r) =>
+      r.data.sources.some((s) => sameSource(s, seed.source!)),
+    )
   if (!seed.source || !rows.value.length || match) edit(match?.id ?? id)
 }
+async function savePlan(row: SiteRow, plan: Plan) {
+  if (saving.value || !validPlan(plan)) return
+  const updated = clone(row)
+  updated.data.plan = clone(plan)
+  await persist(updated)
+}
 async function submit() {
-  if (saving.value || !draft.value || editor.value?.checking || editor.value?.residential) return
+  if (
+    saving.value ||
+    !draft.value ||
+    editor.value?.checking ||
+    editor.value?.residential
+  )
+    return
   if (editor.value?.invalid) {
     error.value = 'Enter both coordinates in Sofia or remove the pin.'
     return
   }
+  const { field, plan, usableArea } = draft.value.data
+  if (field && !validField(field)) {
+    error.value = wording(
+      'Check visit details, approach coordinates and the order of the access dates.',
+      'Проверете огледите, координатите на подходите и реда на датите за достъп.',
+    )
+    return
+  }
+  if ((plan && !validPlan(plan)) || !validAmount(usableArea ?? '', true)) {
+    error.value = wording(
+      'Check the budget and usable area. Enter positive amounts or leave them blank.',
+      'Проверете бюджета и полезната площ. Въведете положителни числа или оставете празно.',
+    )
+    return
+  }
   const prior = rows.value.find((r) => r.id === draft.value?.id)
+  await persist(revision(draft.value, prior))
+}
+async function persist(row: SiteRow) {
   const request = ++generation
   saving.value = true
   error.value = ''
   try {
-    const result = await saveSite(owner.value, revision(draft.value, prior))
+    const result = await saveSite(owner.value, row)
     if (request !== generation) return
     rows.value = [result, ...rows.value.filter((r) => r.id !== result.id)]
-    selected.value = []
-    compare.value = false
+    if (result.data.stage === 'archived' && !expanded.value)
+      selected.value = selected.value.filter((id) => id !== result.id)
     saved.value = result.data.name
     saving.value = false
     close()
@@ -119,7 +193,10 @@ async function submit() {
       failed.value = true
       return
     }
-    error.value = e instanceof SiteError ? e.message : 'Could not save this site. Check your connection and try again.'
+    error.value =
+      e instanceof SiteError
+        ? e.message
+        : 'Could not save this site. Check your connection and try again.'
   } finally {
     if (request === generation) saving.value = false
   }
@@ -131,6 +208,7 @@ function clearPrivateData() {
   loading.value = false
   saved.value = ''
   selected.value = []
+  examples.value = []
   rows.value = []
   compare.value = false
   close()
@@ -140,7 +218,10 @@ watch(
   [owner, () => props.visible],
   ([account, visible]) => {
     if (visible && account) void load()
-    if (!visible) compare.value = false
+    if (!visible) {
+      compare.value = false
+      examples.value = []
+    }
   },
   { immediate: true },
 )
@@ -151,8 +232,19 @@ function toggleArchived() {
   expanded.value = !expanded.value
   selected.value = []
 }
+function closeComparison() {
+  compare.value = false
+  error.value = ''
+}
 function refresh() {
-  if (props.visible && owner.value && !dialog.value?.open && !compare.value && !loading.value) void load()
+  if (
+    props.visible &&
+    owner.value &&
+    !dialog.value?.open &&
+    !compare.value &&
+    !loading.value
+  )
+    void load()
 }
 window.addEventListener('focus', refresh)
 onScopeDispose(() => {
@@ -163,80 +255,150 @@ defineExpose({ open, saved })
 </script>
 <template>
   <section v-if="visible" class="site-book" id="retail-sites">
-    <div class="bar">
-      <h2>{{ tr('Retail sites') }} · {{ filtered.length }}</h2>
-      <button class="primary" @click="open()">+ {{ tr('New site') }}</button>
-      <button
-        v-if="expanded || filtered.length < rows.length"
-        @click="toggleArchived"
-      >
-        {{ tr(expanded ? 'Hide archived' : 'Show archived') }}
-      </button>
-    </div>
-    <p>
-      {{
-        tr(
-          localMode
-            ? 'Local preview. Saved on this browser only.'
-            : 'Private to your account. Shared across rental and sale views.',
-        )
-      }}
-      {{ tr('Select up to five pinned sites for a 500 m comparison.') }}
-    </p>
-    <p v-if="loading && !rows.length" role="status">{{ tr('Loading…') }}</p>
-    <p v-if="unreadable" role="alert">
-      {{ tr('Some sites could not be read and were left unchanged.') }} · {{ unreadable }}
-    </p>
-    <p v-if="failed || !owner" role="alert">
-      {{ tr('Could not load sites. Check your sign-in and connection.') }}
-      <button @click="load">{{ tr('Retry') }}</button>
-    </p>
-    <div v-for="{ id, data } in filtered" :key="id" class="site-line">
-      <input
-        v-model="selected"
-        type="checkbox"
-        :value="id"
-        :aria-label="tr('Compare') + ' · ' + data.name"
-        :disabled="!data.location.point || (chosen.length >= 5 && !selected.includes(id))"
-      />
-      <div>
-        <strong
-          ><b v-if="selected.includes(id)">{{ selected.indexOf(id) + 1 }} · </b>{{ data.name }}</strong
+    <SiteDecision
+      v-if="examples.length"
+      :rows="examples"
+      :portfolio="examples"
+      :saving="false"
+      example
+      @close="examples = []"
+    />
+    <template v-else-if="!compare || !chosen.length">
+      <div class="bar">
+        <h2>{{ tr('Retail sites') }} · {{ filtered.length }}</h2>
+        <button class="primary" @click="open()">+ {{ tr('New site') }}</button>
+        <button @click="examples = exampleSites()">
+          {{ wording('Try a sample comparison', 'Примерно сравнение') }}
+        </button>
+        <button
+          v-if="expanded || filtered.length < rows.length"
+          @click="toggleArchived"
         >
-        · {{ tr(stages[data.stage]) }}
-        <small>{{
-          [
-            data.district,
-            data.format,
-            data.location.point
-              ? tr(evidenceOptions.find((e) => e.value === data.location.evidence)!.label)
-              : tr('No pin'),
-            tr('Linked listings') + ' ' + data.sources.length,
-            recurring(data.costs) != null ? '€' + recurring(data.costs) + tr('/mo') : '',
-          ]
-            .filter(Boolean)
-            .join(' · ')
-        }}</small>
-        <small v-if="data.nextAction" :class="{ due: data.due && data.due <= localDay(Date.now()) }"
-          >{{ data.due }} {{ data.nextAction }}</small
+          {{ tr(expanded ? 'Hide archived' : 'Show archived') }}
+        </button>
+      </div>
+      <p>
+        {{
+          tr(
+            localMode
+              ? 'Local preview. Saved on this browser only.'
+              : 'Private to your account. Shared across rental and sale views.',
+          )
+        }}
+        {{
+          wording(
+            'Compare up to five sites, even without pins.',
+            'Сравнете до пет обекта, дори без маркери.',
+          )
+        }}
+      </p>
+      <p v-if="!loading && !failed && !filtered.length">
+        {{
+          wording(
+            'Start with a listing or a new site. Compare rents, see who is open nearby and plan a visit.',
+            'Започнете с обява или нов обект. Сравнете наемите, вижте кои места работят наблизо и планирайте оглед.',
+          )
+        }}
+      </p>
+      <p v-if="loading && !rows.length" role="status">{{ tr('Loading…') }}</p>
+      <p v-if="unreadable" role="alert">
+        {{ tr('Some sites could not be read and were left unchanged.') }} ·
+        {{ unreadable }}
+      </p>
+      <p v-if="failed || !owner" role="alert">
+        {{ tr('Could not load sites. Check your sign-in and connection.') }}
+        <button @click="load">{{ tr('Retry') }}</button>
+      </p>
+      <div v-for="{ id, data } in filtered" :key="id" class="site-line">
+        <input
+          v-model="selected"
+          type="checkbox"
+          :value="id"
+          :aria-label="tr('Compare') + ' · ' + data.name"
+          :disabled="chosen.length >= 5 && !selected.includes(id)"
+        />
+        <div>
+          <strong
+            ><b v-if="selected.includes(id)"
+              >{{ selected.indexOf(id) + 1 }} · </b
+            >{{ data.name }}</strong
+          >
+          · {{ tr(stages[data.stage]) }}
+          <small>{{
+            [
+              data.district,
+              data.branch ? wording('Existing branch', 'Действащ обект') : '',
+              data.format,
+              data.location.point
+                ? tr(
+                    evidenceOptions.find(
+                      (e) => e.value === data.location.evidence,
+                    )!.label,
+                  )
+                : tr('No pin'),
+              tr('Linked listings') + ' ' + data.sources.length,
+              recurring(data.costs) != null
+                ? '€' + recurring(data.costs) + tr('/mo')
+                : '',
+            ]
+              .filter(Boolean)
+              .join(' · ')
+          }}</small>
+          <small v-if="fieldAlertCount(data.field)" class="due"
+            >{{
+              wording(
+                'Access conflicts at fit-out or opening',
+                'Ограничения при ремонт или откриване',
+              )
+            }}
+            · {{ fieldAlertCount(data.field) }}</small
+          >
+          <small
+            v-if="data.nextAction"
+            :class="{ due: data.due && data.due <= localDay(Date.now()) }"
+            >{{ data.due }} {{ data.nextAction }}</small
+          >
+        </div>
+        <button @click="open({}, id)">{{ tr('Review site') }}</button>
+      </div>
+      <div v-if="chosen.length && !compare" class="bar selection">
+        <button class="primary" @click="compare = true">
+          {{ tr('Analyse sites') }} · {{ chosen.length }}
+        </button>
+        <RouterLink v-if="mapLink" :to="mapLink" target="_blank" rel="noopener"
+          >{{ tr('Map link includes coordinates') }} ↗</RouterLink
         >
       </div>
-      <button @click="open({}, id)">{{ tr('Review site') }}</button>
-    </div>
-    <div v-if="chosen.length && !compare" class="bar">
-      <button class="primary" @click="compare = true">{{ tr('Analyse sites') }} · {{ chosen.length }}</button>
-      <RouterLink v-if="mapLink" :to="mapLink" target="_blank" rel="noopener"
-        >{{ tr('Map link includes coordinates') }} ↗</RouterLink
-      >
-    </div>
-    <SiteComparison v-if="compare && chosen.length" :rows="chosen" @close="compare = false" />
+    </template>
+    <template v-else>
+      <p v-if="failed" role="alert">
+        {{ tr('Could not load sites. Check your sign-in and connection.') }}
+      </p>
+      <p v-if="error && !draft" role="alert">{{ tr(error) }}</p>
+      <SiteDecision
+        :rows="chosen"
+        :portfolio="portfolio"
+        :saving="saving"
+        @save-plan="savePlan"
+        @review="(id) => open({}, id)"
+        @scout="(seed) => open(seed)"
+        @close="closeComparison"
+      />
+    </template>
   </section>
   <Teleport to="body">
-    <dialog ref="dialog" class="site-dialog" :aria-label="tr('Retail sites')" @cancel.prevent="close">
+    <dialog
+      ref="dialog"
+      class="site-dialog"
+      :aria-label="tr('Retail sites')"
+      @cancel.prevent="close"
+    >
       <form @submit.prevent="submit">
         <header class="bar">
           <h2>{{ tr(draft?.revision ? 'Review site' : 'Save as site') }}</h2>
-          <button type="button" :disabled="saving" @click="close">{{ tr('Close ×') }}</button>
+          <button type="button" :disabled="saving" @click="close">
+            {{ tr('Close ×') }}
+          </button>
         </header>
         <p>
           {{
@@ -250,18 +412,30 @@ defineExpose({ open, saved })
         <p v-if="loading" role="status">{{ tr('Loading…') }}</p>
         <p v-else-if="failed" role="alert">
           {{ tr('Could not load sites. Check your sign-in and connection.') }}
-          <button type="button" @click="open(pending, pendingId)">{{ tr('Retry') }}</button>
+          <button type="button" @click="open(pending, pendingId)">
+            {{ tr('Retry') }}
+          </button>
         </p>
         <template v-else-if="draft">
           <fieldset :disabled="saving">
-            <SiteEditor ref="editor" v-model="draft.data" :searches="searches ?? []" />
+            <SiteEditor
+              ref="editor"
+              v-model="draft.data"
+              :searches="searches ?? []"
+            />
           </fieldset>
           <footer class="bar">
             <p v-if="error" role="alert">{{ tr(error) }}</p>
-            <button type="submit" class="primary" :disabled="saving || editor?.checking || editor?.residential">
+            <button
+              type="submit"
+              class="primary"
+              :disabled="saving || editor?.checking || editor?.residential"
+            >
               {{ tr(saving ? 'Saving…' : 'Save site') }}
             </button>
-            <button type="button" :disabled="saving" @click="close">{{ tr('Cancel') }}</button>
+            <button type="button" :disabled="saving" @click="close">
+              {{ tr('Cancel') }}
+            </button>
           </footer>
         </template>
         <template v-else>
@@ -272,7 +446,12 @@ defineExpose({ open, saved })
               <option value="">{{ tr('New site') }}</option>
               <option v-for="r in rows" :key="r.id" :value="r.id">
                 {{
-                  [r.data.name, r.data.district, r.data.location.unit, tr(stages[r.data.stage])]
+                  [
+                    r.data.name,
+                    r.data.district,
+                    r.data.location.unit,
+                    tr(stages[r.data.stage]),
+                  ]
                     .filter(Boolean)
                     .join(' · ')
                 }}
@@ -285,13 +464,23 @@ defineExpose({ open, saved })
         </template>
       </form>
     </dialog>
-    <div v-if="failed && !visible && !dialog?.open" class="site-saved" role="alert">
+    <div
+      v-if="failed && !visible && !dialog?.open"
+      class="site-saved"
+      role="alert"
+    >
       {{ tr('Could not load sites. Check your sign-in and connection.') }}
       <button @click="failed = false">{{ tr('Close ×') }}</button>
     </div>
     <div v-if="saved" class="site-saved" role="status">
-      <RouterLink v-if="!visible" to="/business/sites">{{ wording('Saved to retail sites', 'Запазено в търговски обекти') }} →</RouterLink>
-      <span v-else>{{ wording('Site saved', 'Обектът е запазен') }}</span> · {{ saved }}
+      <RouterLink v-if="!visible" to="/business/sites"
+        >{{
+          wording('Saved to retail sites', 'Запазено в търговски обекти')
+        }}
+        →</RouterLink
+      >
+      <span v-else>{{ wording('Site saved', 'Обектът е запазен') }}</span> ·
+      {{ saved }}
       <button @click="saved = ''">{{ tr('Close ×') }}</button>
     </div>
   </Teleport>
@@ -310,6 +499,13 @@ defineExpose({ open, saved })
   gap: 12px;
   border-top: 1px solid var(--line);
   padding: 12px 0;
+}
+.selection {
+  position: sticky;
+  bottom: 10px;
+  padding: 10px 0;
+  background: var(--color-background, #1d1b19);
+  z-index: 1;
 }
 .site-line > div {
   flex: 1;

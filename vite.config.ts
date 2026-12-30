@@ -55,6 +55,10 @@ export default defineConfig(({ mode }) => {
           target: process.env.PLACES_API_URL || env.PLACES_API_URL || 'http://localhost:8080',
           changeOrigin: true,
         },
+        '/api/retail-sites': {
+          target: process.env.PLACES_API_URL || env.PLACES_API_URL || 'http://localhost:8080',
+          changeOrigin: true,
+        },
         '/api/retail-listings': {
           target: process.env.PLACES_API_URL || env.PLACES_API_URL || 'http://localhost:8080',
           changeOrigin: true,

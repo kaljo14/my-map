@@ -71,6 +71,7 @@ import { useFollowUps } from '@/components/monitor/useFollowUps'
 import ShopSearch from '@/components/monitor/ShopSearch.vue'
 import SiteWorkspace from '@/components/sites/SiteWorkspace.vue'
 import { fromListing, fromOffer, fromSavedPin } from '@/components/sites/site'
+import { newPlan } from '@/components/sites/plan'
 import ShopSiteList from '@/components/monitor/ShopSiteList.vue'
 import { useShopSites } from '@/components/monitor/useShopSites'
 import { readShopFinder, siteFor } from '@/components/monitor/shopSite'
@@ -231,6 +232,8 @@ const {
 } = useMarketFacets(market, filters, data, cards)
 
 const siteBook = ref<InstanceType<typeof SiteWorkspace>>()
+const shopPlan = ref(newPlan())
+watch([accountId, isAuthenticated],() => { shopPlan.value = newPlan() },{flush:'sync'})
 const savedOffer = ref('')
 watch(() => siteBook.value?.saved, name => { savedOffer.value = name ? selected.value : '' })
 
@@ -802,7 +805,7 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
           <a :href="businessMapHref">{{ tr('Business map') }} →</a>
         </div>
         <ShopSearch :key="JSON.stringify([accountId, filters.min, filters.max_area, filters.max, filters.district])"
-          :filters="filters" :districts="districts" @facets="loadFacets" @apply="searchShops" />
+          v-model:plan="shopPlan" :filters="filters" :districts="districts" @facets="loadFacets" @apply="searchShops" />
       </template>
       <div v-else class="heading">
         <div>
@@ -1358,7 +1361,7 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
             :site-save-failed="siteSaveFailed"
             :site-saved="!!savedOffer && savedOffer === selected"
             @change-site="changeSite"
-            @save-site="siteBook?.open(fromOffer($event, sale, sites))"
+            @save-site="siteBook?.open({ ...fromOffer($event, sale, sites), plan: shopFinder ? shopPlan : undefined })"
             @schedule="schedule"
             @finish="finish"
             :similar="similar.get(selected) ?? []"

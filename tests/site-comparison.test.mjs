@@ -10,6 +10,7 @@ const {
   pinRequest,
   complete,
   comparisonCsv,
+  fetchAnalysis,
   rentalOptions,
   fetchRates,
   parkingLabel,
@@ -88,6 +89,22 @@ const site = {
   },
 }
 const report = { analysed_at: date, radius: 500, sites: [site] }
+test('spatial results and CSV retain the selection order when omitting unpinned leads', async (t) => {
+  const http = (await import('../src/api/httpClient.ts')).default
+  const post = t.mock.method(http, 'post', async (_url, body) => {
+    assert.deepEqual(body, {view:'site-analysis', pins:'[[23.32,42.69]]'})
+    return Response.json(report,{headers:{'X-Market-View':'site-analysis'}})
+  })
+  const unplaced = freshSite({name:'Unplaced private lead'})
+  const signal = new AbortController().signal
+  const mixed = await fetchAnalysis([unplaced, unit], signal)
+  assert.equal(mixed.sites[0].index, 2)
+  const csv = comparisonCsv(mixed,['missing',shop],{})
+  assert.ok(csv.includes('"' + date + '","2","shop_ask"'))
+  assert.ok(!csv.includes('Private') && !csv.includes('Unplaced'))
+  await assert.rejects(fetchAnalysis([unplaced], signal))
+  assert.equal(post.mock.callCount(),1)
+})
 const shop = {
   category: 'Shop',
   area: 130,

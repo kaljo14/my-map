@@ -4,6 +4,10 @@ import { tr } from '@/language'
 import AppSelect from '@/components/ui/AppSelect.vue'
 import DistrictSelect from '@/components/ui/DistrictSelect.vue'
 import { shopSearch, shopTargets } from './shopSite'
+import { wording } from '@/composables/businessEvidence'
+import PlanBasics from '../sites/PlanBasics.vue'
+import type { Plan } from '../sites/plan'
+const plan = defineModel<Plan>('plan',{ required:true })
 import type { Filters } from '@/api/monitor'
 
 const props = defineProps<{ filters: Filters; districts: string[] }>()
@@ -31,12 +35,18 @@ function apply() {
       <DistrictSelect v-model="district" :names="districts" @open="emit('facets')" />
     </div>
     <button class="primary" :disabled="!search">{{ tr('Show shops') }} →</button>
+    <details class="business-plan">
+      <summary>{{ wording('Site requirements for new saves','Изисквания при запазване на нов обект') }}</summary>
+      <PlanBasics v-model="plan" />
+      <small>{{ wording('Applies to new sites saved here. Searches use advertised rent. Private inputs stay out of map links.', 'Важи за новите обекти, запазени тук. Търсенето е по обявен наем. Личните данни не влизат във връзките.') }}</small>
+    </details>
     <small class="note"><strong v-if="search">{{ search.min }}{{ tolerance ? '–' + search.max_area : '' }} {{ tr('m²') }} · </strong>
       {{ tr('Starts a new search across all portals. Includes listings without pins. Check price ranges and VAT in each ad.') }}</small>
   </form>
 </template>
 
 <style scoped>
+.business-plan {flex:1 0 100%;grid-column:1/-1}
 #shop-search { display: flex; flex: 1 0 100%; gap: 12px; align-items: flex-end; flex-wrap: wrap;
   margin-bottom: 18px; padding: 20px; border-radius: 12px; border: 1px solid var(--line); background: #ffad8b08; }
 #shop-search label, #shop-search > div { display: grid; gap: 5px; font-size: 12px; min-width: 0; color: var(--color-muted-light); }
