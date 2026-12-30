@@ -60,7 +60,7 @@ The second local pass included 119 frontend tests, the production build, Go test
 ### Shop search and site comparison
 
 **Find a shop** has its own signed-in screen at `/retail/shops`. Open it from
-the retail preview banner. The regular **Shop** shortcut still filters the
+the Business selector banner. Use **Business selector** from the shop finder to open the map with the same district, size and budget. The regular **Shop** shortcut still filters the
 property monitor. The separate finder shows rental shops only and keeps its
 own size, budget and neighborhood in the URL. The preview setting still
 controls site tools and rent comparisons. Local examples below use the 19 December snapshot.
@@ -111,7 +111,7 @@ frontend tests, 57 scraper tests and Go tests with disposable PostGIS passed.
 
 ### Search briefs and private retail sites
 
-**Opt-in preview, 24 December 2026.** Keep using the normal [property monitor](https://lonctus.com/monitor) and [map](https://lonctus.com/map). To try the retail workflow, open [Retail preview](https://lonctus.com/monitor?retailPreview=1) and sign in. The preview setting is stored in this tab's session storage. Choose **Exit preview** in the monitor or [return to property mode](https://lonctus.com/monitor?retailPreview=0). This hides the extra controls and keeps saved records. The preview setting only controls visibility. The site API checks the signed-in account on every read and write. The new comparison runs from Watchlist and accepts candidates from both markets.
+**Business selector, 30 December 2026.** Keep using the normal [property monitor](https://lonctus.com/monitor) and [map](https://lonctus.com/map). To try the retail workflow, open [Business selector](https://lonctus.com/monitor?retailPreview=1) and sign in. The preview setting is stored in this tab's session storage. Choose **Exit business selector** in the monitor or [return to property mode](https://lonctus.com/monitor?retailPreview=0). This hides the extra controls and keeps saved records. The preview setting only controls visibility. The site API checks the signed-in account on every read and write. The new comparison runs from Watchlist and accepts candidates from both markets.
 
 1. In Listings, set area, price, VAT and property filters. Open **Search brief** and add neighborhoods, format and requirements. **Save property filters** keeps the brief in this browser under the current account and market. Districts are alternatives. Format and requirements are private review criteria. The server receives only filter rules. Current limits are 50 rules and 24,000 bytes across saved searches.
 2. In Watchlist, select **Review changes**. New searches start seven days before save. Existing searches start at their saved previous visit where available. Load all changes and explicitly finish the review. The checkpoint uses the start of this review, leaving later publications for next time. Unavailable, incomplete or changed results cannot move it forward. Browse the full set of active listings independently.

@@ -1,0 +1,283 @@
+import { register } from 'node:module'
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import {
+  featureFilter,
+  validateStyleMin,
+} from '@maplibre/maplibre-gl-style-spec'
+register('./source-loader.mjs', import.meta.url)
+const { parseLayerLink } = await import('../src/composables/layerCatalog.ts')
+const {
+  businessGroups,
+  collisions,
+  details,
+  filters,
+  intelligenceKeys,
+  intelligenceParams,
+  isShaded,
+  sections,
+  vectorKeys,
+} = await import('../src/composables/intelligence.ts')
+const { asFeatures, featureDetails, featureLayers, sourceId } =
+  await import('../src/composables/intelligenceFeatures.ts')
+const {
+  cellIndex,
+  displayValue,
+  gridLegend,
+  raster,
+  readGrid,
+  sample,
+  tileSize,
+} = await import('../src/composables/intelligenceGrid.ts')
+const read = (name) =>
+  readFileSync(new URL('../public/intelligence/' + name, import.meta.url))
+const geo = (key) =>
+  asFeatures(key, JSON.parse(read(details[key].file + '.json'))).features
+const parse = (query) => filters((k) => query[k] ?? '')
+const grid = (key) =>
+  readGrid(key, Uint8Array.from(read(details[key].file + '.bin')).buffer)
+
+test('each layer is listed once and shared links preserve one shaded surface', () => {
+  assert.deepEqual(
+    sections.flatMap((group) => group.keys).sort(),
+    [...intelligenceKeys].sort(),
+  )
+  for (const key of intelligenceKeys) {
+    assert.deepEqual(
+      [...parseLayerLink(key + ',MetroVector', false).requested],
+      ['MetroVector'],
+    )
+    assert.equal(details[key].title.length, 2)
+    assert.equal(details[key].note.length, 2)
+    const { requested } = parseLayerLink(key + ',Crossings', true)
+    assert.ok(requested.has(key) && requested.has('Crossings'))
+  }
+  const mixed = parseLayerLink(
+    ['Census2021', 'Population2026', 'AskingPrices', ...intelligenceKeys].join(
+      ',',
+    ),
+    true,
+  ).requested
+  assert.ok(mixed.has('AskingPrices'))
+  assert.ok(!mixed.has('Census2021') && !mixed.has('Population2026'))
+  for (const key of intelligenceKeys)
+    assert.equal(mixed.has(key), !isShaded(key))
+  const values = {
+    geometry: 'areas',
+    destination: 'mall',
+    business: 'cafes',
+    collision: 'major',
+    access: 'mean',
+  }
+  assert.deepEqual(
+    intelligenceParams(new Set(intelligenceKeys), parse(values)),
+    values,
+  )
+  assert.deepEqual(
+    Object.values(intelligenceParams(new Set(), parse(values))).filter(Boolean),
+    [],
+  )
+  assert.deepEqual(
+    parse({
+      geometry: 'constructor',
+      destination: '__proto__',
+      business: '../',
+      collision: 'toString',
+      access: 'yes',
+    }),
+    parse({}),
+  )
+})
+test('MapLibre accepts every vector style and only destination points produce circles', () => {
+  for (const geometry of ['both', 'areas', 'points']) {
+    for (const key of vectorKeys) {
+      const layers = featureLayers(
+        key,
+        parse({ geometry, destination: 'mall', collision: 'major' }),
+      )
+      const sources = {
+        [sourceId(key)]: {
+          type: 'geojson',
+          data: { type: 'FeatureCollection', features: [] },
+        },
+      }
+      assert.deepEqual(
+        validateStyleMin({ version: 8, layers, sources }).map((e) => e.message),
+        [],
+      )
+      if (key !== 'Destinations') continue
+      for (const layer of layers) {
+        const matches = featureFilter(layer.filter, 'layers[0].filter').filter
+        for (const type of [1, 3]) {
+          const accepts =
+            layer.type === 'circle'
+              ? type === 1 && geometry !== 'areas'
+              : type === 3 && geometry !== 'points'
+          assert.equal(
+            matches({ zoom: 14 }, { type, properties: { kind: 'mall' } }),
+            accepts,
+          )
+          assert.equal(
+            matches({ zoom: 14 }, { type, properties: { kind: 'school' } }),
+            false,
+          )
+        }
+      }
+    }
+  }
+})
+test('Sofia snapshots retain credits, IDs, geometry and historical date distinctions', () => {
+  const rows = geo('Destinations')
+  assert.equal(rows.length, 2485)
+  assert.equal(
+    rows.filter((f) => f.geometry.type === 'MultiPolygon').length,
+    834,
+  )
+  assert.equal(rows.filter((f) => f.geometry.type === 'Point').length, 1651)
+  assert.equal(new Set(rows.map((f) => f.properties.osm)).size, rows.length)
+  const mall = rows.find((f) => f.properties.osm === 'way/157740233')
+  assert.equal(
+    featureDetails('Destinations', mall, 'bg', parse({})).href,
+    'https://www.openstreetmap.org/way/157740233',
+  )
+  assert.equal(geo('Crossings').length, 6775)
+  const entrances = geo('Entrances')
+  assert.equal(entrances.length, 5133)
+  assert.ok(
+    entrances.every(
+      (f) =>
+        !['private', 'no'].includes(f.properties.access) &&
+        typeof f.properties.level === 'string',
+    ),
+  )
+  const gates = geo('ParkGates')
+  assert.equal(gates.length, 1638)
+  assert.equal(gates.filter((f) => f.properties.near === 1).length, 1414)
+  assert.equal(geo('HeritageAreas').length, 131)
+  assert.match(details.HeritageAreas.title[0], /2009/)
+  const reports = geo('CollisionHistory')
+  assert.equal(reports.length, 7328)
+  assert.equal(
+    reports.reduce((sum, f) => sum + f.properties.total, 0),
+    17654,
+  )
+  assert.ok(
+    reports.every((f) =>
+      Object.keys(collisions).every(
+        (k) =>
+          Number.isInteger(f.properties[k]) &&
+          f.properties[k] >= 0 &&
+          f.properties[k] <= f.properties.total,
+      ),
+    ),
+  )
+})
+test('business candidates keep each ID once, preserve provenance and distinguish unknown status', () => {
+  const ids = new Set()
+  let unknown = 0
+  for (const category of Object.keys(businessGroups)) {
+    const payload = JSON.parse(read('candidates-' + category + '.json'))
+    const rows = asFeatures('RetailCandidates', payload).features
+    for (const { properties: p } of rows) {
+      assert.ok(p.name && p.providers && p.licenses && p.id)
+      if (p.status === null) unknown++
+      ids.add(p.id)
+    }
+    assert.throws(() =>
+      asFeatures('RetailCandidates', { ...payload, release: 'other' }),
+    )
+  }
+  assert.equal(ids.size, 24996)
+  assert.ok(unknown > 24000)
+  assert.throws(() => asFeatures('Crossings', {}))
+})
+test('100 m lookup uses metres, seconds, °C and land use classes with independent missing bands', () => {
+  const idx = cellIndex(23.321, 42.696)
+  assert.equal(idx, 266 * 520 + 214)
+  assert.equal(cellIndex(0, 0), -1)
+  const schools = grid('PrimarySchools')
+  assert.equal(sample(schools, 'PrimarySchools', idx), 332)
+  assert.equal(sample(schools, 'PrimarySchools', idx, true), 409)
+  assert.equal(sample(schools, 'PrimarySchools', 276 * 520 + 225, true), null)
+  assert.equal(sample(schools, 'PrimarySchools', -1), null)
+  assert.equal(sample(grid('Residents100m'), 'Residents100m', idx), 68)
+  assert.equal(displayValue('HealthAccess', 239, 'en'), '4 min')
+  assert.equal(displayValue('EVAccess', 850, 'bg'), '850 м')
+  assert.equal(sample(grid('SurfaceHeat'), 'SurfaceHeat', idx), 4.2)
+  assert.equal(sample(grid('LandUse'), 'LandUse', idx), 2)
+  assert.throws(() => readGrid('EVAccess', new ArrayBuffer(520 * 510 * 2)))
+})
+test('visible tile pixels and cell picks agree at street scale on the rotated European grid', () => {
+  const key = 'LandUse',
+    values = grid(key),
+    paint = raster(values, key, false)
+  const legend = gridLegend(key, 'en')
+  for (const z of [11, 15, 18]) {
+    const n = 2 ** z
+    const x = Math.floor((n * (23.321 + 180)) / 360),
+      y = Math.floor(
+        (n * (1 - Math.asinh(Math.tan((42.696 * Math.PI) / 180)) / Math.PI)) /
+          2,
+      )
+    const pixels = paint(z, x, y)
+    for (let col = 0; col < tileSize; col += 13)
+      for (let row = 0; row < tileSize; row += 11) {
+        const lng = ((x + (col + 0.5) / tileSize) / n) * 360 - 180
+        const lat =
+          (Math.atan(
+            Math.sinh(Math.PI * (1 - (2 * (y + (row + 0.5) / tileSize)) / n)),
+          ) *
+            180) /
+          Math.PI
+        const v = sample(values, key, cellIndex(lng, lat))
+        const offset = (row * tileSize + col) * 4
+        const actual = Buffer.from(
+          pixels.subarray(offset, offset + 4),
+        ).toString('hex')
+        assert.equal(
+          actual,
+          v == null ? '00000000' : legend[v - 1].color.slice(1) + 'ff',
+        )
+      }
+  }
+})
+
+test('the property map omits the business catalogue and never activates its sources', async () => {
+  const { effectScope, reactive, shallowRef } = await import('vue')
+  const { layers } = await import('../src/composables/layerCatalog.ts')
+  const { useIntelligence } =
+    await import('../src/composables/useIntelligence.ts')
+  const { useCommercialSearch } =
+    await import('../src/composables/useCommercialSearch.ts')
+  const scope = effectScope()
+  try {
+    const instance = shallowRef(null)
+    const reference = { entries: [], enabled: reactive({}) }
+    const search = useCommercialSearch(instance, () => [])
+    const intelligence = scope.run(() =>
+      useIntelligence(instance, reference, search),
+    )
+    // No map calls at all are expected when restoring this workspace.
+    instance.value = Object.freeze({})
+    const store = {
+      reference,
+      intelligence,
+      metroPlans: {},
+      parking: {},
+      transitStops: {},
+    }
+    const plain = layers(store).map(([key]) => key)
+    const business = layers(store, true).map(([key]) => key)
+    for (const key of intelligenceKeys) {
+      assert.ok(!plain.includes(key))
+      assert.ok(business.includes(key))
+      intelligence.toggle(key)
+    }
+    assert.equal(intelligence.enabled.size, 0)
+    assert.equal(intelligence.pending.size, 0)
+    assert.equal(search.at([23.321, 42.696]), undefined)
+  } finally {
+    scope.stop()
+  }
+})

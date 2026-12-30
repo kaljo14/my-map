@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { businessSelector } from '@/businessSelector'
 import { tr } from '@/language'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useLayerStore } from '@/stores/layerStore'
@@ -49,7 +50,9 @@ watch(selected, (name) => {
 watch(
   [() => store.mapInstance, picking, selected, lookup],
   ([map, active, name], _, cleanup) => {
-    if (!map || (!active && !name)) return
+    // Leave the native boundary tiles pickable behind business overlays.
+    // These are the same reviewed labels as the district picker.
+    if (!map || (!active && !name && !businessSelector)) return
     function mount() {
       if (!map || map.getLayer(id)) return
       const source = 'sofiaplan_neighborhoods_tiles'
@@ -121,7 +124,7 @@ watch(
       layer.filters.district = district
       picking.value = false
     }
-    if (map.isStyleLoaded() || map.getSource('adres-locations')) mount()
+    if (businessSelector || map.isStyleLoaded() || map.getSource('adres-locations')) mount()
     function tileError(e: MapErrorEvent) {
       if ('sourceId' in e && e.sourceId === id)
         warning.value = tr('Boundaries unavailable. Search by name instead.')

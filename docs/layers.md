@@ -4,6 +4,8 @@ Reviewed on 24 December 2026. Start with **Layers** on the map. The original pro
 
 ## Reading the map
 
+Open **Business selector** in the map header for commercial listings and location intelligence. See [Sofia location intelligence](location-intelligence.md) for the 30 December 2026 additions, sample links, source coverage and refresh instructions. **Retail and destinations**, **Street access and services** and **Land and environment** offer 14 overlays. The 2021 census includes age counts and shares, and scheduled surface transport includes an hour selector.
+
 * **Property market** offers sale and monthly rent separately. Choose a property type and VAT group. Compare median asking prices per square metre or the number of eligible ads. Open a neighborhood for quartiles, observation dates, portal status, counts without pins and links to the contributing ads. These are advertised prices. A rate needs ten eligible ads. Ads can contribute without a pin if they have a specific neighborhood. Unmatched areas stay available in the list. A building or parcel price cannot be inferred from an area median.
 * **Surface transport** shows scheduled buses, trams and trolleybuses on the stated Sofia service day. Select a mode or line for directions, platform names, patterns and connections. A missed feed keeps the dated snapshot visible with a warning. Use the operator for real-time information.
 * **City and access** includes neighborhood boundaries, residents, rail, mapped cycleways, health facilities and OSM points. In the layers menu, expand **Planning and official maps** for the master plan, flood scenarios and cycling projects. The program does not infer a permit, flood safety, opening date or routing time.

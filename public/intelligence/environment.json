@@ -1,0 +1,155 @@
+{
+  "crs": "EPSG:3035",
+  "west": 5388000,
+  "north": 2300000,
+  "cellSize": 100,
+  "width": 520,
+  "height": 510,
+  "nodata": 65535,
+  "encoding": "uint16le",
+  "layout": "North to south, west to east, bands interleaved per pixel",
+  "retrieved": "2026-12-30",
+  "layers": {
+    "canopy": {
+      "bands": [
+        "treeClassShare"
+      ],
+      "units": "%",
+      "source": "ESA WorldCover",
+      "edition": "2021 v200",
+      "url": "https://esa-worldcover.org/en/data-access",
+      "download": "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N42E021_Map.tif",
+      "doi": "https://doi.org/10.5281/zenodo.7254221",
+      "license": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium",
+      "description": "Class 10 (tree cover) share of the 100 m cell, rounded to whole percent. Cropped and aggregated from nominal 10 m land cover. Does not measure canopy density or public access.",
+      "file": "canopy.bin",
+      "validCells": [
+        265200
+      ],
+      "sha256": "f8c317ae3f8330a6ad956f1bfabd08deb99499c00f11e0f17b56a7070eb0153c"
+    },
+    "landuse": {
+      "bands": [
+        "dominantClass"
+      ],
+      "units": "category",
+      "classes": {
+        "1": "Urban fabric and isolated structures",
+        "2": "Industrial, commercial, public, military and private units",
+        "3": "Transport",
+        "4": "Urban green, sport and leisure",
+        "5": "Forest, natural areas and wetlands",
+        "6": "Agriculture",
+        "7": "Water",
+        "8": "Extraction, construction and unused land"
+      },
+      "source": "Copernicus Urban Atlas",
+      "edition": "2021",
+      "url": "https://land.copernicus.eu/en/products/urban-atlas/urban-atlas-2021",
+      "download": "https://mapserver.dataspace.copernicus.eu/ogc?service=WMS&request=GetCapabilities&version=1.3.0",
+      "layer": "UA_LCU_2021_VECTOR",
+      "doi": "https://doi.org/10.2909/05ae1ee1-e550-4e66-b74d-4926322d981a",
+      "license": "https://land.copernicus.eu/en/faq/data-use-terms-and-conditions",
+      "attribution": "Generated using European Union's Copernicus Land Monitoring Service information. © European Union, Copernicus Land Monitoring Service, European Environment Agency (EEA).",
+      "description": "Dominant grouped land-use class in each 100 m cell. The 2021 product is awaiting validation. Does not indicate planning rights or occupancy.",
+      "file": "landuse.bin",
+      "validCells": [
+        250692
+      ],
+      "sha256": "4c276f015102e5a35b3bb88e57ae49239e1f15805aec2ec6ade956ca61576dac"
+    },
+    "heat": {
+      "bands": [
+        "relativeTemperature",
+        "observations"
+      ],
+      "units": "°C, dates",
+      "decodeC": "(value - 1000) / 10",
+      "source": "USGS Landsat 8/9 Collection 2 Level-2",
+      "edition": "June–August 2024–2026",
+      "url": "https://www.usgs.gov/landsat-missions/landsat-collection-2-surface-temperature",
+      "download": "https://planetarycomputer.microsoft.com/api/stac/v1/collections/landsat-c2-l2",
+      "doi": "https://doi.org/10.5066/P9OGBGM6",
+      "license": "https://www.usgs.gov/latest-landsat-newsletter/latest-landsat-november-2025",
+      "attribution": "Landsat imagery courtesy of the U.S. Geological Survey. Public domain. Cropped, screened and aggregated.",
+      "description": "Median daytime land-surface temperature difference from the same scene's clear-land median within 8 km of 23.321 E, 42.696 N. At least four usable dates covering at least two summers. Air and interior temperatures can differ.",
+      "scenes": [
+        {
+          "scene": "LC08_L2SP_184030_20240606_20240627_02_T1",
+          "referenceC": 36.69
+        },
+        {
+          "scene": "LC08_L2SP_184030_20240622_20240706_02_T1",
+          "referenceC": 40.72
+        },
+        {
+          "scene": "LC08_L2SP_184030_20240708_20240718_02_T1",
+          "referenceC": 40.88
+        },
+        {
+          "scene": "LC09_L2SP_184030_20240716_20240717_02_T1",
+          "referenceC": 41.95
+        },
+        {
+          "scene": "LC09_L2SP_184030_20240801_20240802_02_T1",
+          "referenceC": 38.47
+        },
+        {
+          "scene": "LC09_L2SP_184030_20240817_20240818_02_T1",
+          "referenceC": 41.65
+        },
+        {
+          "scene": "LC08_L2SP_184030_20240825_20240831_02_T1",
+          "referenceC": 39.16
+        },
+        {
+          "scene": "LC09_L2SP_184030_20250617_20250618_02_T1",
+          "referenceC": 39.43
+        },
+        {
+          "scene": "LC08_L2SP_184030_20250625_20250701_02_T1",
+          "referenceC": 43.15
+        },
+        {
+          "scene": "LC09_L2SP_184030_20250719_20250724_02_T1",
+          "referenceC": 38.69
+        },
+        {
+          "scene": "LC08_L2SP_184030_20250727_20250805_02_T1",
+          "referenceC": 41.92
+        },
+        {
+          "scene": "LC08_L2SP_184030_20250812_20250821_02_T1",
+          "referenceC": 40.37
+        },
+        {
+          "scene": "LC09_L2SP_184030_20250820_20250821_02_T1",
+          "referenceC": 36.45
+        },
+        {
+          "scene": "LC08_L2SP_184030_20250828_20250903_02_T1",
+          "referenceC": 36.62
+        },
+        {
+          "scene": "LC09_L2SP_184030_20260620_20260623_02_T1",
+          "referenceC": 37.31
+        },
+        {
+          "scene": "LC08_L2SP_184030_20260714_20260722_02_T1",
+          "referenceC": 37.41
+        },
+        {
+          "scene": "LC08_L2SP_184030_20260730_20260811_02_T1",
+          "referenceC": 39.03
+        }
+      ],
+      "file": "heat.bin",
+      "validCells": [
+        254813,
+        254813
+      ],
+      "sha256": "0c325d83de87fce263e4fb630d8d502c29c9d035efaf31024321158acf7ca0d5"
+    }
+  }
+}

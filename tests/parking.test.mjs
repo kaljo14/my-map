@@ -139,6 +139,7 @@ test('shared map restores the zone switches before filters and round-trips the c
     const parking = scope.run(() => reactive(useParkingZones(shallowRef(map))))
     const hidden = new Proxy({}, { get: () => false })
     const store = new Proxy({
+      intelligence: { enabled: new Set(), options: {}, focused: 0 },
       reference: { entries: [], enabled: {}, types: [] },
       osmPois: { showOsmPois: false, setCategory() {} },
       parking, mapInstance: map, adresLocations: { filters: {}, showAdresLocations: false },

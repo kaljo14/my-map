@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { businessSelector } from '@/businessSelector'
+import { commercialLabel } from '@/composables/commercialListings'
 import OfferEvidence from '@/components/monitor/OfferEvidence.vue'
 import TimeOnMarket from '@/components/TimeOnMarket.vue'
 import { portalOverdue, offerTerms } from '@/components/monitor/offerEvidence'
@@ -20,6 +22,7 @@ import ListingHistory from '@/components/ListingHistory.vue';
 import PriceEvent from '@/components/PriceEvent.vue';
 import { mapResults, offerId, type Bounds } from '@/api/mapResults';
 
+defineEmits<{ saveOffer: [offer: AddressOffer] }>()
 const store = useLayerStore();
 const layer = store.adresLocations;
 const now = ref(Date.now());
@@ -52,6 +55,18 @@ function beginInspection() {
 watch([tab, layer.filters, () => layer.publication, () => layer.sale, () => layer.showAdresLocations], () => inspection?.abort());
 const bounds = shallowRef<Bounds>();
 const rows = ref<HTMLElement>();
+const commercialSummary = ref<HTMLElement>()
+// A map action may change both the district and the active market. Wait for
+// the new inventory before scrolling into the results, especially on phones.
+if (businessSelector) {
+  watch([() => store.commercialSearch.request, commercialSummary, extraPage, tab], ([request, summary, page, active]) => {
+    if (!request || !summary || !page || active !== 'inventory') return
+    store.commercialSearch.request = undefined
+    rows.value?.scrollTo(0,0)
+    summary.focus({preventScroll:true})
+    summary.scrollIntoView({block:'start'})
+  }, {flush:'post'})
+}
 const onMap = computed(() => mapResults(layer.listings, bounds.value, layer.picked));
 watch(() => store.mapInstance, (map, _, cleanup) => {
   if (!map) return;
@@ -81,7 +96,7 @@ const up = computed(() => layer.changes.filter(o => eventType(o.event) === 'incr
 const down = computed(() => layer.changes.filter(o => eventType(o.event) === 'cut').length);
 const neutral = computed(() => layer.changes.length - up.value - down.value);
 const tabs = computed(() => [
-  ...(layer.oblast || layer.filters.district ? [{ id: 'inventory' as const, label: 'All', rows: layer.extra.inventory?.offers ?? [] }] : []),
+  ...(businessSelector || layer.oblast || layer.filters.district ? [{ id: 'inventory' as const, label: 'All', rows: layer.extra.inventory?.offers ?? [] }] : []),
   { id: 'changes', label: tr('Changes'), rows: layer.changes },
   { id: 'map', label: tr('In view'), rows: onMap.value },
   { id: 'unplaced', label: tr('No pin'), rows: layer.unplaced },
@@ -97,11 +112,11 @@ watch(districtInput, (value, _, cleanup) => {
 watch([() => layer.sale, () => layer.oblast], () => {
   districtInput.value = '';
   query.value = '';
-  tab.value = layer.oblast ? 'inventory' : 'map';
+  tab.value = businessSelector || layer.oblast ? 'inventory' : 'map';
 });
 watch(() => layer.oblast ? layer.filters.settlement : layer.filters.district, name => {
   if (name && (tab.value === 'map' || tab.value === 'unplaced')) tab.value = 'inventory';
-  if (!layer.oblast && !name && tab.value === 'inventory') tab.value = 'map';
+  if (!businessSelector && !layer.oblast && !name && tab.value === 'inventory') tab.value = 'map';
 });
 const globalSearch = computed(() => tab.value === 'unplaced' || tab.value === 'inventory');
 const limit = ref(50);
@@ -131,8 +146,8 @@ function locate(o: AddressOffer) {
 </script>
 
 <template>
-  <section class="rentals" :aria-label="tr('Sofia listings')">
-    <div v-if="layer.sale" class="switches region" role="group" :aria-label="tr('Sales region')">
+  <section class="rentals" :class="{ commercial: businessSelector }" :aria-label="tr('Sofia listings')">
+    <div v-if="layer.sale && !businessSelector" class="switches region" role="group" :aria-label="tr('Sales region')">
       <button :aria-pressed="!layer.oblast" @click="layer.setRegion(false)">{{ tr('Sofia city') }}</button>
       <button :aria-pressed="layer.oblast" @click="layer.setRegion(true)">{{ tr('Sofia Oblast') }}</button>
     </div>
@@ -142,7 +157,7 @@ function locate(o: AddressOffer) {
       <p role="status">{{ layer.hasSnapshot ? tr('Could not refresh. Showing the last loaded listings.') : tr('Listings are temporarily unavailable.') }}</p>
       <button class="locate" @click="retry">{{ tr('Retry') }}</button>
     </div>
-    <template v-if="layer.hasSnapshot">
+    <template v-if="layer.hasSnapshot && !businessSelector">
       <header><strong>{{ layer.inventoryCount }} {{ layer.sale ? tr('properties for sale') : tr('rentals') }}</strong> {{ layer.oblast ? tr('Sofia Oblast') : tr('Sofia') }} {{ tr('· Last success') }}</header>
       <div v-for="(clock, source) in layer.clocks" :key="source" class="clock">
         <span>{{ portalName(source) }}
@@ -152,7 +167,7 @@ function locate(o: AddressOffer) {
         </span><time>{{ stamp(clock) }}</time>
       </div>
     </template>
-    <template v-if="layer.hasSnapshot">
+    <template v-if="layer.hasSnapshot || businessSelector">
       <template v-if="layer.oblast">
         <p>{{ layer.inventoryCount - (layer.unplacedCount ?? 0) }} {{ tr('with coordinates · All includes listings without pins.') }}</p>
         <AppSelect v-if="layer.settlements.length" v-model="layer.filters.settlement" :aria-label="tr('Settlement')"
@@ -160,7 +175,9 @@ function locate(o: AddressOffer) {
         <button v-else class="locate" @click="layer.loadSettlements()">{{ tr('Load settlements') }}</button>
       </template>
       <ListingDistrict v-else />
-      <div class="filters">
+      <div class="filters" :class="{business:businessSelector}">
+        <AppSelect v-if="businessSelector" v-model="layer.filters.kind" :aria-label="tr('Property type')" @open="layer.loadKinds"
+          :options="['', ...layer.kinds].map(value => ({ value, label: commercialLabel(value) }))" />
         <AppSelect v-model="layer.filters.source" :aria-label="tr('Listing portal')"
           :options="[
             { value: '', label: 'All portals' },
@@ -170,14 +187,22 @@ function locate(o: AddressOffer) {
             { value: 'home2u', label: 'Home2U' },
             { value: 'bgproperties', label: 'BulgarianProperties' },
           ]" />
-        <AppSelect v-model="layer.filters.kind" :aria-label="tr('Property type')" @open="layer.loadKinds"
+        <AppSelect v-if="!businessSelector" v-model="layer.filters.kind" :aria-label="tr('Property type')" @open="layer.loadKinds"
           :options="[{ value: '', label: 'All types' }, ...layer.kinds.map(value => ({ value, label: tr(value) }))]" />
         <input v-model.number="layer.filters.maxRent" type="number" min="0" :placeholder="layer.sale ? tr('Max price €') : tr('Max € / month')" :aria-label="tr('Maximum price in euros')" />
         <input v-model.number="layer.filters.minArea" type="number" min="0" :placeholder="tr('Min area m²')" :aria-label="tr('Minimum area in square metres')" />
+        <input v-if="businessSelector" v-model.number="layer.filters.maxArea" type="number" min="0"
+          :placeholder="tr('Max area m²')" :aria-label="tr('Maximum area in square metres')" />
       </div>
       <button v-if="Object.values(layer.filters).some(v => v !== '')" class="locate"
-        @click="Object.assign(layer.filters, {source:'',kind:'',district:'',settlement:'',maxRent:'',minArea:''})">{{ tr('Clear filters') }}</button>
-      <NeighborhoodPrices v-if="layer.sale && !layer.oblast && layer.filters.district"
+        @click="Object.assign(layer.filters, {source:'',kind:'',district:'',settlement:'',maxRent:'',minArea:'',maxArea:''})">{{ tr('Clear filters') }}</button>
+      <div v-if="businessSelector && layer.hasSnapshot" ref="commercialSummary" class="commercial-total" tabindex="-1">
+        <strong>{{ layer.inventoryCount }} {{ tr(layer.sale ? 'properties for sale' : 'rentals') }} · {{ layer.filters.district || tr('Sofia') }}</strong>
+        <span v-if="!layer.filters.district">{{tr('Listings include ads without a map pin. Choose a district to narrow the results.')}}</span>
+        <span v-else>{{ tr('Based on advertised district. Listings without a pin are included.') }}</span>
+      </div>
+      <template v-if="layer.hasSnapshot">
+      <NeighborhoodPrices v-if="!businessSelector && layer.sale && !layer.oblast && layer.filters.district"
         :district="layer.filters.district" :kind="layer.filters.kind" :version="layer.publication" />
       <div class="switches">
         <button v-for="group in tabs" :key="group.id" :aria-pressed="tab === group.id"
@@ -223,7 +248,7 @@ function locate(o: AddressOffer) {
             </div>
             <PriceEvent v-if="o.event" :event="o.event" :sale="layer.sale" />
             <div>
-              <span>{{ tr(category(o)) }} · {{ areaLabel(o) || tr('Area unknown') }}</span>
+              <span>{{ businessSelector ? commercialLabel(category(o)) : tr(category(o)) }} · {{ areaLabel(o) || tr('Area unknown') }}</span>
               <a v-if="addressLink(o.url, layer.oblast)" :href="addressLink(o.url, layer.oblast)" target="_blank" rel="noopener noreferrer">{{ tr('Original offer ↗') }}</a>
             </div>
             <small v-if="o.address_text">{{ o.address_text }}</small>
@@ -252,6 +277,8 @@ function locate(o: AddressOffer) {
                 {{ tr('Possible match ·') }} {{ portalName(candidate.source) }} ↗
               </a>
             </template>
+            <button v-if="businessSelector && tab !== 'archive' && o.source && !o.event" class="locate"
+              @click="$emit('saveOffer',o)">{{ tr('Save as site') }}</button>
             <SaleInspection v-if="layer.sale && !layer.oblast && tab !== 'archive'" :offer="o" :begin="beginInspection" @inspect="layer.inspect($event)" />
             <MetroNearby v-if="!layer.oblast && tab !== 'archive'" :offer="o" />
             <ComparableOffers :publication="extraPage?.version ?? layer.publication" v-if="!layer.oblast && tab !== 'archive' && o.lifecycle === 'active'" :offer="o" :sale="layer.sale" />
@@ -279,12 +306,17 @@ function locate(o: AddressOffer) {
           <p v-else-if="!results.length">{{ tab === 'map' ? tr('No matches in view. Move the map or zoom out.') : tr('No matching listings') }}</p>
         </div>
       </template>
+      </template>
     </template>
     <p v-else-if="!layer.failed && !layer.loading">{{ tr('Waiting for the first scan') }}<span v-if="!layer.sale"> {{ tr('· Snapshot pins only') }}</span></p>
   </section>
 </template>
 
 <style scoped>
+.commercial-total { display:grid; gap:3px; margin:9px 0; scroll-margin-top:12px; }
+.commercial-total:focus-visible { outline:2px solid #ffbc98; outline-offset:3px; border-radius:4px; }
+.filters.business > :first-child { grid-column:1/-1; }
+.filters.business > * { min-width:0; }
 .rentals { padding: 10px 12px; color: #bdb7b1; background: #161619; border-radius: 0 0 12px 12px; font-size: 12px; line-height: 1.55; }
 header, article div, .switches { display:flex; justify-content:space-between; gap:8px; }
 strong, b { color:#f8f6f2; font-weight:600; font-size:13px; }
@@ -297,10 +329,12 @@ strong, b { color:#f8f6f2; font-weight:600; font-size:13px; }
 .portal { color:#bdb7b1; letter-spacing:.02em; }
 .candidate { display:block; white-space:normal; }
 .app-select { width:100%; }
-input { width:100%; min-width:0; padding:7px 10px; background:#0f0f12; border:1px solid #39383a; border-radius:7px; color:white; }
+input { box-sizing:border-box; width:100%; min-width:0; padding:7px 10px; background:#0f0f12; border:1px solid #39383a; border-radius:7px; color:white; }
 .rows { max-height:clamp(210px, 34vh, 400px); overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; }
 article.picked { background: #d977571c; border-left: 3px solid #ffad8b; padding-left: 8px; }
 article { padding:10px 4px; border-bottom:1px solid #323235; }
+.commercial article > div { flex-wrap:wrap; gap:4px 8px; }
+.commercial :deep(.find-photos) { color:#ffb194; background:#302724; }
 a, .locate { color:#ffad8b; white-space:nowrap; }
 a:hover, .locate:hover { text-decoration:underline; }
 .locate { display:block; margin-top:4px; }

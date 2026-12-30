@@ -128,3 +128,92 @@ test('failed or partial refresh preserves the last valid revision and retry reco
   assert.equal(transit.failed.value, false)
   assert.equal(transit.day.value, next)
 })
+
+test('hour selection preserves service-day midnight, including after-midnight departures', async () => {
+  const { hourLabel, parseServiceHour, stopTrips } = await import('../src/composables/surfaceService.ts')
+  for (const value of ['', '-1', '48', '1e1', '3.2', '8:00', 'bogus']) assert.equal(parseServiceHour(value), null)
+  for (const h of [0, 8, 23, 24, 47]) assert.equal(parseServiceHour(String(h)), h)
+  assert.equal(parseServiceHour('08'), 8)
+  assert.equal(hourLabel(0), '00:00–01:00')
+  assert.equal(hourLabel(23), '23:00–24:00')
+  assert.equal(hourLabel(24), '00:00–01:00 (+1)')
+  assert.equal(stopTrips(service.stops.B, 8), undefined)
+})
+
+function withDepartures() {
+  const timed = structuredClone(service)
+  timed.service_hours = 26
+  for (const stop of Object.values(timed.stops)) stop.departures = {}
+  timed.stops.B.departures.A3 = Array(26).fill(0)
+  timed.stops.B.departures.A83 = Array(26).fill(0)
+  timed.stops.B.departures.A3[8] = 4
+  timed.stops.B.departures.A83[8] = 3
+  timed.stops.B.departures.A3[25] = 2
+  return timed
+}
+
+test('hourly service rejects partial payloads and distinguishes zero from unavailable', async () => {
+  const { stopTrips } = await import('../src/composables/surfaceService.ts')
+  const timed = withDepartures()
+  assert.equal(validDay(timed), true)
+  assert.equal(stopTrips(timed.stops.B, 8), 7)
+  assert.equal(stopTrips(timed.stops.B, 8, 'A3'), 4)
+  assert.equal(stopTrips(timed.stops.B, 25), 2)
+  assert.equal(stopTrips(timed.stops.B, 1), 0)
+  assert.equal(stopTrips(timed.stops.C, 8), 0)
+  for (const invalid of [undefined, null, [], { A3: [0] }, { A3: Array(26).fill(-1) }, { other: Array(26).fill(0) }]) {
+    timed.stops.B.departures = invalid
+    assert.equal(validDay(timed), false)
+  }
+})
+
+test('ordinary maps ignore hourly links, controls and malformed optional counts while preserving all-day routes', async (t) => {
+  const { default: http } = await import('../src/api/httpClient.ts')
+  const { useTransitStops } = await import('../src/composables/useTransitStops.ts')
+  const transit = useTransitStops()
+  const timed = withDepartures()
+  timed.stops.B.departures.A3 = [-1]
+  t.mock.method(http, 'get', async () => ({ ok: true, json: async () => timed }))
+  transit.today.value = service.service_date
+  transit.serviceHour.value = 8
+  transit.chooseHour(25)
+  await transit.load()
+  assert.equal(transit.failed.value, false)
+  assert.equal(transit.showTransitStops.value, false)
+  assert.equal(transit.serviceHour.value, null)
+  assert.equal(transit.hours.value, 0)
+  assert.equal(transit.hourlyTrips.value, undefined)
+  assert.equal(transit.selection.value.platforms.size, 5)
+  transit.chooseRoute('A83')
+  assert.equal(transit.showTransitStops.value, true)
+  assert.equal(transit.selection.value.platforms.size, 3)
+})
+
+test('business mode keeps counts honest through upgrades, stale days, failed refresh and selected routes', async (t) => {
+  const { default: http } = await import('../src/api/httpClient.ts')
+  const { useTransitStops } = await import('../src/composables/useTransitStops.ts')
+  const transit = useTransitStops(true)
+  transit.today.value = service.service_date
+  transit.chooseHour(8)
+  const response = t.mock.method(http, 'get', async () => ({ ok: true, json: async () => service }))
+  await transit.load()
+  assert.equal(transit.hourlyTrips.value, undefined)
+  const timed = withDepartures()
+  response.mock.mockImplementation(async () => ({ ok: true, json: async () => timed }))
+  await transit.load()
+  assert.equal(transit.hourlyTrips.value.get('B'), 7)
+  assert.equal(transit.serving.value, 1)
+  transit.chooseRoute('A83')
+  assert.equal(transit.hourlyTrips.value.get('B'), 3)
+  assert.equal(transit.hourlyTrips.value.has('T'), false)
+  transit.today.value = '2026-12-25'
+  assert.equal(transit.hourlyTrips.value, undefined)
+  transit.today.value = service.service_date
+  transit.chooseHour(26)
+  assert.equal(transit.hourlyTrips.value, undefined)
+  transit.chooseHour(8)
+  response.mock.mockImplementation(async () => ({ ok: false }))
+  await transit.load()
+  assert.equal(transit.day.value, timed)
+  assert.equal(transit.hourlyTrips.value, undefined)
+})

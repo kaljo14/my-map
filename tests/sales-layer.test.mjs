@@ -56,6 +56,7 @@ test('the full map opens on sales and restores explicit and older rental links',
         [{ market: 'rent' }, 'rent'],
         [{ pick: '23.3,42.7,address:1' }, 'rent'],
         [{ market: 'off' }, 'off'],
+        [{ market: 'off', layers: 'TreeCover,Destinations', age: 'seniorPct', hour: '8', geometry: 'areas', business: 'food' }, 'off'],
     ]) {
         route.query = query;
         requests.length = 0;
@@ -67,6 +68,7 @@ test('the full map opens on sales and restores explicit and older rental links',
             const store = new Proxy({
                 mapInstance: map,
                 adresLocations: layer,
+                intelligence: { enabled: new Set(), options: {}, focused: 0 },
                 reference: { entries: [], enabled: {}, types: [] },
                 osmPois: { showOsmPois: false, setCategory() {} },
             }, { get: (obj, key) => obj[key] ?? hidden });
@@ -74,6 +76,9 @@ test('the full map opens on sales and restores explicit and older rental links',
             await link.restoreMapLink(map, Promise.resolve());
             await nextTick();
             assert.equal(route.query.market, expected);
+            for (const key of ['layers', 'age', 'hour', 'geometry', 'business']) {
+                assert.equal(route.query[key], undefined, key + ' should stay out of a regular map link');
+            }
             assert.equal(layer.showAdresLocations, expected !== 'off');
             const endpoint = expected === 'rent' ? '/api/rental-offers' : '/api/sale-offers';
             assert.deepEqual(requests, expected === 'off' ? [] : [endpoint]);

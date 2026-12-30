@@ -27,6 +27,8 @@
           @clearPolygon="clearPolygon"
           @togglePinMode="beginPins"
           @clearComparison="clearComparison"
+          @intelligence="panel='layers'"
+          @save-offer="openOfferSite"
           @save-site="siteBook?.open({ point: $event })"
           @removePin="removeComparisonPin"
           @compareLocations="compare"
@@ -141,7 +143,9 @@ import { setupHits } from '@/composables/mapHits'
 import { retailPreview } from '@/retailPreview'
 import { tr } from '@/language'
 import SiteWorkspace from './sites/SiteWorkspace.vue'
-import { fromListing } from './sites/site'
+import { fromListing, fromOffer } from './sites/site'
+import { useShopSites } from './monitor/useShopSites'
+import type { AddressOffer } from '@/api/adresLocations'
 import { driver } from 'driver.js';
 import 'driver.js/dist/driver.css';
 import { useRoute } from 'vue-router';
@@ -272,6 +276,10 @@ const placeTypesForPanel = computed(() =>
 
 const layerStore = useLayerStore();
 const siteBook = ref<InstanceType<typeof SiteWorkspace>>()
+const savedPins = retailPreview ? useShopSites().sites : undefined
+function openOfferSite(offer:AddressOffer) {
+  if (retailPreview) void siteBook.value?.open(fromOffer(offer, layerStore.adresLocations.sale, savedPins?.value ?? []))
+}
 watch(() => layerStore.retailListings.siteRequest, listing => {
   if (!listing) return
   layerStore.retailListings.siteRequest = undefined
@@ -316,6 +324,18 @@ const dock = ref<InstanceType<typeof MapDock>>();
 watch(() => layerStore.adresLocations.picked, pick => {
   if (pick && !isDrawingMode.value && !isPinMode.value && !isAddListingMode.value) dock.value?.showListings();
 });
+watch(() => layerStore.commercialSearch.request, request => {
+  if (!request || !retailPreview) return
+  const listings = layerStore.adresLocations
+  if (request.district) listings.filters.district = request.district
+  if (!listings.showAdresLocations) void layerStore.toggleAdresLocations(listings.sale)
+  listings.districtSearch = ''
+  listings.search = ''
+  listings.picked = undefined
+  listings.tab = 'inventory'
+  listings.browsing = true
+  dock.value?.showListings()
+})
 const picker = ref<InstanceType<typeof BuildingPicker>>();
 watch(() => layerStore.adresLocations.request, request => {
   if (!request || !cadastreEnabled) return;

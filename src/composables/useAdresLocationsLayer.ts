@@ -1,4 +1,6 @@
 import { offerHit } from './mapHits'
+import { businessSelector } from '@/businessSelector'
+import { commercialKind, commercialKinds, commercialSearches } from './commercialListings'
 import { pickingBuilding } from './buildingPicker';
 import { computed, reactive, ref, shallowRef, watch } from 'vue';
 import type { ExpressionSpecification, GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
@@ -29,9 +31,9 @@ function listingRadius(radius: number): ExpressionSpecification {
 export function useAdresLocationsLayer() {
     const showAdresLocations = ref(false);
     const pickingDistrict = ref(false);
-    const tab = ref<'inventory' | 'map' | 'unplaced' | 'archive' | 'changes'>('map');
+    const tab = ref<'inventory' | 'map' | 'unplaced' | 'archive' | 'changes'>(businessSelector ? 'inventory' : 'map');
     const search = ref('');
-    const browsing = ref(false);
+    const browsing = ref(businessSelector);
     const sale = ref(false);
     const oblast = ref(false);
     const settlements = shallowRef<NonNullable<MarketPage['areas']>>([]);
@@ -40,7 +42,7 @@ export function useAdresLocationsLayer() {
     const all = shallowRef<AddressOffer[]>([]);
     const scanStatus = ref<Partial<Record<Portal, string>>>({});
     const clocks = ref<Partial<Record<Portal, string | null>>>(EMPTY_CLOCKS);
-    const filters = reactive({ source: '', kind: '', district: '', settlement: '', maxRent: '' as number | '', minArea: '' as number | '' });
+    const filters = reactive({ source: '', kind: '', district: '', settlement: '', maxRent: '' as number | '', minArea: '' as number | '', maxArea: '' as number | '' });
     const filtered = computed(() => all.value);
     const listings = computed(() => all.value.map(mapOffer).filter((o): o is AdresLocation => !!o));
     const extra = shallowRef<Partial<Record<ExtraView, MarketPage>>>({});
@@ -57,11 +59,16 @@ export function useAdresLocationsLayer() {
     const minimumCut = ref('');
     const districtSearch = ref('');
     const marketKinds = shallowRef<Partial<Record<'sale' | 'rent', string[]>>>({});
-    const kinds = computed(() => oblast.value ? ['Houses', 'Land'] : [...new Set([...(marketKinds.value[sale.value ? 'sale' : 'rent'] ?? []), ...all.value.map(category)])].sort());
+    const kinds = computed(() => {
+        const available = marketKinds.value[sale.value ? 'sale' : 'rent'];
+        if (businessSelector) return commercialKinds(available, filters.kind);
+        return oblast.value ? ['Houses', 'Land'] : [...new Set([...(available ?? []), ...all.value.map(category)])].sort();
+    });
     const marketAreas = shallowRef<Partial<Record<'sale' | 'rent', string[]>>>({});
     const districts = computed(() => marketAreas.value[sale.value ? 'sale' : 'rent'] ?? []);
     const loadingKinds = new Set<string>();
     async function loadSettlements() {
+        if (businessSelector) return;
         facets?.abort();
         const controller = new AbortController();
         facets = controller;
@@ -300,9 +307,12 @@ export function useAdresLocationsLayer() {
         extra.value = {};
     }
     watch(filters, () => {
-        clearExtraPages();
+        // Never show pins, cursors or an inspected offer from a previous
+        // commercial search under the newly selected criteria.
+        if (businessSelector) clearListings();
+        else clearExtraPages();
         scheduleViewport();
-    });
+    }, { flush: businessSelector ? 'sync' : 'pre' });
 
     function cancelRequests() {
         facets?.abort();
@@ -343,15 +353,28 @@ export function useAdresLocationsLayer() {
     });
 
     function queryFilters() {
+        const kind = businessSelector ? commercialKind(filters.kind) : filters.kind;
         const params = marketFilters({
-            ...defaults(), source: filters.source, type: filters.kind, district: oblast.value ? '' : filters.district,
+            ...defaults(), source: filters.source, type: kind, district: oblast.value ? '' : filters.district,
             max: String(filters.maxRent), min: String(filters.minArea),
+            max_area: businessSelector ? String(filters.maxArea) : '',
         });
-        if (oblast.value) {
+        if (businessSelector) {
+            if (!kind) params.set('searches', commercialSearches);
+        } else if (oblast.value) {
             params.set('region', 'oblast');
             if (filters.settlement) params.set('settlement', filters.settlement);
         }
         return params;
+    }
+
+    function checkScope(page: MarketPage) {
+        if (!businessSelector) return;
+        const kind = commercialKind(filters.kind);
+        if (page.offers.some(offer => {
+            const actual = commercialKind(offer.property_type ?? '');
+            return !actual || (kind && actual !== kind);
+        })) throw Error('Unexpected non-matching commercial listing');
     }
 
     async function refresh(map: MapLibreMap | null, force = false) {
@@ -397,6 +420,7 @@ export function useAdresLocationsLayer() {
         try {
             const next = await fetchMarketPage(sale.value, 'viewport', params, controller.signal);
             if (mapRequest !== controller || controller.signal.aborted) return;
+            checkScope(next);
             if (snapshot.value?.version !== next.version) {
                 // A cached viewport must not resurrect data from an older publication.
                 for (const [k, item] of snapshots) {
@@ -438,6 +462,7 @@ export function useAdresLocationsLayer() {
         try {
             const next = await fetchMarketPage(sale.value, 'viewport', params, controller.signal);
             if (controller.signal.aborted || mapRequest !== controller || snapshot.value !== previous) return;
+            checkScope(next);
             if (previous.version !== next.version) {
                 await refresh(map, true);
                 return;
@@ -478,6 +503,7 @@ export function useAdresLocationsLayer() {
         try {
             const next = await fetchMarketPage(sale.value, view, params, controller.signal);
             if (controller.signal.aborted || extraRequest !== controller) return;
+            checkScope(next);
             if (previous && previous.version !== next.version) {
                 extra.value = { ...extra.value, [view]: undefined };
                 extraLoading.value = undefined;
@@ -500,11 +526,13 @@ export function useAdresLocationsLayer() {
     }
 
     async function setRegion(regional: boolean) {
+        if (businessSelector) return;
         if (sale.value && regional !== oblast.value) await toggleAdresLocations(currentMap, true, regional);
     }
 
-    async function toggleAdresLocations(map: MapLibreMap | null, buying = false, regional = buying && oblast.value) {
+    async function toggleAdresLocations(map: MapLibreMap | null, buying = false, regional = buying && oblast.value, initialFilters?: Partial<typeof filters>) {
         if (!map) return;
+        if (businessSelector) regional = false;
         const switching = sale.value !== buying || oblast.value !== regional;
         if (switching || showAdresLocations.value) {
             cancelRequests();
@@ -513,7 +541,8 @@ export function useAdresLocationsLayer() {
         showAdresLocations.value = switching || !showAdresLocations.value;
         if (switching) {
             sale.value = buying;
-            browsing.value = buying;
+            browsing.value = businessSelector || buying;
+            if (businessSelector) tab.value = 'inventory';
             if (regional !== oblast.value) {
                 oblast.value = regional;
                 settlements.value = [];
@@ -529,12 +558,15 @@ export function useAdresLocationsLayer() {
             districtSearch.value = '';
             extra.value = {};
             clearHistory();
-            Object.assign(filters, { source: '', kind: '', district: '', maxRent: '', minArea: '', settlement: '' });
+            Object.assign(filters, { source: '', kind: '', district: businessSelector ? filters.district : '', maxRent: '', minArea: '', maxArea: '', settlement: '' });
             applySnapshot();
             syncLayers(map);
             picked.value = undefined;
         }
         if (showAdresLocations.value) {
+            if (businessSelector && initialFilters) {
+                Object.assign(filters, initialFilters, { kind: commercialKind(initialFilters.kind ?? ''), settlement: '' });
+            }
             const viewport = refresh(map);
             if (oblast.value) void loadSettlements();
             await viewport;

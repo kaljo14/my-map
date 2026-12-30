@@ -30,3 +30,6 @@ dist-ssr
 .env
 /local-preview/
 /public/cadastre.geojson
+
+# Local map-data generators
+/scripts/__pycache__/

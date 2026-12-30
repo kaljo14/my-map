@@ -1,7 +1,7 @@
 <template>
   <div class="analysis-panel">
     <div v-show="tab === 'listings'" class="panel-scroll">
-      <RetailListingsSection />
+      <RetailListingsSection @intelligence="$emit('intelligence')" @save-offer="$emit('saveOffer',$event)" />
       <SidebarSection v-if="isAuthenticated" :title="$t('analysis.settings.admin')" icon="admin_panel_settings">
         <ToggleRow
           :label="$t('analysis.settings.addProperty')"
@@ -15,6 +15,11 @@
     </div>
     <div v-show="tab === 'layers'" class="panel-scroll">
       <LayerBrowser :places="placeTypes" @toggle="$emit('togglePlaceType', $event)">
+        <div v-if="businessSelector" class="intelligence-guide">
+          <strong>{{ tr('Location intelligence') }}</strong>
+          <p>{{ tr('Search by district or explore a layer and select a location.') }}</p>
+        </div>
+        <IntelligenceLayers v-if="businessSelector" />
         <DataLayersSection
           :placeTypes="placeTypes"
           :enableClustering="enableClustering"
@@ -56,6 +61,9 @@
 </template>
 
 <script setup lang="ts">
+import type { AddressOffer } from '@/api/adresLocations'
+import { tr } from '@/language'
+import { businessSelector } from '@/businessSelector'
 import LayerBrowser from './LayerBrowser.vue';
 import SidebarSection from './SidebarSection.vue';
 import ToggleRow from '../ui/ToggleRow.vue';
@@ -64,6 +72,7 @@ import DataLayersSection from './sidebar/DataLayersSection.vue';
 import RetailListingsSection from './sidebar/RetailListingsSection.vue';
 import AskingPrices from './sidebar/AskingPrices.vue'
 import SurfaceTransit from './sidebar/SurfaceTransit.vue'
+import IntelligenceLayers from './sidebar/IntelligenceLayers.vue'
 import ReferenceLayers from './sidebar/ReferenceLayers.vue'
 import InfrastructureSection from './sidebar/InfrastructureSection.vue';
 import SpatialToolsSection from './sidebar/SpatialToolsSection.vue';
@@ -86,6 +95,8 @@ defineProps<{
 }>();
 
 defineEmits<{
+  (e: 'saveOffer', offer: AddressOffer): void;
+  (e: 'intelligence'): void;
   (e: 'logout'): void;
   (e: 'togglePlaceType', category: string): void;
   (e: 'toggleClustering'): void;
@@ -104,6 +115,9 @@ defineEmits<{
 </script>
 
 <style scoped>
+.intelligence-guide { color:#d5d3d4; font-size:13px; padding: 0 16px 12px; line-height:1.45; }
+.intelligence-guide strong { color:#f8f6f2; font-size:14px; }
+.intelligence-guide p { margin:4px 0 0; }
 .analysis-panel {
   width: 100%;
   min-height: 0;

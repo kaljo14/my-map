@@ -13,6 +13,13 @@
 
     <slot />
     <div class="header-right">
+      <a class="selector-link" :class="{ active: businessSelector }" :href="modeHref"
+        :aria-label="tr(businessSelector ? 'Exit business selector' : 'Business selector')"
+        :title="tr(businessSelector ? 'Exit business selector' : 'Explore commercial listings')">
+        <span class="material-symbols-outlined" aria-hidden="true">storefront</span>
+        <span class="mode-name">{{ tr('Business selector') }}</span>
+        <span v-if="businessSelector" class="exit" aria-hidden="true">×</span>
+      </a>
       <div class="account-actions">
         <button type="button" class="auth-btn map-help" @click="$emit('help')">{{ tr('Map help') }}</button>
         <a v-if="localGuest" href="http://127.0.0.1:8891/" target="_blank" rel="noopener">{{ tr('Inspector ↗') }}</a>
@@ -33,11 +40,31 @@
 import LanguageSwitcher from '../LanguageSwitcher.vue'
 import { tr } from '@/language'
 import { UserButton, useAuth } from '@clerk/vue'
-import { useRouter } from 'vue-router'
+import { computed } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { businessSelector } from '@/businessSelector'
+import { commercialKind } from '@/composables/commercialListings'
+import { field } from '@/api/monitorLink'
 
 defineEmits<{ help: [] }>()
 const { isSignedIn } = useAuth()
-const hasOverview = useRouter().hasRoute('monitor')
+const route = useRoute()
+const router = useRouter()
+const hasOverview = router.hasRoute('monitor')
+// Switching workspaces reloads the map so no overlays, pending requests or
+// listing caches from the previous workspace are retained. Keep the camera.
+const modeHref = computed(() => {
+  const q = route.query
+  const camera = q.region === 'oblast' ? {} : { lat:q.lat, lng:q.lng, zoom:q.zoom }
+  const type = commercialKind(field(q,'type'))
+  return router.resolve({path:'/map', query: {
+    ...camera, base:q.base, retailPreview: businessSelector ? '0' : '1',
+    ...(!businessSelector && {
+      panel:'listings', district:q.district, type:type||undefined,
+      market: type && q.market==='sale' ? 'sale' : 'rent',
+    }),
+  }}).href
+})
 const localGuest = import.meta.env.VITE_LOCAL_GUEST === true
 </script>
 
@@ -105,6 +132,21 @@ a.logo:focus-visible { outline: 2px solid #ffbc98; outline-offset: 3px; }
   align-items: center;
 }
 
+.selector-link {
+  display:inline-flex; align-items:center; justify-content:center; gap:7px;
+  min-height:36px; padding:0 12px; border-radius:9px; white-space:nowrap;
+  border:1px solid #ffffff24; background:#1b1d22; color:#f5f0e8;
+  text-decoration:none; font-size:13px; font-weight:600;
+}
+.selector-link:hover, .selector-link.active { color:#ffbc98; background:#30221f; border-color:#915944; }
+.selector-link:focus-visible { outline:2px solid #ffbc98; outline-offset:2px; }
+.selector-link .material-symbols-outlined, .exit { font-size:19px; line-height:1; }
+@media (max-width: 1150px) {
+  .account-actions a, .account-actions > div:not(.auth-controls) { display:none; }
+}
+@media (max-width: 950px) {
+  .app-header .map-help, .mode-name { display:none; }
+}
 .auth-controls {
   display: flex;
   align-items: center;
@@ -150,7 +192,9 @@ a.logo:focus-visible { outline: 2px solid #ffbc98; outline-offset: 3px; }
     box-shadow: none;
     pointer-events: none;
   }
-  .header-right { pointer-events: auto; }
+  .header-right { pointer-events: auto; gap: 6px; }
+  .selector-link { min-height:44px; min-width:44px; padding:0 6px; border-radius:12px; gap:2px; }
+  .mode-name { display:none; }
   .account-actions, .header-left:not(.has-overview), .logo-text { display: none; }
   a.logo {
     width: 44px;

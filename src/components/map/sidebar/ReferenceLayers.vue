@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { lang, tr } from '@/language'
+import { businessSelector } from '@/businessSelector'
 import { useLayerStore } from '@/stores/layerStore'
 import { isPopulationLayer, reviewDue, worldPopLicense, worldPopSource } from '@/composables/layerCatalog'
-import { censusRamp } from '@/composables/useReferenceLayers'
+import { censusLegend, censusMetrics } from '@/composables/censusAge'
 import PoiStatus from '../PoiStatus.vue'
 import SidebarSection from '../SidebarSection.vue'
 import ToggleRow from '../../ui/ToggleRow.vue'
@@ -66,8 +67,20 @@ const text = (en: string, bg: string) => (lang.value === 'bg' ? bg : en)
           }}
         </div>
         <template v-if="isPopulationLayer(e.key)">
+          <label v-if="businessSelector && e.key === 'Census2021'">
+            {{ text('Shade cells by', 'Оцветяване по') }}
+            <select v-model="r.age">
+              <option
+                v-for="metric in censusMetrics"
+                :key="metric.id"
+                :value="metric.id"
+              >
+                {{ metric[lang] }}
+              </option>
+            </select>
+          </label>
           <label
-            >{{ text('Minimum residents per cell', 'Минимум жители в клетка') }}
+            >{{ text('Minimum total residents per cell', 'Минимум жители общо в клетка') }}
             <select v-model.number="r.threshold">
               <option
                 v-for="(n, j) in [0, 1000, 5000, 10000, 15000]"
@@ -79,10 +92,12 @@ const text = (en: string, bg: string) => (lang.value === 'bg' ? bg : en)
             </select>
           </label>
           <div class="ramp">
-            <span v-for="(c, j) in censusRamp" :key="c"
-              ><i :style="{ background: c }"></i
-              >{{ ['0', '1k', '5k', '10k', '15k'][j] }}+</span
+            <span
+              v-for="band in censusLegend(businessSelector && e.key === 'Census2021' ? r.age : '')"
+              :key="band.label"
             >
+              <i :style="{ background: band.color }"></i>{{ band.label }}
+            </span>
           </div>
           <template v-if="e.key === 'Population2026'">
             <p class="population-note">{{ text('Modeled population for 2026 per 1 km².', 'Моделна оценка за 2026 г. на 1 км².') }}</p>
@@ -92,7 +107,16 @@ const text = (en: string, bg: string) => (lang.value === 'bg' ? bg : en)
             </div>
           </template>
           <template v-else>
-            <p class="population-note">{{ text('Counts from the 2021 census per 1 km².', 'Преброяване през 2021 г. на 1 км².') }}</p>
+            <p class="population-note">
+              {{
+                businessSelector && r.age.endsWith('Pct')
+                  ? text(
+                      'Share of all residents in each 1 km² cell in 2021. Cells without a valid share are hidden.',
+                      'Дял от всички жители в клетка от 1 км² през 2021 г. Клетките без валиден дял са скрити.',
+                    )
+                  : text('Counts from the 2021 census per 1 km².', 'Преброяване през 2021 г. на 1 км².')
+              }}
+            </p>
             <a
               href="https://ec.europa.eu/eurostat/web/gisco/geodata/population-distribution/population-grids"
               target="_blank"
@@ -204,9 +228,16 @@ a {
   padding-top: 5px;
 }
 .ramp {
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 3px;
+  text-align: center;
   font-size: 11px;
+}
+.ramp i {
+  display: block;
+  width: 100%;
+  margin: 3px 0;
 }
 .population-note {
   margin: 6px 0 0;

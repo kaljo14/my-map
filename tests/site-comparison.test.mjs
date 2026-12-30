@@ -4,9 +4,17 @@ import { test } from 'node:test'
 register('./source-loader.mjs', import.meta.url)
 
 const { freshSite } = await import('../src/components/sites/site.ts')
-const { nearbyCategories } = await import('../src/components/monitor/shopSite.ts')
-const { pinRequest, complete, comparisonCsv, rentalOptions, fetchRates, parkingLabel, reasonLabel } =
-  await import('../src/components/sites/comparison.ts')
+const { nearbyCategories } =
+  await import('../src/components/monitor/shopSite.ts')
+const {
+  pinRequest,
+  complete,
+  comparisonCsv,
+  rentalOptions,
+  fetchRates,
+  parkingLabel,
+  reasonLabel,
+} = await import('../src/components/sites/comparison.ts')
 
 const point = { lng: 23.32, lat: 42.69 }
 const unit = freshSite({ name: 'Private name', point })
@@ -21,7 +29,12 @@ test('only ordered Sofia pin pairs reach the spatial query, including units with
     pins: '[[23.32,42.69],[23.34,42.65],[23.32,42.69]]',
   })
   for (const n of [1, 2, 5]) assert.ok(pinRequest(Array(n).fill(unit)))
-  for (const rows of [[], Array(6).fill(unit), [freshSite()], [unit, freshSite({ point: { lng: 23.7, lat: 42.65 } })]])
+  for (const rows of [
+    [],
+    Array(6).fill(unit),
+    [freshSite()],
+    [unit, freshSite({ point: { lng: 23.7, lat: 42.65 } })],
+  ])
     assert.equal(pinRequest(rows), undefined)
 })
 
@@ -37,7 +50,18 @@ const site = {
     oldest: date,
     latest: date,
     reason: i === 3 ? 'no_data' : null,
-    businesses: i === 0 ? [{ id: 'public', name: '=A1,"Store"', metres: 12, seen: date, ...point }] : [],
+    businesses:
+      i === 0
+        ? [
+            {
+              id: 'public',
+              name: '=A1,"Store"',
+              metres: 12,
+              seen: date,
+              ...point,
+            },
+          ]
+        : [],
   })),
   population: {
     source: 'population_grid',
@@ -56,7 +80,12 @@ const site = {
     feed_start: '20260301',
     feed_end: '20261101',
   },
-  parking: { source: 'sofiaplan_parking', method: 'covers_pin', zones: [], reason: null },
+  parking: {
+    source: 'sofiaplan_parking',
+    method: 'covers_pin',
+    zones: [],
+    reason: null,
+  },
 }
 const report = { analysed_at: date, radius: 500, sites: [site] }
 const shop = {
@@ -85,9 +114,18 @@ test('ordered and complete responses preserve missing, partial and true zero cov
     { transit: { ...site.transit, count: 3 } },
     { transit: { ...site.transit, records: 0 } },
   ])
-    assert.equal(complete({ ...report, sites: [{ ...site, ...patch }] }, 1), false)
-  assert.notEqual(parkingLabel(site.parking), parkingLabel({ zones: null, reason: 'no_data' }))
-  assert.notEqual(reasonLabel(site.population), reasonLabel({ reason: 'overlapping_cells' }))
+    assert.equal(
+      complete({ ...report, sites: [{ ...site, ...patch }] }, 1),
+      false,
+    )
+  assert.notEqual(
+    parkingLabel(site.parking),
+    parkingLabel({ zones: null, reason: 'no_data' }),
+  )
+  assert.notEqual(
+    reasonLabel(site.population),
+    reasonLabel({ reason: 'overlapping_cells' }),
+  )
 })
 
 test('district rates use linked rentals once, preserve sparse samples and reject mixed revisions', async () => {
@@ -108,8 +146,14 @@ test('district rates use linked rentals once, preserve sparse samples and reject
     return { comparison: { ...shop, sample: 9 }, version: 'v1' }
   }
   const signal = new AbortController().signal
-  const rates = await fetchRates(['imot:123', 'imot:123', 'choose', '', 'manual:1'], signal, page)
-  assert.deepEqual(calls, [{ offer_source: 'imot', offer: '123', band: '20', limit: '1' }])
+  const rates = await fetchRates(
+    ['imot:123', 'imot:123', 'choose', '', 'manual:1'],
+    signal,
+    page,
+  )
+  assert.deepEqual(calls, [
+    { offer_source: 'imot', offer: '123', band: '20', limit: '1' },
+  ])
   assert.equal(rates[0].median, null)
   assert.equal(rates[0].rate, 11)
   assert.deepEqual(rates.slice(2), ['choose', 'unlinked', 'unavailable'])
@@ -121,7 +165,9 @@ test('district rates use linked rentals once, preserve sparse samples and reject
     ['failed', 'failed'],
   )
   assert.deepEqual(
-    await fetchRates(['imot:2'], signal, async () => ({ comparison: { ...shop, category: 'Office' } })),
+    await fetchRates(['imot:2'], signal, async () => ({
+      comparison: { ...shop, category: 'Office' },
+    })),
     ['unavailable'],
   )
   assert.deepEqual(
@@ -133,7 +179,10 @@ test('district rates use linked rentals once, preserve sparse samples and reject
 })
 
 test('dated CSV preserves counts and roles, protects formula-like names, and excludes private fields and coordinates', () => {
-  const csv = comparisonCsv(report, [shop], { 'grocery store': 'both', gym: 'anchor' })
+  const csv = comparisonCsv(report, [shop], {
+    'grocery store': 'both',
+    gym: 'anchor',
+  })
   assert.match(csv, /"2026-03-16T04:20:00Z","1","grocery store","both","1"/)
   assert.match(csv, /"gym","anchor","0"/)
   assert.match(csv, /"carwash","context",""/)
@@ -141,4 +190,53 @@ test('dated CSV preserves counts and roles, protects formula-like names, and exc
   assert.match(csv, /"'=A1,""Store"""/)
   assert.match(csv, /"district_rent","","15","EUR\/m²\/month","10"/)
   assert.doesNotMatch(csv, /23\.32|42\.69|Private|manual:|imot:/)
+})
+
+test('hourly service preserves true zero, supports older snapshots and exports each dated hour', () => {
+  const hourly = Array.from({ length: 25 }, () => ({ trips: 0, routes: 0 }))
+  hourly[8] = { trips: 4, routes: 2 }
+  hourly[24] = { trips: 1, routes: 1 }
+  const transit = {
+    ...site.transit,
+    count: 1,
+    stops: [{ id: 'B', name: 'Stop', metres: 42 }],
+    service_date: '2026-03-16',
+    reason: null,
+    hourly,
+  }
+  const withTransit = (patch) => ({
+    ...report,
+    sites: [{ ...site, transit: { ...transit, ...patch } }],
+  })
+  assert.ok(complete(withTransit({}), 1))
+  assert.ok(complete(withTransit({ hourly: null }), 1))
+  assert.ok(complete(report, 1))
+  assert.equal(complete(withTransit({ hourly: hourly.slice(0, 23) }), 1), false)
+  assert.equal(complete(withTransit({ service_date: '2026-03-15' }), 1), false)
+  assert.equal(
+    complete(withTransit({ hourly: [...hourly, { trips: 2, routes: 3 }] }), 1),
+    false,
+  )
+  assert.equal(complete(withTransit({ hourly: [...hourly, null] }), 1), false)
+  const csv = comparisonCsv(withTransit({}), [], {})
+  assert.ok(csv.includes('ЦГМ / Столична община GTFS · https://www.sofia.bg/en/transport-data'))
+  assert.ok(csv.includes('https://urbandata.sofia.bg/dataset/gtfs-static'))
+  assert.doesNotMatch(csv, /GTFS .*creativecommons\.org\/licenses\/by\/4\.0/)
+  assert.match(csv, /"surface_service","","4","trips".*08:00–09:00/)
+  assert.match(csv, /"surface_service","","2","routes".*08:00–09:00/)
+  assert.match(csv, /"surface_service","","1","routes".*00:00–01:00 \(\+1\)/)
+  assert.doesNotMatch(comparisonCsv(report, [], {}), /surface_service/)
+})
+
+test('mapped footprints remain separate from verified businesses and withhold uncovered circles', () => {
+  const d = {
+    source: 'sofia_destinations_20261226', method: 'nearest_mapped_area', vintage: '2026-12-26',
+    count: 1, records: 834, reason: null, areas: [{id:'way/123',name:'Mall',kind:'mall',metres:0}],
+  }
+  const sample = (destinations) => ({...report,sites:[{...site,destinations}]})
+  assert.ok(complete(sample(d),1))
+  assert.ok(!complete(sample({...d,areas:[{...d.areas[0],metres:501}]}),1))
+  assert.ok(!complete(sample({...d,reason:'partial_coverage'}),1))
+  assert.ok(complete(sample({...d,reason:'partial_coverage',count:null,areas:[]}),1))
+  assert.match(comparisonCsv(sample(d),['unavailable'],{}),/destination_area".*way\/123/)
 })
