@@ -13,7 +13,12 @@ const router = createRouter({
   routes: [
     { path: '/monitor/houses', redirect: '/monitor?market=sale&houses=all' },
     ...businessRoutes,
-    { path: '/', redirect: '/monitor' },
+    // Keep the guest shortcut at / while allowing public help links to open.
+    {
+      path: '/', name: 'home', component: () => import('@/views/LandingView.vue'),
+      beforeEnter: (to, from) => !to.hash && !from.matched.length ? '/monitor' : true,
+    },
+    { path: '/features', name: 'features', component: () => import('@/views/FeaturesView.vue') },
     ...monitorRoutes,
     { path: '/map', name: 'map', component: MapView },
   ],

@@ -74,6 +74,7 @@ const translations = {
     how: {
       label: 'How it works',
       title: 'Plan your next viewing',
+      business: 'Choosing a business location? See how to compare sites',
       steps: [
         {
           title: 'Set your filters',
@@ -174,6 +175,7 @@ const translations = {
     },
     how: {
       label: 'Как работи',
+      business: 'Избираш място за бизнес? Виж как да сравниш обектите',
       title: 'Планирай следващия оглед',
       steps: [
         {

@@ -7,6 +7,10 @@ import { residentialTitle, visibleRetailListing } from '@/composables/retailScop
 import type { Location } from '@/composables/buildingPicker'
 import { askingSnapshot, inSofia, pinCategory, siteFor, type ShopSite, type SiteEvidence } from '../monitor/shopSite'
 import type { SavedSearch } from '../monitor/useReview'
+import { amount, validAmount, validPlan, type Plan } from './plan'
+import { validField, type FieldData } from './field'
+export { amount } from './plan'
+export { recurring } from './economics'
 
 export const criteria = [
   'Frontage',
@@ -53,6 +57,10 @@ export interface Evidence {
 }
 export interface SiteDocument {
   schema: 1
+  branch?: boolean
+  usableArea?: string
+  plan?: Plan
+  field?: FieldData
   name: string
   legacyCategory?: string
   district: string
@@ -79,6 +87,7 @@ export interface SiteRow {
   data: SiteDocument
 }
 export interface Seed {
+  plan?: Plan
   name?: string
   district?: string
   address?: string
@@ -175,6 +184,7 @@ export function freshSite(seed: Seed = {}): SiteRow {
     updatedAt: '',
     data: {
       schema: 1,
+      ...(seed.plan ? { plan: clone(seed.plan) } : {}),
       name: (seed.name ?? '').slice(0, 120),
       district: seed.district ?? '',
       stage: 'lead',
@@ -282,16 +292,6 @@ export function fit(checks: Checks) {
   return hard.length ? 'passed' : 'unset'
 }
 
-export function amount(value: string) {
-  const clean = value.trim().replace(',', '.')
-  return /^\d{1,9}(\.\d{1,2})?$/.test(clean) ? Number(clean) : null
-}
-export function recurring(costs: SiteDocument['costs']) {
-  const rent = amount(costs.rent)
-  const extras = amount(costs.extras)
-  return rent === null || extras === null ? null : Math.round((rent + extras) * 100) / 100
-}
-
 function validSource(s: SiteSource) {
   return (
     !!s &&
@@ -315,6 +315,10 @@ export function validRow(row: SiteRow) {
     Number.isSafeInteger(row.revision) &&
     row.revision >= 0 &&
     data?.schema === 1 &&
+    (data.branch === undefined || typeof data.branch === 'boolean') &&
+    (data.usableArea === undefined || validAmount(data.usableArea, true)) &&
+    (data.plan === undefined || validPlan(data.plan)) &&
+    (data.field === undefined || validField(data.field)) &&
     typeof data.name === 'string' &&
     !!data.name.trim() &&
     data.name.length <= 120 &&

@@ -9,6 +9,10 @@ import { localDay } from '@/api/monitor'
 import type { Location } from '@/composables/buildingPicker'
 import type { SavedSearch } from '../monitor/useReview'
 import { evidenceOptions, inSofia, readSite } from '../monitor/shopSite'
+import PlanBasics from './PlanBasics.vue'
+import FieldEditor from './FieldEditor.vue'
+import { newPlan, validAmount } from './plan'
+import { suggested } from './decision'
 import {
   amount,
   clone,
@@ -29,6 +33,11 @@ import {
 const ShopPinMap = defineAsyncComponent(() => import('../monitor/ShopPinMap.vue'))
 const props = defineProps<{ searches: SavedSearch[] }>()
 const data = defineModel<SiteDocument>({ required: true })
+data.value.plan ??= newPlan()
+const plan = computed({ get: () => data.value.plan!, set: value => { data.value.plan = value } })
+function requireSuggested() {
+  for (const key of suggested[plan.value.profile]) data.value.checks[key].required = true
+}
 const lat = ref(String(data.value.location.point?.lat ?? ''))
 const lng = ref(String(data.value.location.point?.lng ?? ''))
 const point = computed(() => readSite(lat.value, lng.value))
@@ -146,6 +155,16 @@ defineExpose({ invalid, checking, residential })
     </select>
   </label>
   <label>{{ tr('Requirements') }}<textarea v-model="data.requirements" rows="2" maxlength="3000" /></label>
+  <PlanBasics v-model="plan" />
+  <div class="cells">
+    <label>{{ wording('Usable floor area (m²)','Полезна площ (м²)') }}
+      <input v-model.trim="data.usableArea" inputmode="decimal" maxlength="12"
+        :aria-invalid="!validAmount(data.usableArea ?? '',true)" />
+    </label>
+    <label class="branch"><input type="checkbox" v-model="data.branch" />
+      {{ wording('Existing branch in my network','Мой действащ обект') }}</label>
+  </div>
+  <p v-if="!validAmount(data.usableArea ?? '',true)" role="alert">{{ wording('Enter a positive area or leave it blank.','Въведете положителна площ или оставете празно.') }}</p>
   <section v-if="data.sources.length || data.history.length">
     <h3>{{ tr('Linked listings') }} · {{ data.sources.length }}</h3>
     <p>{{ tr('Snapshots when linked. Open each listing for changes. Only link ads for the same unit.') }}</p>
@@ -252,6 +271,8 @@ defineExpose({ invalid, checking, residential })
   <details>
     <summary>{{ tr('Format fit') }} · {{ tr(results[fit(data.checks)]) }}</summary>
     <p>{{ tr('Unchecked requirements are preferences. Unknowns stay open.') }}</p>
+    <p>{{ wording('Suggested for this business','Предложения за този бизнес') }} · {{ suggested[plan.profile].map(tr).join(', ') }}</p>
+    <button type="button" @click="requireSuggested">{{ wording('Add suggested requirements','Добави предложените изисквания') }}</button>
     <div v-for="c in criteria" :key="c" class="check">
       <span>{{ tr(c) }}</span>
       <label
@@ -294,6 +315,7 @@ defineExpose({ invalid, checking, residential })
       >
     </div>
   </details>
+  <FieldEditor :data="data" />
   <details>
     <summary>{{ tr('Visits and notes') }} · {{ data.visits.length }}</summary>
     <label>{{ tr('Private notes') }}<textarea v-model="data.notes" rows="3" maxlength="6000" /></label>
@@ -338,7 +360,7 @@ defineExpose({ invalid, checking, residential })
   gap: 6px;
   padding: 5px 0;
 }
-.check label {
+.check label, .cells .branch {
   display: flex;
   align-items: center;
   margin: 0;

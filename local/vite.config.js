@@ -28,10 +28,10 @@ export default defineConfig({
     strictPort: true,
     proxy: {
       '/api/martin': {
-        target: 'http://martin:3000',
+        target: process.env.MARTIN_API_URL || 'http://martin:3000',
         rewrite: path => path.replace(/^\/api\/martin/, ''),
       },
-      '/api': 'http://api:8080',
+      '/api': process.env.PLACES_API_URL || 'http://api:8080',
     },
   },
 })

@@ -12,7 +12,7 @@ import {
   fetchAnalysis,
   fetchRates,
   parkingLabel,
-  pinRequest,
+  spatialRows,
   rateGaps,
   reasonLabel,
   rentalOptions,
@@ -24,7 +24,6 @@ import {
 } from './comparison'
 
 const props = defineProps<{ rows: SiteRow[] }>()
-defineEmits<{ close: [] }>()
 const roles = ref<Roles>(Object.fromEntries(nearbyCategories.map((c) => [c.id, 'context'])))
 const rental = ref<Record<string, string>>({})
 const options = computed(() => props.rows.map(rentalOptions))
@@ -39,7 +38,9 @@ const report = shallowRef<Analysis>()
 const rates = shallowRef<Rate[]>()
 const failed = ref(false)
 const refresh = ref(0)
-const selection = computed(() => JSON.stringify([pinRequest(props.rows), props.rows.map((r) => [r.id, r.revision])]))
+const pinned = computed(() => spatialRows(props.rows))
+const selection = computed(() => JSON.stringify(props.rows.map((r) => [r.id, r.revision, r.data.location.point])))
+const columns = computed(() => props.rows.map((_, i) => report.value?.sites.find(s => s.index === i + 1)))
 watch(
   [selection, refresh],
   async (_, __, clean) => {
@@ -47,6 +48,7 @@ watch(
     clean(() => request.abort())
     report.value = undefined
     failed.value = false
+    if (!pinned.value.length) return
     try {
       const result = await fetchAnalysis(props.rows, AbortSignal.any([request.signal, AbortSignal.timeout(8000)]))
       if (!request.signal.aborted) report.value = result
@@ -62,7 +64,6 @@ watch(
     const request = new AbortController()
     clean(() => request.abort())
     rates.value = undefined
-    if (!pinRequest(props.rows)) return
     const result = await fetchRates(keys.value, AbortSignal.any([request.signal, AbortSignal.timeout(9000)]))
     if (!request.signal.aborted) rates.value = result
   },
@@ -77,7 +78,7 @@ watch(hours, (options) => {
 const categories = computed(() =>
   nearbyCategories.map((c, i) => ({
     ...c,
-    groups: report.value?.sites.map((site) => site.categories[i]!) ?? [],
+    groups: columns.value.map((site) => site?.categories[i]),
   })),
 )
 const results = {
@@ -119,15 +120,16 @@ function download() {
         <h2>{{ tr('Site comparison') }}</h2>
         <small v-if="report">{{ sofiaDate(report.analysed_at) }} · {{ tr('Sofia time') }}</small>
       </div>
-      <button type="button" @click="$emit('close')">{{ tr('Close Comparison') }}</button>
     </header>
     <p v-if="failed" role="alert">
       {{ tr('Could not load the site analysis.') }}
       <button type="button" @click="refresh++">{{ tr('Retry') }}</button>
     </p>
-    <p v-else-if="!report || !sample" role="status">{{ tr('Loading…') }}</p>
-    <template v-else>
-      <p>
+    <p v-else-if="pinned.length && !report" role="status">{{ tr('Loading…') }}</p>
+    <p v-if="pinned.length < rows.length">
+      {{ lang==='bg'?'За обекти без маркер се показват само данните за имота и наема.':'Sites without a pin show property and rent details only.' }}
+    </p>
+      <p v-if="report">
         {{
           tr(
             '500 m straight-line radius. Set category roles for all sites. Expand a count for up to ten nearest records.',
@@ -144,7 +146,7 @@ function download() {
                 >{{ data.name }}
                 <small :class="{ warn: data.location.evidence === 'candidate' }">
                   {{
-                    tr(evidenceOptions.find((e) => e.value === data.location.evidence)?.label ?? 'Possible location')
+                    data.location.point ? tr(evidenceOptions.find((e) => e.value === data.location.evidence)?.label ?? 'Possible location') : tr('No pin')
                   }}
                 </small>
               </th>
@@ -210,6 +212,7 @@ function download() {
                 </td>
               </template>
             </tr>
+            <template v-if="sample && report">
             <tr v-for="category in categories" :key="category.id">
               <th scope="row">
                 {{ tr(category.label) }}
@@ -220,7 +223,8 @@ function download() {
                 />
               </th>
               <td v-for="(group, i) in category.groups" :key="i">
-                <details v-if="group.businesses.length">
+                <span v-if="!group">—</span>
+                <details v-else-if="group.businesses.length">
                   <summary>
                     <b>{{ group.count }}</b> · {{ group.businesses[0]!.metres }} {{ tr('m') }}
                   </summary>
@@ -239,8 +243,9 @@ function download() {
                 <small>© OpenStreetMap · {{sample.destinations.vintage}}</small>
                 <small>{{lang==='bg'?'До 10 по разстояние до площта. Частични данни, без проверка на бизнеса.':'Nearest 10 by distance to area. Partial mapping, business status unverified.'}}</small>
               </th>
-              <td v-for="{ index, destinations: d } in report.sites" :key="index">
-                <details v-if="d?.areas.length">
+              <td v-for="(d, index) in columns.map(s=>s?.destinations)" :key="index">
+                <span v-if="!columns[index]">—</span>
+                <details v-else-if="d?.areas.length">
                   <summary><b>{{d.count}}</b> · {{d.areas[0]!.metres}} {{tr('m')}}</summary>
                   <ol>
                     <li v-for="a in d.areas" :key="a.id">
@@ -257,17 +262,18 @@ function download() {
               <th scope="row">
                 {{ tr('Estimated residents') }}<small>{{ tr('Grid coverage') }}</small>
               </th>
-              <td v-for="{ index, population: p } in report.sites" :key="index">
-                <b>{{ p.estimate == null ? reasonLabel(p) : '≈ ' + number(p.estimate) }}</b>
-                <small v-if="p.coverage_pct != null"
+              <td v-for="(p, index) in columns.map(s=>s?.population)" :key="index">
+                <b>{{ !p ? '—' : p.estimate == null ? reasonLabel(p) : '≈ ' + number(p.estimate) }}</b>
+                <small v-if="p?.coverage_pct != null"
                   >{{ number(p.coverage_pct) }}% · {{ tr('Cells') }} {{ p.cells }}</small
                 >
               </td>
             </tr>
             <tr>
               <th scope="row">{{ tr('Transit platforms') }}<small>GTFS</small></th>
-              <td v-for="{ index, transit: t } in report.sites" :key="index">
-                <details v-if="t.stops.length">
+              <td v-for="(t, index) in columns.map(s=>s?.transit)" :key="index">
+                <span v-if="!t">—</span>
+                <details v-else-if="t.stops.length">
                   <summary>
                     <b>{{ t.count }}</b> · {{ t.stops[0]!.metres }} {{ tr('m') }}
                   </summary>
@@ -286,8 +292,9 @@ function download() {
                 <AppSelect v-model="hour" :options="hours" :aria-label="tr('Sofia time')" />
                 <small>{{ sample.transit.service_date }} · {{ tr('Sofia time') }}</small>
               </th>
-              <td v-for="{ index, transit: t } in report.sites" :key="index">
-                <template v-if="t.hourly?.[hour]">
+              <td v-for="(t, index) in columns.map(s=>s?.transit)" :key="index">
+                <span v-if="!t">—</span>
+                <template v-else-if="t.hourly?.[hour]">
                   <b>{{ t.hourly[hour]!.trips }}</b>
                   <small>{{ lang === 'bg' ? 'Линии' : 'Routes' }} · {{ t.hourly[hour]!.routes }}</small>
                 </template>
@@ -296,11 +303,13 @@ function download() {
             </tr>
             <tr>
               <th scope="row">{{ tr('Parking at pin') }}<small>{{ sample.parking.vintage }}</small></th>
-              <td v-for="{ index, parking } in report.sites" :key="index">{{ parkingLabel(parking) }}</td>
+              <td v-for="(s, index) in columns" :key="index">{{ s ? parkingLabel(s.parking) : '—' }}</td>
             </tr>
+            </template>
           </tbody>
         </table>
       </div>
+      <template v-if="sample && report">
       <p>
         {{
           tr(
@@ -359,12 +368,14 @@ function download() {
         <button type="button" :disabled="!rates" @click="download">{{ tr('Download dated CSV') }}</button>
         <button type="button" @click="refresh++">{{ tr('Refresh') }}</button>
       </footer>
+      <small v-if="pinned.length < rows.length">{{ lang==='bg'?'CSV съдържа само обектите с маркер и запазва номерата им.':'CSV includes only pinned sites, with their original numbers.' }}</small>
       <small>{{
         tr(
           'CSV includes numbered sites, nearby records, roles and market rates. Names and distances of nearby places may reveal locations. Private notes, costs and pins are excluded.',
         )
       }}</small>
     </template>
+    <button v-else-if="!pinned.length" type="button" @click="refresh++">{{ tr('Refresh') }}</button>
   </section>
 </template>
 
