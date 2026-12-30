@@ -1,3 +1,5 @@
+import { businessSelector } from '@/businessSelector'
+import { intelligenceKeys, isShaded } from './intelligence'
 import { ref } from 'vue'
 import type { useLayerStore } from '@/stores/layerStore'
 import { askingPrices } from './askingPrices'
@@ -60,7 +62,8 @@ export const referenceEntries = [
 ] as const
 
 export const populationLayers = ['Population2026', 'Census2021'] as const
-export const worldPopSource = 'https://hub.worldpop.org/doi/10.5258/SOTON/WP00839'
+export const worldPopSource =
+  'https://hub.worldpop.org/doi/10.5258/SOTON/WP00839'
 export const worldPopLicense = 'https://creativecommons.org/licenses/by/4.0/'
 
 export function isPopulationLayer(key: string) {
@@ -126,21 +129,29 @@ export const withdrawn = new Set([
 ])
 export const retiredNotice = ref<string[]>([])
 
-export function parseLayerLink(value: string) {
+export function parseLayerLink(value: string, business = businessSelector) {
   const requested = new Set(value.split(',').filter(Boolean))
+  if (!business) for (const key of intelligenceKeys) requested.delete(key)
   const retired = [...requested].filter((id) => withdrawn.has(id))
   for (const id of retired) requested.delete(id)
   if (!requested.has('ParkingZones')) {
     requested.delete('HideBlueZone')
     requested.delete('HideGreenZone')
   }
-  if (requested.has('AskingPrices'))
-    for (const key of populationLayers) requested.delete(key)
-  else if (requested.has('Population2026')) requested.delete('Census2021')
+  const fills = [
+    'AskingPrices',
+    ...populationLayers,
+    ...intelligenceKeys.filter(isShaded),
+  ]
+  const selected = fills.find((key) => requested.has(key))
+  for (const key of fills) if (key !== selected) requested.delete(key)
   return { requested, retired }
 }
 
-export function layers(store: ReturnType<typeof useLayerStore>) {
+export function layers(
+  store: ReturnType<typeof useLayerStore>,
+  business = businessSelector,
+) {
   const transit = store.transitStops
   const parking = store.parking
   const reference = store.reference
@@ -191,6 +202,14 @@ export function layers(store: ReturnType<typeof useLayerStore>) {
         askingPrices.visible = !askingPrices.visible
       },
     ],
+    ...(business ? intelligenceKeys : []).map(
+      (key) =>
+        [
+          key,
+          () => store.intelligence.enabled.has(key),
+          () => store.intelligence.toggle(key),
+        ] as const,
+    ),
     ...reference.entries.map(
       ({ key }) =>
         [

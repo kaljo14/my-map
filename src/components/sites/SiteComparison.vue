@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import { kinds, say } from '@/composables/intelligence'
 import { computed, ref, shallowRef, watch } from 'vue'
 import { sofiaDate } from '@/api/adresLocations'
 import { lang, regionalLocale, tr } from '@/language'
+import { hourLabel } from '@/composables/surfaceService'
 import { evidenceOptions, nearbyCategories } from '../monitor/shopSite'
 import AppSelect from '../ui/AppSelect.vue'
 import { amount, fit, recurring, type SiteRow } from './site'
@@ -67,6 +69,11 @@ watch(
   { immediate: true },
 )
 const sample = computed(() => report.value?.sites[0])
+const hour = ref(8)
+const hours = computed(() => sample.value?.transit.hourly?.map((_, value) => ({ value, label: hourLabel(value) })) ?? [])
+watch(hours, (options) => {
+  if (options.length && hour.value >= options.length) hour.value = 8
+})
 const categories = computed(() =>
   nearbyCategories.map((c, i) => ({
     ...c,
@@ -226,6 +233,26 @@ function download() {
                 <span v-else>{{ group.count ?? tr('No data') }}</span>
               </td>
             </tr>
+            <tr v-if="sample.destinations">
+              <th scope="row">
+                {{ lang === 'bg' ? 'Площи на обекти' : 'Destination footprints' }}
+                <small>© OpenStreetMap · {{sample.destinations.vintage}}</small>
+                <small>{{lang==='bg'?'До 10 по разстояние до площта. Частични данни, без проверка на бизнеса.':'Nearest 10 by distance to area. Partial mapping, business status unverified.'}}</small>
+              </th>
+              <td v-for="{ index, destinations: d } in report.sites" :key="index">
+                <details v-if="d?.areas.length">
+                  <summary><b>{{d.count}}</b> · {{d.areas[0]!.metres}} {{tr('m')}}</summary>
+                  <ol>
+                    <li v-for="a in d.areas" :key="a.id">
+                      <a :href="'https://www.openstreetmap.org/'+a.id" target="_blank" rel="noopener">{{a.name||say(kinds[a.kind],lang)}} ↗</a>
+                      <small>{{say(kinds[a.kind],lang)}} · {{a.metres}} {{tr('m')}}</small>
+                    </li>
+                  </ol>
+                </details>
+                <span v-else-if="d?.reason==='partial_coverage'">{{lang==='bg'?'Непълно покритие':'Incomplete coverage'}}</span>
+                <span v-else>{{d?.count??tr('No data')}}</span>
+              </td>
+            </tr>
             <tr>
               <th scope="row">
                 {{ tr('Estimated residents') }}<small>{{ tr('Grid coverage') }}</small>
@@ -251,6 +278,20 @@ function download() {
                   </ol>
                 </details>
                 <span v-else>{{ t.count ?? tr('No data') }}</span>
+              </td>
+            </tr>
+            <tr v-if="hours.length">
+              <th scope="row">
+                {{ lang === 'bg' ? 'Курсове по разписание' : 'Scheduled trips' }}
+                <AppSelect v-model="hour" :options="hours" :aria-label="tr('Sofia time')" />
+                <small>{{ sample.transit.service_date }} · {{ tr('Sofia time') }}</small>
+              </th>
+              <td v-for="{ index, transit: t } in report.sites" :key="index">
+                <template v-if="t.hourly?.[hour]">
+                  <b>{{ t.hourly[hour]!.trips }}</b>
+                  <small>{{ lang === 'bg' ? 'Линии' : 'Routes' }} · {{ t.hourly[hour]!.routes }}</small>
+                </template>
+                <span v-else>{{ tr('No data') }}</span>
               </td>
             </tr>
             <tr>
@@ -281,9 +322,21 @@ function download() {
             {{ tr(nearbyCategories[i]!.label) }} · {{ number(c.records) }} · {{ range(c.oldest, c.latest) }}
           </li>
         </ul>
+        <p v-if="sample.destinations">
+          <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors · ODbL 1.0</a>
+          · {{ sample.destinations.vintage }} · {{ number(sample.destinations.records) }}
+          {{ lang === 'bg' ? 'площи в извадката. Броим всяко очертание в радиуса веднъж. Входът може да е извън него.' : 'areas in this extract. Each footprint touching the circle counts once. Its entrance can be farther away.' }}
+        </p>
         <p>
-          GTFS · {{ number(sample.transit.records) }} · {{ range(sample.transit.feed_start, sample.transit.feed_end) }}.
+          <a href="https://sofiatraffic.bg/en/info-center/gtfs-danni" target="_blank" rel="noopener noreferrer">ЦГМ / Столична община GTFS</a>
+          · <a href="https://www.sofia.bg/en/transport-data" target="_blank" rel="noopener noreferrer">{{ lang === 'bg' ? 'Условия на общината' : 'Municipal terms' }}</a>
+          · {{ number(sample.transit.records) }} · {{ range(sample.transit.feed_start, sample.transit.feed_end) }}.
           {{ (lang==='bg'?'Наземен транспорт по разписание':'Scheduled surface platforms') + ' · ' + (sample.transit.service_date || tr('No data')) }}
+        </p>
+        <p v-if="hours.length">
+          {{ lang === 'bg'
+            ? 'Отчитаме всеки курс и всяка линия веднъж за часа при редовно качване до 500 м. Изключваме крайните спирки. (+1) означава следващия ден.'
+            : 'Each trip and route counts once per hour across all ordinary pickup stops within 500 m. Final calls are excluded. (+1) means the following day.' }}
         </p>
         <p>
           {{

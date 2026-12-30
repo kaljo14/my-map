@@ -1,4 +1,15 @@
-import { layers, retiredNotice, parseLayerLink, populationLayers } from './layerCatalog'
+import { businessSelector } from '@/businessSelector'
+import { commercialKind } from './commercialListings'
+import { lang } from '@/language'
+import { filters, intelligenceParams } from './intelligence'
+import { censusMetric } from './censusAge'
+import { parseServiceHour } from './surfaceService'
+import {
+  layers,
+  retiredNotice,
+  parseLayerLink,
+  populationLayers,
+} from './layerCatalog'
 import { alternatives } from './mapHits'
 import { askingPrices, readAskingPrices } from './askingPrices'
 import { parseGroceryTags } from './businessEvidence'
@@ -10,7 +21,13 @@ import { baseLayers, isDarkMap } from '@/stores/mapConfig'
 import { readMetroLines, writeMetroLines } from './metroService'
 import { parseParkingPlan } from '@/data/parking/zones'
 import { parseMetroPeriod } from '@/composables/useMetroPlans'
-import { field, portals, readCityMarket, readPick, writePick } from '@/api/monitorLink'
+import {
+  field,
+  portals,
+  readCityMarket,
+  readPick,
+  writePick,
+} from '@/api/monitorLink'
 
 export function useMapLink(
   store: ReturnType<typeof useLayerStore>,
@@ -49,23 +66,24 @@ export function useMapLink(
   )
   const layer = store.adresLocations
   const ready = ref(false)
-  const regional = q.region === 'oblast'
+  const regional = !businessSelector && q.region === 'oblast'
   if (q.panel === 'layers' || q.panel === 'tools') panel.value = q.panel
   open.value =
     ['listings', 'layers', 'tools'].includes(get('panel')) ||
-    (regional && q.panel == null)
+    ((regional || businessSelector) && q.panel == null)
   clustering.value = q.cluster !== 'off'
   baseLayers.value.forEach((item) => {
     item.visible =
       item.name === (q.base === 'dark' ? 'Minimal Dark' : 'Minimal Light')
   })
 
+  const intel = store.intelligence
   const overlays = layers(store)
   const grocery = places.find((p) => p.config.category === 'grocery store')
   const gym = places.find((p) => p.config.category === 'gym')
   const transit = store.transitStops
   watch(
-    () => store.reference.focused,
+    () => store.reference.focused + intel.focused,
     () => {
       open.value = false
     },
@@ -85,9 +103,18 @@ export function useMapLink(
   const active = computed(() =>
     overlays.filter(([, visible]) => visible()).map(([name]) => name),
   )
-  watch(active, () => {
-    alternatives.value = []
-  })
+  watch(
+    [
+      active,
+      lang,
+      () => Object.values(intel.options),
+      () => store.reference.age,
+      () => transit.serviceHour,
+    ],
+    () => {
+      alternatives.value = []
+    },
+  )
   async function restoreMapLink(map: LibreMap, toolsReady: Promise<void>) {
     const { requested, retired } = parseLayerLink(get('layers'))
     retiredNotice.value = retired
@@ -97,7 +124,12 @@ export function useMapLink(
         ? [get('sport')]
         : []
     store.osmPois.setCategory(get('poi'))
+    if (businessSelector) Object.assign(intel.options, filters(get))
     const context = store.reference
+    context.age =
+      businessSelector && requested.has('Census2021')
+        ? censusMetric(get('age')).id
+        : ''
     if (populationLayers.some((key) => requested.has(key))) {
       const min = Number(get('residents'))
       context.threshold = [1000, 5000, 10000, 15000].includes(min) ? min : 0
@@ -105,6 +137,9 @@ export function useMapLink(
     if (context.types.some((t) => t.value === get('facility')))
       context.facility = get('facility')
     if (requested.has('TransitStops') || requested.has('SurfaceLines')) {
+      transit.serviceHour = businessSelector
+        ? parseServiceHour(get('hour'))
+        : null
       if (get('modes'))
         transit.activeTypes = transit.TRANSIT_TYPES.filter((type) =>
           get('modes').split(',').includes(type),
@@ -112,8 +147,13 @@ export function useMapLink(
       transit.selectedRoute = get('route').slice(0, 80)
     }
     readAskingPrices(
-      get('pricing') === 'rent' ? 'rent' : 'sale',
-      get('kind'),
+      get('pricing') ||
+        (businessSelector && q.market !== 'sale' ? 'rent' : 'sale'),
+      businessSelector
+        ? get('kind') === 'Office' || (!get('kind') && get('type') === 'Office')
+          ? 'Office'
+          : 'Shop'
+        : get('kind'),
       get('terms'),
       get('metric'),
     )
@@ -138,22 +178,28 @@ export function useMapLink(
     }
     if (q.market !== 'off') {
       const camera = { center: map.getCenter(), zoom: map.getZoom() }
-      void layer.toggleAdresLocations(
-        map,
-        regional || readCityMarket(q) === 'sale',
-        regional,
-      )
-      if (regional && q.lat && q.lng) map.jumpTo(camera)
       const amount = (name: string) =>
         /^\d+(\.\d+)?$/.test(get(name)) ? Number(get(name)) : ''
-      Object.assign(layer.filters, {
+      const initialFilters = {
         source: portals.includes(get('source')) ? get('source') : '',
-        kind: get('type'),
+        kind: businessSelector ? commercialKind(get('type')) : get('type'),
         settlement: regional ? get('settlement') : '',
         district: regional ? '' : get('district'),
         maxRent: amount('max'),
         minArea: amount('min'),
-      })
+        maxArea: businessSelector ? amount('max_area') : '',
+      } as const
+      const buying = businessSelector
+        ? q.market === 'sale'
+        : regional || readCityMarket(q) === 'sale'
+      void layer.toggleAdresLocations(
+        map,
+        buying,
+        regional,
+        businessSelector ? initialFilters : undefined,
+      )
+      if (regional && q.lat && q.lng) map.jumpTo(camera)
+      if (!businessSelector) Object.assign(layer.filters, initialFilters)
 
       // Market and filter watchers reset the previous tab and pin.
       await nextTick()
@@ -164,13 +210,16 @@ export function useMapLink(
         tab === 'unplaced' ||
         tab === 'changes' ||
         tab === 'map' ||
-        (tab === 'inventory' && (regional || layer.filters.district))
+        (tab === 'inventory' &&
+          (businessSelector || regional || layer.filters.district))
       )
         layer.tab = tab
-      else if (regional || layer.filters.district) layer.tab = 'inventory'
+      else if (businessSelector || regional || layer.filters.district)
+        layer.tab = 'inventory'
       layer.browsing =
         q.browse == null
-          ? layer.sale ||
+          ? businessSelector ||
+            layer.sale ||
             !!tab ||
             !!q.pick ||
             !!q.query ||
@@ -192,7 +241,29 @@ export function useMapLink(
       const f = layer.filters
       return {
         ...tools.value,
-        panel: open.value ? panel.value : layer.oblast ? 'closed' : undefined,
+        // Old links can contain business-only keys. Overwrite those keys on
+        // regular maps as well, so they cannot return with the next URL edit.
+        ...intelligenceParams(
+          businessSelector ? intel.enabled : new Set(),
+          intel.options,
+        ),
+        retailPreview: businessSelector ? '1' : undefined,
+        hour:
+          businessSelector &&
+          (transit.showTransitStops || transit.showSurfaceLines) &&
+          transit.serviceHour != null
+            ? String(transit.serviceHour)
+            : undefined,
+        age:
+          (businessSelector &&
+            store.reference.enabled.Census2021 &&
+            store.reference.age) ||
+          undefined,
+        panel: open.value
+          ? panel.value
+          : businessSelector || layer.oblast
+            ? 'closed'
+            : undefined,
         base: isDarkMap.value ? 'dark' : undefined,
         layers: active.value.join(',') || undefined,
         residents:
@@ -263,8 +334,11 @@ export function useMapLink(
             : layer.browsing
               ? 'open'
               : 'closed',
-        tab:
-          layer.tab === 'map' && !layer.oblast && !f.district
+        tab: businessSelector
+          ? layer.tab === 'inventory'
+            ? undefined
+            : layer.tab
+          : layer.tab === 'map' && !layer.oblast && !f.district
             ? undefined
             : layer.tab,
         source: f.source || undefined,
@@ -273,6 +347,7 @@ export function useMapLink(
         settlement: f.settlement || undefined,
         max: f.maxRent === '' ? undefined : f.maxRent,
         min: f.minArea === '' ? undefined : f.minArea,
+        max_area: businessSelector && f.maxArea !== '' ? f.maxArea : undefined,
         cut: layer.minimumCut || undefined,
         query: layer.search || undefined,
         search: layer.districtSearch || undefined,

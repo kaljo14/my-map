@@ -1,0 +1,103 @@
+{
+  "crs": "EPSG:3035",
+  "west": 5388000,
+  "north": 2300000,
+  "cellSize": 100,
+  "width": 520,
+  "height": 510,
+  "nodata": 65535,
+  "encoding": "uint16le",
+  "layout": "North to south, west to east, bands interleaved per pixel",
+  "retrieved": "2026-12-30",
+  "eurostatReuse": "https://ec.europa.eu/eurostat/web/main/help/copyright-notice",
+  "disclaimer": "Eurostat is not responsible for the modifications or the resulting analysis.",
+  "layers": {
+    "schools": {
+      "file": "schools.bin",
+      "source": "Eurostat GISCO, Geographic accessibility",
+      "url": "https://ec.europa.eu/eurostat/web/gisco/geodata/geographic-accessibility",
+      "download": "https://ec.europa.eu/eurostat/cache/GISCO/pub/accessibility/services/euro_access_education_2023_FOOT_BIKE_M_100m_v2026_10.tif",
+      "edition": "2023 (v2026_10)",
+      "inputs": "2019 Bulgarian education register listed in Eurostat metadata",
+      "description": "Primary education, combined walking and cycling network distance",
+      "bands": [
+        "nearest",
+        "mean3"
+      ],
+      "units": "m",
+      "attribution": "© European Union 2026. Cropped to Sofia and re-encoded.",
+      "methodology": "https://ec.europa.eu/eurostat/documents/d/gisco/documentation_education_healthcare",
+      "rangesSha256": "bc3cd3644d5d1a1684d8480eed65fddab0c2523d9759b70270e45c2f0173e757",
+      "validCells": [
+        221474,
+        221472
+      ],
+      "sha256": "80d39fa13ccc0af79ff427ae7d28ff769c55fdb268a01ac314a52013e3abca3e"
+    },
+    "healthcare": {
+      "file": "healthcare.bin",
+      "source": "Eurostat GISCO, Geographic accessibility",
+      "url": "https://ec.europa.eu/eurostat/web/gisco/geodata/geographic-accessibility",
+      "download": "https://ec.europa.eu/eurostat/cache/GISCO/pub/accessibility/services/euro_access_healthcare_2023_CAR_S_100m_v2026_10.tif",
+      "edition": "2023 (v2026_10)",
+      "inputs": "December 2022 Bulgarian National Statistical Institute data",
+      "description": "Main healthcare services, modeled driving time",
+      "bands": [
+        "nearest",
+        "mean3"
+      ],
+      "units": "s",
+      "attribution": "© European Union 2026. Cropped to Sofia and re-encoded.",
+      "methodology": "https://ec.europa.eu/eurostat/documents/d/gisco/documentation_education_healthcare",
+      "rangesSha256": "eb713ee742d2c18b1779637a599cb198b8fc43a19cfe79dd6ae939c8af1ec9e0",
+      "validCells": [
+        221474,
+        221469
+      ],
+      "sha256": "e0d248c3b856071a115e2a268873d55d532da9d4a527254e7538837d11e9c87d"
+    },
+    "charging": {
+      "file": "charging.bin",
+      "source": "Eurostat GISCO, Geographic accessibility",
+      "url": "https://ec.europa.eu/eurostat/web/gisco/geodata/geographic-accessibility",
+      "download": "https://ec.europa.eu/eurostat/cache/GISCO/pub/accessibility/services/euro_access_evrp_2025_CAR_M_100m_v2026_09.tif",
+      "edition": "2025 (v2026_09)",
+      "inputs": "2025 charging points, 2023 road network",
+      "description": "Electric vehicle charging points, driving distance",
+      "bands": [
+        "nearest",
+        "mean5"
+      ],
+      "units": "m",
+      "attribution": "© European Union 2026. Cropped to Sofia and re-encoded.",
+      "methodology": "https://ec.europa.eu/eurostat/documents/d/gisco/documentation_evrp",
+      "rangesSha256": "2ea70190fe235489bcb67a1526f05ab5856d0a5b73c8f8c2d37bfb950d1ee6dc",
+      "validCells": [
+        221476,
+        221474
+      ],
+      "sha256": "60f5180b0d9373137497b1afeec2c0073284df4462715f132ab925a785ade40f"
+    },
+    "population": {
+      "file": "population.bin",
+      "source": "Eurostat Census 2021 V3 and WorldPop Global2",
+      "url": "https://ec.europa.eu/eurostat/web/gisco/geodata/population-distribution/population-grids",
+      "download": "https://data.worldpop.org/GIS/Population/Global_2015_2030/R2025A/2021/BGR/v1/100m/constrained/bgr_pop_2021_CN_100m_R2025A_v1.tif",
+      "edition": "2021 (Census V3, WorldPop R2025A v1)",
+      "description": "Modeled residents per 100 m cell. WorldPop constrained estimates reprojected and used as weights within each 1 km census cell. Rounded to preserve parent totals.",
+      "bands": [
+        "residents"
+      ],
+      "units": "people",
+      "attribution": "© European Union 2026. WorldPop, University of Southampton, Bondarenko et al. (2025), CC BY 4.0. Cropped to Sofia, reprojected and combined.",
+      "worldPop": "https://doi.org/10.5258/SOTON/WP00839",
+      "worldPopLicense": "https://creativecommons.org/licenses/by/4.0/",
+      "worldPopSha256": "b34ad7128a047814a179741a77bbcc547f30b4e41cec7f7e2d39c8e56484ff0d",
+      "censusRowsSha256": "658b78f8ea695aa1c0e6108ef5afb20bf1d02376dbdac34f989fb0f3cf0beea6",
+      "validCells": [
+        200200
+      ],
+      "sha256": "d63134b60c4c1594110f09eaecd4a693d210e368dd64a5149c3a1834d2c8ba67"
+    }
+  }
+}

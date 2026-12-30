@@ -1,7 +1,9 @@
+import { kinds } from '@/composables/intelligence'
 import http from '@/api/httpClient'
 import { fetchMarketPage, type MarketPage } from '@/api/monitor'
 import { portals } from '@/api/monitorLink'
 import { tr } from '@/language'
+import { hourLabel, sofiaDate } from '@/composables/surfaceService'
 import { inSofia, nearbyCategories, type NearbyRow } from '../monitor/shopSite'
 import type { SiteRow } from './site'
 
@@ -17,6 +19,12 @@ export interface Analysis {
     index: number
     categories: (NearbyRow & Layer & { oldest: string | null })[]
     population: Layer & { estimate: number | null; cells: number; coverage_pct: number | null; vintage: string | null }
+    destinations?: Layer & {
+      records: number
+      count: number | null
+      vintage: string
+      areas: { id: string; kind: keyof typeof kinds; name: string; metres: number }[]
+    }
     transit: Layer & {
       count: number | null
       records: number
@@ -24,6 +32,7 @@ export interface Analysis {
       feed_start: string | null
       feed_end: string | null
       service_date: string | null
+      hourly?: { trips: number; routes: number }[] | null
     }
     parking: Layer & { zones: ('green' | 'blue')[] | null; vintage: string | null; records?: number }
   }[]
@@ -63,6 +72,15 @@ export function pinRequest(rows: SiteRow[]) {
 function count(n: number) {
   return Number.isSafeInteger(n) && n >= 0
 }
+function validHours(t: Analysis['sites'][number]['transit'], at: string) {
+  if (t.hourly == null) return true
+  return (
+    t.count !== null && t.reason === null && t.service_date === sofiaDate(new Date(at)) &&
+    Array.isArray(t.hourly) && t.hourly.length >= 24 && t.hourly.length <= 48 &&
+    t.hourly.every((h) => count(h?.trips) && count(h.routes) && h.routes <= h.trips &&
+      (h.routes === 0) === (h.trips === 0) && (t.count !== 0 || h.trips === 0))
+  )
+}
 function nearest(n: number | null, sample: number, rows: { id: string; name: string; metres: number }[]) {
   return (
     count(sample) &&
@@ -74,6 +92,15 @@ function nearest(n: number | null, sample: number, rows: { id: string; name: str
     )
   )
 }
+function validDestinations(d: Analysis['sites'][number]['destinations']) {
+  if (d === undefined) return true // Earlier GeoPulse releases omit this measurement.
+  if (!d || !Array.isArray(d.areas) || !count(d.records) || !d.vintage || !d.source || d.method !== 'nearest_mapped_area') return false
+  if (d.reason === 'partial_coverage' || d.reason === 'no_data') return d.count === null && d.areas.length === 0
+  return d.reason === null && d.records > 0 && nearest(d.count,d.records,d.areas)
+    && d.areas.every(a => Object.hasOwn(kinds,a.kind) && /^(way|relation)\/[0-9]+$/.test(a.id))
+    && new Set(d.areas.map(a=>a.id)).size === d.areas.length
+}
+
 export function complete(report: Analysis, size: number) {
   return (
     report?.radius === 500 &&
@@ -83,10 +110,14 @@ export function complete(report: Analysis, size: number) {
     report.sites.every(
       (s, i) =>
         s?.index === i + 1 &&
+        validDestinations(s.destinations) &&
+        s.destinations?.source === report.sites[0]?.destinations?.source &&
         count(s.population?.cells) &&
         (s.population.estimate === null ||
           (count(s.population.estimate) && s.population.reason === null && s.population.coverage_pct === 100)) &&
         nearest(s.transit?.count, s.transit?.records, s.transit?.stops) &&
+        validHours(s.transit, report.analysed_at) &&
+        s.transit.hourly?.length === report.sites[0]?.transit.hourly?.length &&
         (s.parking?.zones === null ||
           (Array.isArray(s.parking?.zones) &&
             s.parking.zones.length <= 1 &&
@@ -226,6 +257,14 @@ export function comparisonCsv(report: Analysis, rates: Rate[], roles: Roles) {
           b.name,
         )
     }
+    const d = site.destinations
+    if(d){
+      add('destination_areas','context',d.count,'mapped areas',d.records,d.source,d.method+'_500m',null,d.vintage,null,d.reason,
+        '© OpenStreetMap contributors · https://www.openstreetmap.org/copyright · Partial mapping. Business status unverified.')
+      for (const a of d.areas)
+        add('destination_area','context',a.metres,'m',null,d.source,'nearest_10_areas',null,d.vintage,null,null,
+          [a.kind,a.name,'https://www.openstreetmap.org/'+a.id].join(' · '))
+    }
     add(
       'residents',
       null,
@@ -240,6 +279,7 @@ export function comparisonCsv(report: Analysis, rates: Rate[], roles: Roles) {
       p.reason,
       'Eurostat Census 2021, © EU 2026. Area weighted with uniform density.',
     )
+    const gtfsCredit = 'ЦГМ / Столична община GTFS · https://www.sofia.bg/en/transport-data'
     add(
       'transit',
       null,
@@ -252,8 +292,27 @@ export function comparisonCsv(report: Analysis, rates: Rate[], roles: Roles) {
       t.feed_end,
       null,
       t.reason,
-      t.service_date ? 'Scheduled surface service '+t.service_date : 'Service unverified.',
+      (t.service_date ? 'Scheduled surface service ' + t.service_date : 'Service unverified.') +
+        ' · ' + gtfsCredit + ' · https://urbandata.sofia.bg/dataset/gtfs-static',
     )
+    for (const [hour, counts] of (t.hourly ?? []).entries()) {
+      for (const unit of ['trips', 'routes'] as const) {
+        add(
+          'surface_service',
+          null,
+          counts[unit],
+          unit,
+          t.count,
+          t.source,
+          'distinct_scheduled_pickups_500m',
+          t.service_date,
+          t.service_date,
+          null,
+          null,
+          hourLabel(hour) + ' Sofia · ' + gtfsCredit,
+        )
+      }
+    }
     for (const stop of t.stops)
       add(
         'transit',

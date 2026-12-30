@@ -1,3 +1,4 @@
+import type { useCommercialSearch } from './useCommercialSearch'
 import {
   computed,
   onScopeDispose,
@@ -13,10 +14,12 @@ import {
   type LayerSpecification,
 } from 'maplibre-gl'
 import { lang, regionalLocale } from '@/language'
+import { businessSelector } from '@/businessSelector'
 import TilesAPI from '@/api/tiles'
 import { API_CONFIG } from '@/api/config'
 import { offerHit } from './mapHits'
 import { askingPrices } from './askingPrices'
+import { censusFill, censusFilter, censusMetric, censusReading } from './censusAge'
 
 import {
   isPopulationLayer,
@@ -30,13 +33,6 @@ type Key = (typeof entries)[number]['key']
 const text = (en: string, bg: string) => (lang.value === 'bg' ? bg : en)
 const count = (value: unknown) =>
   value == null ? '—' : Number(value).toLocaleString(regionalLocale.value)
-export const censusRamp = [
-  '#e7f1fb',
-  '#a5d4eb',
-  '#579acc',
-  '#225da3',
-  '#132968',
-]
 const kinds: Record<string, [string, string]> = {
   pharmacy: ['Pharmacy', 'Аптека'],
   clinic: ['Clinic', 'Клиника'],
@@ -50,6 +46,7 @@ function card(
   f: MapGeoJSONFeature,
   districts: string[],
   sale: boolean,
+  age: string,
 ) {
   const p = f.properties
   const entry = entries.find((e) => e.key === key)!
@@ -84,24 +81,33 @@ function card(
     result.url = worldPopSource
     result.action = 'WorldPop Global2'
   } else if (key === 'Census2021') {
-    result.title =
+    const metric = censusMetric(age)
+    const total =
       p.population == null
         ? text('Count withheld', 'Непубликуван брой')
         : count(p.population) + ' ' + text('residents', 'жители')
+    result.title = metric.id
+      ? metric[lang.value] + ' · ' + censusReading(age, p, regionalLocale.value)
+      : total
     result.subtitle = text('2021 census · 1 km²', 'Преброяване 2021 · 1 км²')
-    result.lines = [
-      '0–14 · ' + count(p.youth),
-      '15–64 · ' + count(p.adult),
-      '65+ · ' + count(p.senior),
-      text(
-        'Age totals may differ due to statistical protection.',
-        'Сборът може да се различава поради статистическа защита.',
-      ),
+    if (businessSelector) {
+      result.lines = [
+        ...(metric.id ? [total] : []),
+        '0–14 · ' + count(p.youth),
+        '15–64 · ' + count(p.adult),
+        '65+ · ' + count(p.senior),
+        text(
+          'Age totals may differ due to statistical protection.',
+          'Сборът може да се различава поради статистическа защита.',
+        ),
+      ]
+    }
+    result.lines.push(
       text(
         '© European Union 2026 · cropped and reprojected',
         '© Европейски съюз 2026 · изрязани и препроектирани данни',
       ),
-    ]
+    )
     result.url =
       'https://ec.europa.eu/eurostat/web/gisco/geodata/population-distribution/population-grids'
     result.action = 'Eurostat GISCO'
@@ -170,6 +176,7 @@ export function useReferenceLayers(
   instance: ShallowRef<LibreMap | null>,
   districts: () => string[],
   sale: () => boolean,
+  commercialSearch?: ReturnType<typeof useCommercialSearch>,
 ) {
   const focused = ref(0)
   const enabled = reactive<Record<Key, boolean>>({
@@ -186,6 +193,13 @@ export function useReferenceLayers(
   const outside = ref(false)
   const zoom = ref(0)
   const threshold = ref(0)
+  const selectedAge = ref('')
+  const age = computed({
+    get: () => (businessSelector ? selectedAge.value : ''),
+    set: (value: string) => {
+      if (businessSelector) selectedAge.value = value
+    },
+  })
   const facility = ref('')
   const ids = (key: Key) => ['context-' + key, 'context-' + key + '-labels']
   const types = computed(() =>
@@ -215,9 +229,7 @@ export function useReferenceLayers(
       if (isPopulationLayer(key))
         map.setFilter(
           id,
-          threshold.value
-            ? ['>=', ['get', 'population'], threshold.value]
-            : null,
+          censusFilter(key === 'Census2021' ? age.value : '', threshold.value),
         )
       if (key === 'HealthFacilities')
         map.setFilter(
@@ -226,6 +238,15 @@ export function useReferenceLayers(
         )
     }
   }
+  watch(age, (value) => {
+    const map = instance.value
+    const id = ids('Census2021')[0]!
+    if (map?.getLayer(id)) {
+      map.setPaintProperty(id, 'fill-color', censusFill(value))
+      update(map, 'Census2021')
+    }
+    if (active?.key === 'Census2021') close()
+  })
   watch([threshold, facility], () => {
     const map = instance.value
     if (map)
@@ -342,19 +363,7 @@ export function useReferenceLayers(
                 : {}),
               paint: {
                 'fill-color': population
-                  ? [
-                      'step',
-                      ['get', 'population'],
-                      censusRamp[0]!,
-                      1000,
-                      censusRamp[1]!,
-                      5000,
-                      censusRamp[2]!,
-                      10000,
-                      censusRamp[3]!,
-                      15000,
-                      censusRamp[4]!,
-                    ]
+                  ? censusFill(key === 'Census2021' ? age.value : '')
                   : color,
                 'fill-opacity': population ? 0.57 : 0.11,
                 'fill-outline-color': color,
@@ -424,7 +433,7 @@ export function useReferenceLayers(
       map.on('click', targets, (e) => {
         const f = e.features?.[0]
         if (!f || !enabled[key]) return
-        const info = card(key, f, districts(), sale())
+        const info = card(key, f, districts(), sale(), age.value)
         offerHit(
           map,
           e,
@@ -449,6 +458,7 @@ export function useReferenceLayers(
             a.rel = 'noopener noreferrer'
             a.textContent = info.action + ' ↗'
             root.appendChild(a)
+            commercialSearch?.append(root,e.lngLat)
             const mobile = window.matchMedia(
               '(max-width: 767px), (pointer: coarse)',
             ).matches
@@ -535,6 +545,7 @@ export function useReferenceLayers(
     zoom,
     outside,
     threshold,
+    age,
     facility,
     types,
   }

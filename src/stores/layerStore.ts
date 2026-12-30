@@ -1,3 +1,5 @@
+import { useCommercialSearch } from '@/composables/useCommercialSearch'
+import { useIntelligence } from '@/composables/useIntelligence'
 import { useReferenceLayers } from '@/composables/useReferenceLayers'
 import { defineStore } from 'pinia'
 import { shallowRef } from 'vue'
@@ -30,11 +32,18 @@ export const useLayerStore = defineStore('layers', () => {
 
   // ── Convenience toggles that auto-inject mapInstance ────────────
 
+  const commercialSearch = useCommercialSearch(
+    mapInstance,
+    () => adresLocations.districts.value,
+  )
   const reference = useReferenceLayers(
     mapInstance,
     () => adresLocations.districts.value,
     () => adresLocations.sale.value,
+    commercialSearch,
   )
+
+  const intelligence = useIntelligence(mapInstance, reference, commercialSearch)
 
   // Parking
   const toggleParkingZones = parking.toggleParkingZones
@@ -69,6 +78,8 @@ export const useLayerStore = defineStore('layers', () => {
     mapInstance,
     setMap,
     reference,
+    intelligence,
+    commercialSearch,
     parking,
     metro,
     metroStops,

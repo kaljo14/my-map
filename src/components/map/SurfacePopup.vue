@@ -1,14 +1,26 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { businessSelector } from '@/businessSelector'
 import { lang } from '@/language'
-import { colors, directions, modeName, nameOf, type Pattern, type SurfaceDay } from '@/composables/surfaceService'
+import {
+  colors,
+  directions,
+  hourLabel,
+  modeName,
+  nameOf,
+  type Pattern,
+  type SurfaceDay,
+} from '@/composables/surfaceService'
 import type { SurfaceDetail } from '@/composables/useTransitStops'
 import { useLayerStore } from '@/stores/layerStore'
 
 const props = defineProps<{ detail: SurfaceDetail; day: SurfaceDay }>()
-const transit = useLayerStore().transitStops
+const store = useLayerStore()
+const transit = store.transitStops
 const bg = computed(() => lang.value === 'bg')
 const stop = computed(() => (props.detail.platform ? props.day.stops[props.detail.platform] : undefined))
+const search = computed(() => businessSelector && stop.value ? store.commercialSearch.at(stop.value.point) : undefined)
+const trips = computed(() => (props.detail.platform ? transit.hourlyTrips?.get(props.detail.platform) : undefined))
 const routes = computed(() => directions(props.detail.patterns, props.detail.platform))
 const stale = computed(() => props.day.service_date !== transit.today || transit.failed)
 function name(id: string) {
@@ -27,9 +39,7 @@ function endpoint(p: Pattern) {
   <Teleport :to="detail.target">
     <article class="surface-card">
       <header v-if="stop">
-        <small
-          >{{ modeName(stop.mode, lang) }} · {{ bg ? 'Спирка' : 'Stop' }} {{ stop.code || detail.platform }}</small
-        >
+        <small>{{ modeName(stop.mode, lang) }} · {{ bg ? 'Спирка' : 'Stop' }} {{ stop.code || detail.platform }}</small>
         <strong>{{ nameOf(stop, lang) }}</strong>
         <span v-if="!bg && stop.en && stop.en !== stop.name" lang="bg">{{ stop.name }}</span>
       </header>
@@ -37,14 +47,22 @@ function endpoint(p: Pattern) {
         <strong>{{ bg ? 'Линии по този участък' : 'Routes on this segment' }}</strong>
       </header>
       <p :class="{ warning: stale }">
-        {{
-          stale ? (bg ? 'Последно разписание' : 'Last known schedule') : bg ? 'Разписание' : 'Scheduled service'
-        }}
+        {{ stale ? (bg ? 'Последно разписание' : 'Last known schedule') : bg ? 'Разписание' : 'Scheduled service' }}
         · {{ day.service_date }}
         <a href="https://www.sofiatraffic.bg/bg/info-center/gtfs-danni" target="_blank" rel="noopener noreferrer"
-          >ЦГМ GTFS ↗</a
+          >ЦГМ / Столична община GTFS ↗</a
         >
       </p>
+      <button v-if="search" class="commercial-search" type="button" @click="search.open">{{ search.label }}</button>
+      <section v-if="businessSelector && trips != null && transit.serviceHour !== null" class="pickup-count">
+        <strong>{{ trips }} · {{ bg ? 'Курсове с качване' : 'Scheduled pickups' }}</strong>
+        {{ hourLabel(transit.serviceHour) }} · {{ bg ? 'София' : 'Sofia time' }}
+        <small v-if="transit.selectedRoute">{{ bg ? 'Само избраната линия' : 'Selected route only' }}</small>
+        <small v-if="transit.serviceHour >= 24">{{ bg ? '(+1) Следващия ден' : '(+1) Following day' }}</small>
+      </section>
+      <small v-if="businessSelector && transit.hourlyTrips">{{
+        bg ? 'Линии за целия ден' : 'Routes for the full day'
+      }}</small>
       <button v-for="(p, index) in routes" :key="index" class="direction" @click="transit.chooseRoute(p.route)">
         <b :style="{ backgroundColor: colors[p.mode] }">{{ p.number }}</b>
         <span>
@@ -57,14 +75,17 @@ function endpoint(p: Pattern) {
         {{ bg ? 'Всички линии' : 'All routes' }}
       </button>
       <template v-if="stop?.transfers?.length">
-        <h4>{{ bg ? 'Прекачвания наблизо · минимум' : 'Nearby transfers · minimum time' }}</h4>
+        <h4>
+          {{ bg ? 'Прекачвания наблизо · минимум' : 'Nearby transfers · minimum time' }}
+        </h4>
         <button
           v-for="transfer in stop.transfers"
           :key="transfer.to"
           class="transfer"
           @click="transit.viewStop(transfer.to)"
         >
-          {{ modeName(day.stops[transfer.to]!.mode, lang) }} {{ day.stops[transfer.to]!.code || transfer.to }} ·
+          {{ modeName(day.stops[transfer.to]!.mode, lang) }}
+          {{ day.stops[transfer.to]!.code || transfer.to }} ·
           {{ name(transfer.to) }}
           <small>{{ Math.ceil(transfer.seconds / 60) }} {{ bg ? 'мин' : 'min' }}</small>
         </button>
@@ -126,6 +147,13 @@ p {
 .warning {
   color: #944002;
   font-weight: 600;
+}
+.pickup-count {
+  background: #e7f2ff;
+  padding: 8px 10px;
+  margin-bottom: 8px;
+  border-radius: 8px;
+  color: #174e85;
 }
 a {
   color: #1758b6;

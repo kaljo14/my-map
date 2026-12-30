@@ -698,6 +698,12 @@ watch(sharedQuery, query => {
   else void router.replace(target)
 }, { flush: 'post', immediate: shopFinder.value })
 
+// Explicitly opt into the commercial map, including the shop search's visible constraints.
+const businessMapHref = computed(() => router.resolve({path:'/map',query:{
+  retailPreview:'1',panel:'listings',market:'rent',
+  ...(shopFinder.value && { type:'Shop', district:filters.value.district || undefined,
+    min:filters.value.min, max_area:filters.value.max_area, max:filters.value.max }),
+}}).href)
 const portalOptions = computed(() => [{ value: '', label: 'All portals' }, ...portals.value.map(value => ({ value, label: portalName(value) }))])
 const typeOptions = computed(() => [{ value: '', label: 'All property types' }, ...types.value.map(value => ({ value, label: typeLabel(value) }))])
 const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(labels).map(([value, label]) => ({ value, label }))]
@@ -722,7 +728,11 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
         <a v-if="localInspector" href="http://127.0.0.1:8891/" target="_blank" rel="noopener">{{ tr('Inspector ↗') }}</a>
       </nav>
       <div class="header-actions">
-        <RouterLink class="full-map-link" :to="{ name: 'map' }" :aria-label="$t('workspace.fullMap')">
+        <a v-if="shopFinder || retailPreview" class="full-map-link" :href="businessMapHref" :aria-label="tr('Business selector')">
+          <span class="material-symbols-outlined" aria-hidden="true">storefront</span>
+          <span class="map-link-text">{{ tr('Business selector') }}</span>
+        </a>
+        <RouterLink v-else class="full-map-link" :to="{ name: 'map' }" :aria-label="$t('workspace.fullMap')">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
             stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
             <path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5" />
@@ -734,9 +744,9 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
     </header>
     <main>
       <div v-if="retailPreview && !shopFinder" class="tools strip retail-entry">
-        <b>{{ tr('Retail preview') }}</b>
+        <b>{{ tr('Business selector') }}</b>
         <RouterLink :to="{ name: 'shop-finder' }">{{ tr('Find a shop') }} →</RouterLink>
-        <a href="/monitor?retailPreview=0">{{ tr('Exit preview') }} ×</a>
+        <a href="/monitor?retailPreview=0">{{ tr('Exit business selector') }} ×</a>
       </div>
       <template v-if="shopFinder">
         <div class="heading">
@@ -744,7 +754,7 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
             <small>{{ tr('Shops for rent in Sofia') }}</small>
             <h1>{{ tr('Find a shop') }}</h1>
           </div>
-          <a v-if="retailPreview" href="/monitor?retailPreview=0">{{ tr('Exit preview') }} ×</a>
+          <a v-if="retailPreview" href="/monitor?retailPreview=0">{{ tr('Exit business selector') }} ×</a>
         </div>
         <ShopSearch :key="JSON.stringify([accountId, filters.min, filters.max_area, filters.max, filters.district])"
           :filters="filters" :districts="districts" @facets="loadFacets" @apply="searchShops" />

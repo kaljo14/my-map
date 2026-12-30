@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { businessSelector } from '@/businessSelector'
 import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import * as maplibregl from 'maplibre-gl'
 import { type ExpressionSpecification, type LayerSpecification, type LngLatLike, type MapLayerMouseEvent, type Map as LibreMap } from 'maplibre-gl'
@@ -21,7 +22,7 @@ import SidebarSection from '../SidebarSection.vue'
 
 const store = useLayerStore()
 const phrase = (en: string, bg: string) => lang.value === 'bg' ? bg : en
-const title = computed(() => phrase('Asking prices by neighborhood', 'Офертни цени по квартали'))
+const title = computed(() => businessSelector ? tr('Price data for shops and offices') : phrase('Asking prices by neighborhood', 'Офертни цени по квартали'))
 const unit = computed(() => state.sale ? '€/m²' : phrase('€/m²/month', '€/m²/месец'))
 const term = (s: string) => s === 'unknown' ? phrase('VAT unknown', 'ДДС не е посочен') :
   s === 'included' ? phrase('VAT included', 'С включен ДДС') : phrase('VAT excluded', 'Без ДДС')
@@ -238,7 +239,7 @@ watch([() => state.visible, () => store.mapInstance, retry], ([visible, map], _,
         <button :aria-pressed="!state.sale" @click="state.sale = false">{{ phrase('For rent', 'Наеми') }}</button>
       </div>
       <AppSelect v-model="state.kind" :aria-label="phrase('Property type', 'Вид имот')"
-        :options="priceKinds.map(value => ({ value, label: value || 'All' }))" />
+        :options="(businessSelector ? ['Shop','Office'] : priceKinds).map(value => ({ value, label: value || 'All' }))" />
       <AppSelect v-model="state.vat" :aria-label="phrase('VAT terms', 'Условия за ДДС')"
         :options="priceTerms.map(value => ({ value, label: term(value) }))" />
       <div class="switch">

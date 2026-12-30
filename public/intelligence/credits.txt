@@ -1,0 +1,23 @@
+Overture Maps Foundation · Places · 2026-12-16.0
+https://docs.overturemaps.org/attribution/
+https://docs.overturemaps.org/guides/places/
+
+Sofia extract. Selected, grouped and renamed fields, rounded coordinates,
+filtered to named category candidates, omitted explicitly closed records.
+Each row retains its contributing datasets and applicable licences.
+An unspecified operating status is unknown. A source may be out of date.
+
+Overture, Meta, Microsoft, Uberall, PinMeTo and OpenTravel
+CDLA Permissive 2.0 · ./CDLA-Permissive-2.0.txt
+https://cdla.dev/permissive-2-0/
+
+Foursquare Open Source Places · Foursquare Labs, Inc.
+Apache License 2.0 · ./Apache-2.0.txt
+https://www.apache.org/licenses/LICENSE-2.0
+
+AllThePlaces · CC0 1.0
+https://creativecommons.org/publicdomain/zero/1.0/
+
+The independently supplied OpenStreetMap layers are separate databases.
+© OpenStreetMap contributors · https://www.openstreetmap.org/copyright
+Derived data available under ODbL 1.0 from the adjacent JSON files.

@@ -103,7 +103,7 @@ export function siteMap(sites: Location[]) {
   const pins = sites.map(s => [s.lng, s.lat])
   const centre = (k: keyof Location) => sites.reduce((sum, s) => sum + s[k], 0) / sites.length
   const span = Math.max(...sites.map(s => Math.max(Math.abs(s.lng - centre('lng')), Math.abs(s.lat - centre('lat')))))
-  return { path: '/map', query: { pins: JSON.stringify(pins),
+  return { path: '/map', query: { retailPreview: '1', pins: JSON.stringify(pins),
     lat: centre('lat').toFixed(6), lng: centre('lng').toFixed(6),
     zoom: sites.length === 1 ? '17' : String(Math.max(9, Math.min(15, Math.floor(Math.log2(65 / Math.max(span, 0.001)))))),
     ...(sites.length > 1 ? { compare: '1' } : {}) } }
