@@ -10,6 +10,7 @@ import type { SavedSearch } from '../monitor/useReview'
 import { amount, validAmount, validPlan, type Plan } from './plan'
 import { validField, type FieldData } from './field'
 export { amount } from './plan'
+export { recurring } from './economics'
 
 export const criteria = [
   'Frontage',
@@ -289,12 +290,6 @@ export function fit(checks: Checks) {
   if (hard.some((c) => c.status === 'fail')) return 'blocked'
   if (hard.some((c) => c.status !== 'pass')) return 'pending'
   return hard.length ? 'passed' : 'unset'
-}
-
-export function recurring(costs: SiteDocument['costs']) {
-  const rent = amount(costs.rent)
-  const extras = amount(costs.extras)
-  return rent === null || extras === null ? null : Math.round((rent + extras) * 100) / 100
 }
 
 function validSource(s: SiteSource) {

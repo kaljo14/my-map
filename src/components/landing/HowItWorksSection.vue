@@ -1,38 +1,45 @@
 <template>
-  <section id="how-it-works" class="how reveal-section">
-    <div class="how-inner">
-      <div class="how-header">
-        <div class="section-label">{{ t.how.label }}</div>
-        <h2 class="section-title how-title">{{ t.how.title }}</h2>
-      </div>
-      <div class="steps">
-        <div
-          class="step"
-          v-for="(step, i) in t.how.steps"
-          :key="i"
-          :style="`--step-i:${i}`"
-        >
-          <div class="step-num-col">
-            <div class="step-num-ring">
-              <span class="step-num">0{{ i + 1 }}</span>
+  <div id="how-it-works">
+    <section class="how reveal-section">
+      <div class="how-inner">
+        <div class="how-header">
+          <div class="section-label">{{ t.how.label }}</div>
+          <h2 class="section-title how-title">{{ t.how.title }}</h2>
+          <a class="business-link" href="#site-selection"
+            >{{ t.how.business }} <span aria-hidden="true">↓</span></a
+          >
+        </div>
+        <div class="steps">
+          <div
+            class="step"
+            v-for="(step, i) in t.how.steps"
+            :key="i"
+            :style="`--step-i:${i}`"
+          >
+            <div class="step-num-col">
+              <div class="step-num-ring">
+                <span class="step-num">0{{ i + 1 }}</span>
+              </div>
+              <div
+                class="step-connector"
+                v-if="i < t.how.steps.length - 1"
+              ></div>
             </div>
-            <div
-              class="step-connector"
-              v-if="i < t.how.steps.length - 1"
-            ></div>
-          </div>
-          <div class="step-content">
-            <h3>{{ step.title }}</h3>
-            <p>{{ step.body }}</p>
+            <div class="step-content">
+              <h3>{{ step.title }}</h3>
+              <p>{{ step.body }}</p>
+            </div>
           </div>
         </div>
       </div>
-    </div>
-  </section>
+    </section>
+    <BusinessSiteGuide />
+  </div>
 </template>
 
 <script setup lang="ts">
 import type { LandingTranslations } from '@/composables/useLandingTranslations'
+import BusinessSiteGuide from '../features/BusinessSiteGuide.vue'
 
 defineProps<{
   t: LandingTranslations
@@ -40,6 +47,22 @@ defineProps<{
 </script>
 
 <style scoped>
+#how-it-works {
+  scroll-margin-top: 68px;
+}
+.business-link {
+  display: inline-flex;
+  gap: 12px;
+  align-items: center;
+  font-size: 15px;
+  line-height: 1.4;
+  color: #ffb987;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.business-link:hover {
+  color: #ffd3b7;
+}
 .how {
   position: relative;
   z-index: 1;

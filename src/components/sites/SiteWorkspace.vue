@@ -270,6 +270,9 @@ defineExpose({ open, saved })
         <button @click="examples = exampleSites()">
           {{ wording('Try a sample comparison', 'Примерно сравнение') }}
         </button>
+        <a href="/features#site-selection" target="_blank" rel="noopener noreferrer">
+          {{ wording('How site selection works', 'Как работи изборът на обект') }} ↗
+        </a>
         <button
           v-if="expanded || filtered.length < rows.length"
           @click="toggleArchived"

@@ -11,7 +11,7 @@
     <FeaturesHero :t="t" :ready="isReady" />
 
     <FeatureNavPills
-      :sections="t.sections"
+      :sections="navigation"
       :active-section="activeSection"
       :scrolled="scrolled"
       @scroll-to="scrollToSection"
@@ -26,6 +26,7 @@
         :section="section"
         :index="i"
       />
+      <BusinessSiteGuide :ref="el => { if (el) sectionRefs[t.sections.length] = (el as InstanceType<typeof BusinessSiteGuide>).$el }" />
     </div>
 
     <FeaturesCtaBand :t="t" />
@@ -35,7 +36,9 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { wording as w } from '@/composables/businessEvidence'
+import BusinessSiteGuide from '@/components/features/BusinessSiteGuide.vue'
 import { useFeaturesTranslations } from '@/composables/useFeaturesTranslations'
 import { useRevealAnimations } from '@/composables/useRevealAnimations'
 import FeaturesNav from '@/components/features/FeaturesNav.vue'
@@ -46,6 +49,10 @@ import FeaturesCtaBand from '@/components/features/FeaturesCtaBand.vue'
 import FeaturesFooter from '@/components/features/FeaturesFooter.vue'
 
 const { t } = useFeaturesTranslations()
+const navigation = computed(() => [
+  ...t.value.sections,
+  { icon: 'location_on', navLabel: w('Site selection','Избор на обект') },
+])
 useRevealAnimations()
 
 const isReady = ref(false)
@@ -68,7 +75,7 @@ function onScroll() {
   sectionRefs.value.forEach((el, i) => {
     if (!el) return
     const rect = el.getBoundingClientRect()
-    const dist = Math.abs(rect.top - 160)
+    const dist = Math.max(0, rect.top - 160, 160 - rect.bottom)
     if (dist < closestDist) {
       closestDist = dist
       closest = i
@@ -78,7 +85,7 @@ function onScroll() {
 }
 
 onMounted(() => {
-  requestAnimationFrame(() => { isReady.value = true })
+  requestAnimationFrame(() => { isReady.value = true; onScroll() })
   window.addEventListener('scroll', onScroll, { passive: true })
 })
 
@@ -108,7 +115,8 @@ onUnmounted(() => {
   background: var(--bg);
   color: var(--text);
   font-family: 'DM Sans', sans-serif;
-  overflow-x: hidden;
+  overflow-x: clip;
+  --guide-offset: 156px;
 }
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; }

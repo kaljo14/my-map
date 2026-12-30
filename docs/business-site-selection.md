@@ -1,5 +1,7 @@
 # Choose a business site in Sofia
 
+The public [How it works guide](/#site-selection) and [All Features page](/features#site-selection) explain the calculations with a café example in English and Bulgarian. Change what is left per sale and the number of extra sales to test the monthly difference. The example uses the same calculation as the rent test. Changes stay on the page. Each comparison panel opens its own explanation in a new tab so the operator can keep the comparison in view.
+
 Open **Business → Saved sites**. Choose **Try a sample comparison** to explore the workflow with fictional leases, visits and counts on real map data. Leaving the sample discards changes. It never writes to the site store.
 
 ## From a listing to an offer

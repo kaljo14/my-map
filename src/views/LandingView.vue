@@ -97,7 +97,7 @@ onUnmounted(() => {
   background: #08090c;
   color: var(--color-text);
   font-family: 'DM Sans', sans-serif;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 /* Grid overlay */

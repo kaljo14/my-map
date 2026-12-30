@@ -148,6 +148,9 @@ async function copy(id: string, lines: string[]) {
       <button @click="emit('close')" :disabled="saving">
         ← {{ w('Saved sites', 'Запазени обекти') }}
       </button>
+      <a class="guide-link" :href="'/features#site-' + panel" target="_blank" rel="noopener noreferrer">
+        {{ w('How this works', 'Как работи') }} ↗
+      </a>
       <h2>{{ tr('Site comparison') }} · {{ rows.length }}</h2>
     </div>
     <p v-if="example" class="example">
@@ -351,6 +354,8 @@ async function copy(id: string, lines: string[]) {
   </div>
 </template>
 <style scoped>
+.guide-link {color:#ffb18e;font-size:14px}
+.guide-link:hover {text-decoration:underline}
 .decision {
   min-width: 0;
   overflow-wrap: anywhere;

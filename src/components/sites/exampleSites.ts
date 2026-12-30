@@ -1,22 +1,12 @@
 import { wording as w } from '@/composables/businessEvidence'
 import { emptyField } from './field'
-import { newPlan } from './plan'
+import { coffeeExample } from './economics'
 import { freshSite } from './site'
 
 // An in-memory exercise. Map coordinates are public, while all names, costs,
 // observations and dates here are fictional. Never add these to the site store.
 export function exampleSites() {
-  const plan = {
-    ...newPlan('coffee'),
-    time: '07:45',
-    budget: '1900',
-    contribution: '5',
-    days: '26',
-    overhead: '1800',
-    volume: '30',
-    lift: '3',
-    capacity: '4',
-  }
+  const { reference, candidate, plan } = coffeeExample()
   const square = freshSite({
     name: w('Square kiosk', 'Павилион на площада'),
     point: { lat: 42.6994371, lng: 23.322012 },
@@ -44,17 +34,13 @@ export function exampleSites() {
     })
     unit.usableArea = base ? '38' : '54'
     unit.checks.Access = { required: true, status: 'pass' }
-    Object.assign(unit.costs, {
-      rent: base ? '1400' : '1950',
-      extras: base ? '50' : '150',
-      vat: 'included',
-    })
+    unit.costs = (base ? reference : candidate).costs
     const door = unit.location.point!
     unit.field = emptyField()
     unit.field.counts.push({
       ...door,
       date,
-      time: '07:45',
+      time: plan.time,
       minutes: 15,
       passers: base ? 31 : 47,
       direction: 'both',

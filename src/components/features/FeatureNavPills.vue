@@ -5,10 +5,12 @@
         v-for="(section, i) in sections"
         :key="i"
         class="feature-pill"
+        :aria-label="section.navLabel"
+        :aria-pressed="activeSection === i"
         :class="{ active: activeSection === i }"
         @click="$emit('scrollTo', i)"
       >
-        <span class="material-symbols-outlined pill-icon">{{ section.icon }}</span>
+        <span class="material-symbols-outlined pill-icon" aria-hidden="true">{{ section.icon }}</span>
         <span class="pill-label">{{ section.navLabel }}</span>
       </button>
     </div>
@@ -19,7 +21,7 @@
 import type { FeatureSectionData } from '@/composables/useFeaturesTranslations'
 
 defineProps<{
-  sections: FeatureSectionData[]
+  sections: Pick<FeatureSectionData, 'icon' | 'navLabel'>[]
   activeSection: number
   scrolled: boolean
 }>()
@@ -59,7 +61,7 @@ defineEmits<{
   gap: 6px;
   background: var(--surface);
   border: 1px solid var(--border);
-  color: var(--text-3);
+  color: #b7b2aa;
   font-family: 'DM Sans', sans-serif;
   font-size: 0.75rem;
   font-weight: 500;
@@ -82,12 +84,20 @@ defineEmits<{
 .pill-icon {
   font-size: 16px;
 }
+@media (max-width: 900px) {
+  .feature-nav { top: 66px; }
+}
 
 @media (max-width: 600px) {
   .feature-nav-inner {
     gap: 4px;
   }
-  .pill-label { display: none; }
+  .feature-pill:not(:last-child) .pill-label { display: none; }
+  .feature-nav { padding-inline: 12px; }
   .feature-pill { padding: 6px 10px; }
+}
+@media (max-width: 430px) {
+  .feature-pill { padding-inline: 5px; min-height: 36px; }
+  .feature-nav-inner { gap: 2px; }
 }
 </style>
