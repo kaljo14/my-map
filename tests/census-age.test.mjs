@@ -94,7 +94,7 @@ async function checkCensus(t, business) {
   const previousWindow = globalThis.window
   const previousDocument = globalThis.document
   globalThis.window = {
-    location: new URL('http://localhost/map' + (business ? '?retailPreview=1' : '')),
+    location: new URL(business ? 'http://localhost/business' : 'http://localhost/map'),
     matchMedia: () => ({ matches: false }),
   }
   globalThis.document = {

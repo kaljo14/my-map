@@ -88,7 +88,7 @@ export function useMapInstance() {
     });
 
     watch([() => route.query.lat, () => route.query.lng, () => route.query.zoom], () => {
-        if (route.name && route.name !== 'map') return;
+        if (route.name && route.name !== 'map' && route.name !== 'business') return;
         initializeFromURL();
         const map = mapInstance.value;
         if (!map) return;

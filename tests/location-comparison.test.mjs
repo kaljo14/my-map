@@ -25,7 +25,7 @@ test('comparison uses full place records and preserves source dates, regardless 
     place('unknown', 150, { business_status: undefined }),
     place('bad coordinate', 300, { lat: null }),
   ])
-  const map = usePlacesManager([{ category: grocery }])
+  const map = usePlacesManager([{ category: grocery }], true)
   await map.fetchAll()
   const layer = map.instances[0]
   assert.equal(layer.visible, false)

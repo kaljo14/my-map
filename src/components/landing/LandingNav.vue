@@ -18,6 +18,7 @@
           <RouterLink to="/features" class="nav-link-all">{{
             lang === 'en' ? 'All Features' : 'Всички функции'
           }}</RouterLink>
+          <a href="/business">{{ tr('Business mode') }}</a>
         </div>
         <RouterLink to="/monitor" class="nav-cta">{{ t.nav.cta }}</RouterLink>
         <LanguageSwitcher />
@@ -126,7 +127,7 @@ defineProps<{
 
 .menu-toggle { display: none; }
 #landing-links { display: contents; }
-@media (max-width: 900px) {
+@media (max-width: 1000px) {
   .nav { padding: 0 14px; height: 66px; background: #08090cef; }
   .nav-links { gap: 8px; }
   .menu-toggle { display: grid; place-items: center; padding: 0; width: 44px; height: 44px; background: transparent; color: var(--text); }

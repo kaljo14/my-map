@@ -1,7 +1,8 @@
 <template>
   <header class="app-header">
     <div class="header-left" :class="{ 'has-overview': hasOverview }">
-      <RouterLink v-if="hasOverview" class="logo" :to="{ name: 'monitor' }" :aria-label="$t('workspace.overviewLink')">
+      <RouterLink v-if="hasOverview" class="logo" :to="businessSelector ? businessListings : { name: 'monitor' }"
+        :aria-label="businessSelector ? tr('Commercial listings') : $t('workspace.overviewLink')">
         <img src="/log.png" alt="" class="logo-img" />
         <span class="logo-text">Lonctus</span>
       </RouterLink>
@@ -13,12 +14,25 @@
 
     <slot />
     <div class="header-right">
-      <a class="selector-link" :class="{ active: businessSelector }" :href="modeHref"
-        :aria-label="tr(businessSelector ? 'Exit business selector' : 'Business selector')"
-        :title="tr(businessSelector ? 'Exit business selector' : 'Explore commercial listings')">
+      <details v-if="businessSelector" ref="menu" class="business-menu" @keydown.esc="closeMenu">
+        <summary class="selector-link active" :aria-label="tr('Business mode')">
+          <span class="material-symbols-outlined" aria-hidden="true">storefront</span>
+          <span>{{ tr('Business') }}</span>
+          <span class="material-symbols-outlined" aria-hidden="true">expand_more</span>
+        </summary>
+        <nav :aria-label="tr('Business mode')">
+          <strong>{{ tr('Business mode') }}</strong>
+          <RouterLink :to="businessListings">{{ tr('Commercial listings') }}</RouterLink>
+          <RouterLink :to="{path: '/business/activity', query: {market: businessMarket}}">{{ tr('Activity') }}</RouterLink>
+          <RouterLink :to="{path: '/business/sites', query: {market: businessMarket}}">{{ tr('Saved sites') }}</RouterLink>
+          <RouterLink to="/business/shops">{{ tr('Find a shop') }}</RouterLink>
+          <a class="exit-mode" :href="modeHref"><span class="material-symbols-outlined" aria-hidden="true">logout</span>{{ tr('Exit business mode') }}</a>
+        </nav>
+      </details>
+      <a v-else class="selector-link" :href="modeHref" :aria-label="tr('Business mode')"
+        :title="tr('Explore commercial listings')">
         <span class="material-symbols-outlined" aria-hidden="true">storefront</span>
-        <span class="mode-name">{{ tr('Business selector') }}</span>
-        <span v-if="businessSelector" class="exit" aria-hidden="true">×</span>
+        <span>{{ tr('Business') }}</span>
       </a>
       <div class="account-actions">
         <button type="button" class="auth-btn map-help" @click="$emit('help')">{{ tr('Map help') }}</button>
@@ -40,7 +54,7 @@
 import LanguageSwitcher from '../LanguageSwitcher.vue'
 import { tr } from '@/language'
 import { UserButton, useAuth } from '@clerk/vue'
-import { computed } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { businessSelector } from '@/businessSelector'
 import { commercialKind } from '@/composables/commercialListings'
@@ -51,14 +65,28 @@ const { isSignedIn } = useAuth()
 const route = useRoute()
 const router = useRouter()
 const hasOverview = router.hasRoute('monitor')
+const menu = ref<HTMLDetailsElement>()
+function closeMenu() {
+  if (menu.value) menu.value.open = false
+}
+function outsideMenu(event: Event) {
+  if (!menu.value?.contains(event.target as Node)) closeMenu()
+}
+onMounted(() => document.addEventListener('pointerdown', outsideMenu))
+onUnmounted(() => document.removeEventListener('pointerdown', outsideMenu))
+const businessMarket = computed(() => route.query.market === 'sale' ? 'sale' : 'rent')
+const businessListings = computed(() => {
+  const { district, type, max, min, max_area, source } = route.query
+  return { path: '/business/listings', query: { market: businessMarket.value, district, type, max, min, max_area, source } }
+})
 // Switching workspaces reloads the map so no overlays, pending requests or
 // listing caches from the previous workspace are retained. Keep the camera.
 const modeHref = computed(() => {
   const q = route.query
   const camera = q.region === 'oblast' ? {} : { lat:q.lat, lng:q.lng, zoom:q.zoom }
   const type = commercialKind(field(q,'type'))
-  return router.resolve({path:'/map', query: {
-    ...camera, base:q.base, retailPreview: businessSelector ? '0' : '1',
+  return router.resolve({path:businessSelector ? '/map' : '/business', query: {
+    ...camera, base:q.base,
     ...(!businessSelector && {
       panel:'listings', district:q.district, type:type||undefined,
       market: type && q.market==='sale' ? 'sale' : 'rent',
@@ -140,13 +168,28 @@ a.logo:focus-visible { outline: 2px solid #ffbc98; outline-offset: 3px; }
 }
 .selector-link:hover, .selector-link.active { color:#ffbc98; background:#30221f; border-color:#915944; }
 .selector-link:focus-visible { outline:2px solid #ffbc98; outline-offset:2px; }
-.selector-link .material-symbols-outlined, .exit { font-size:19px; line-height:1; }
+.selector-link .material-symbols-outlined { font-size:19px; line-height:1; }
 @media (max-width: 1150px) {
   .account-actions a, .account-actions > div:not(.auth-controls) { display:none; }
 }
 @media (max-width: 950px) {
-  .app-header .map-help, .mode-name { display:none; }
+  .app-header .map-help { display:none; }
 }
+.business-menu { position:relative; }
+.business-menu summary { cursor:pointer; list-style:none; }
+.business-menu summary::-webkit-details-marker { display:none; }
+.business-menu nav {
+  position:absolute; top:calc(100% + 8px); right:0; width:224px;
+  padding:8px; border:1px solid #ffffff20; border-radius:12px;
+  background:#18191d; box-shadow:0 12px 30px #0005;
+}
+.business-menu strong { display:block; font-size:12px; color:#ffbc98; padding:8px 10px; }
+.business-menu nav a {
+  display:flex; align-items:center; gap:7px; color:#f5f0e8;
+  text-decoration:none; padding:10px; border-radius:6px; min-height:44px;
+}
+.business-menu a:hover { background:#ffffff10; }
+.business-menu nav .exit-mode { color:#ffbc98; border-top:1px solid #ffffff24; }
 .auth-controls {
   display: flex;
   align-items: center;
@@ -194,7 +237,7 @@ a.logo:focus-visible { outline: 2px solid #ffbc98; outline-offset: 3px; }
   }
   .header-right { pointer-events: auto; gap: 6px; }
   .selector-link { min-height:44px; min-width:44px; padding:0 6px; border-radius:12px; gap:2px; }
-  .mode-name { display:none; }
+  .selector-link { font-size:12px; }
   .account-actions, .header-left:not(.has-overview), .logo-text { display: none; }
   a.logo {
     width: 44px;

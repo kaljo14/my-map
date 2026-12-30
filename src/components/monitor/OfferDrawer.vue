@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { retailPreview } from '@/retailPreview'
+import { businessSelector } from '@/businessSelector'
+import { isCommercialEvent, isCommercialOffer } from '@/composables/commercialListings'
 import MetroNearby from '@/components/MetroNearby.vue'
 import { tr } from '@/language'
 import { houseLocation } from '@/api/houseLocations'
@@ -50,7 +51,20 @@ const props = defineProps<{
 }>()
 const { offerHistories, historyLoading, historyError, loadHistory, clearHistory } =
   useOfferHistories(toRef(props, 'sale'), undefined, toRef(props, 'oblast', false))
-const shop = computed(() => retailPreview && !props.sale && category(props.offer) === 'Shop' && props.offer.lifecycle === 'active')
+const eligible = computed(() => !businessSelector || isCommercialOffer(props.offer))
+const matches = computed(() => businessSelector
+  ? props.similar.filter(o => isCommercialOffer(o, props.offer.property_type))
+  : props.similar)
+// Repost URLs and grouped ad IDs carry no independent property type.
+const related = computed(() => businessSelector ? undefined : props.offer)
+const duplicates = computed(() => businessSelector
+  ? props.offer.possible_duplicates?.filter(other => props.market.offers?.some(o =>
+      key(o) === key(other) && o.url === other.url && isCommercialOffer(o, 'Shop')))
+  : props.offer.possible_duplicates)
+const visibleEvent = (event: Event) => !businessSelector ||
+  (key(event) === key(props.offer) && isCommercialEvent(event))
+const activity = computed(() => props.events.filter(visibleEvent))
+const shop = computed(() => businessSelector && !props.sale && category(props.offer) === 'Shop' && props.offer.lifecycle === 'active')
 const comparison = computed(() => askingChange(props.offer, props.sale))
 watch([() => props.sale, () => props.oblast, () => props.offer.scraped_at], clearHistory)
 onUnmounted(clearHistory)
@@ -74,13 +88,13 @@ onMounted(() => {
 })
 </script>
 <template>
-  <component :is="inline ? 'div' : 'dialog'" ref="box" :class="{ inline }"
+  <component v-if="eligible" :is="inline ? 'div' : 'dialog'" ref="box" :class="{ inline }"
     @keydown.esc="inline && $emit('close')" @cancel.prevent="$emit('close')" @click.self="$emit('close')" :aria-label="tr('Offer details')">
     <article>
       <button style="float: right" @click="$emit('close')">{{ inline ? tr('← Offers') : tr('Close ×') }}</button>
       <small>{{ portalName(offer.source) }}</small>
       <h2>{{ typeLabel(category(offer)) }} · {{ offer.neighborhood || tr(oblast ? 'Sofia Oblast' : 'Sofia') }}</h2>
-      <PriceEvent v-if="selectedEvent" :event="selectedEvent" :sale="sale" />
+      <PriceEvent v-if="selectedEvent && visibleEvent(selectedEvent)" :event="selectedEvent" :sale="sale" />
       <OfferPhoto :offer="offer" :sale="sale" :oblast="oblast" />
       <p>{{ rentLabel(offer, sale) }} · {{ areaLabel(offer) || tr('Area unknown') }}</p>
       <OfferEvidence :offer="offer" :sale="sale" :oblast="oblast" :market="market" :now="now" detail />
@@ -91,7 +105,7 @@ onMounted(() => {
       <MetroNearby v-if="!oblast" :offer="offer" />
       <div class="tools">
         <button @click="$emit('star')">{{ starred ? tr('★ Watching') : tr('☆ Watch') }}</button>
-        <button v-if="retailPreview && !oblast && offer.source" @click="$emit('saveSite', offer)">{{ tr(siteSaved ? 'Saved to Watchlist' : 'Save as site') }}</button>
+        <button v-if="businessSelector && !oblast && offer.source" @click="$emit('saveSite', offer)">{{ tr(siteSaved ? 'Saved to Watchlist' : 'Save as site') }}</button>
         <button v-if="oblast ? houseLocation(offer) : mapOffer(offer)" @click="$emit('locate')">{{ tr('Show on map') }}</button>
         <a
           v-if="addressLink(offer.url, oblast)"
@@ -100,19 +114,19 @@ onMounted(() => {
           rel="noopener noreferrer"
           >{{ tr('Original offer ↗') }}</a
         >
-        <template v-for="(link, i) in offer.reposts" :key="link">
+        <template v-for="(link, i) in related?.reposts" :key="link">
           <a v-if="addressLink(link, oblast)" :href="addressLink(link, oblast)" target="_blank" rel="noopener noreferrer">
             {{ tr('Matching ad') }} {{ i + 1 }} ↗
           </a>
         </template>
-        <template v-for="other in offer.other_listings" :key="other.url">
+        <template v-for="other in related?.other_listings" :key="other.url">
           <a v-if="addressLink(other.url, oblast)" :href="addressLink(other.url, oblast)" target="_blank" rel="noopener noreferrer">
             {{ tr('Also on') }} {{ portalName(other.source) }} ↗
           </a>
         </template>
       </div>
       <template v-if="shop">
-        <aside v-for="other in offer.possible_duplicates" :key="key(other)" class="match">
+        <aside v-for="other in duplicates" :key="key(other)" class="match">
           <strong>{{ tr('Possible duplicate') }} · {{ portalName(other.source) }}</strong>
           <TimeOnMarket :offer="other" />
           <small>{{ tr('Same district, area and monthly asking rent.') }}
@@ -141,9 +155,9 @@ onMounted(() => {
       </form>
       <h3>{{ tr('Notes on this device') }}</h3>
       <textarea v-model="note" :aria-label="tr('Notes')" rows="3"></textarea>
-      <template v-if="!shop && similar.length">
+      <template v-if="!shop && matches.length">
         <h3>{{ tr('Possible matches') }}</h3>
-        <button v-for="o in similar" :key="o.source + ':' + o.offer_id" @click="$emit('select', o)">
+        <button v-for="o in matches" :key="o.source + ':' + o.offer_id" @click="$emit('select', o)">
           {{ portalName(o.source) }} · {{ rentLabel(o, sale) }}
           <TimeOnMarket :offer="o" />
         </button>
@@ -172,13 +186,13 @@ onMounted(() => {
         <small>{{ sofiaDate(p.observed_at) }} {{ p.baseline ? tr('· Snapshot') : '' }}</small>
         <b>{{ rentLabel(p, sale) }} · {{ areaLabel(p) }}</b>
       </div>
-      <ListingHistory v-for="other in offer.other_listings" :key="key(other)"
+      <ListingHistory v-for="other in related?.other_listings" :key="key(other)"
         :label="portalName(other.source) + ' #' + other.offer_id + tr(' · Price history')"
         :sale="sale" :history="offerHistories.get(key(other))"
         :loading="historyLoading.has(key(other))" :error="historyError.has(key(other))"
         @load="loadHistory(other)" />
       <h3>{{ tr('Recent activity') }}</h3>
-      <div class="line" v-for="e in events" :key="e.id">
+      <div class="line" v-for="e in activity" :key="e.id">
         <small>{{ sofiaDate(e.at) }}</small
         ><b>{{ tr(labels[eventType(e)]) }}</b>
         <div v-for="change in changes(e)" :key="change">{{ change }}</div>

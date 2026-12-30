@@ -56,7 +56,9 @@ test('the full map opens on sales and restores explicit and older rental links',
         [{ market: 'rent' }, 'rent'],
         [{ pick: '23.3,42.7,address:1' }, 'rent'],
         [{ market: 'off' }, 'off'],
-        [{ market: 'off', layers: 'TreeCover,Destinations', age: 'seniorPct', hour: '8', geometry: 'areas', business: 'food' }, 'off'],
+        [{ market: 'off', layers: 'TreeCover,Destinations,ManualRetail', age: 'seniorPct', hour: '8', geometry: 'areas',
+            business: 'food', places: 'gym,grocery store', poi: 'retail', chains: 'lidl', sport: 'fitness', cluster: 'off',
+            pins: '[[23.3,42.7],[23.4,42.6]]', compare: '1' }, 'off'],
     ]) {
         route.query = query;
         requests.length = 0;
@@ -70,13 +72,14 @@ test('the full map opens on sales and restores explicit and older rental links',
                 adresLocations: layer,
                 intelligence: { enabled: new Set(), options: {}, focused: 0 },
                 reference: { entries: [], enabled: {}, types: [] },
-                osmPois: { showOsmPois: false, setCategory() {} },
+                osmPois: { showOsmPois: false, setCategory(key) { assert.equal(key, ''); } },
             }, { get: (obj, key) => obj[key] ?? hidden });
-            const link = scope.run(() => useMapLink(store, shallowRef(false), [], () => {}, shallowRef(true), shallowRef({})));
+            const places = ['gym', 'grocery store'].map(category => ({ config: { category }, visible: true, selectedTagFilters: [] }));
+            const link = scope.run(() => useMapLink(store, shallowRef(false), places, assert.fail, shallowRef(true), shallowRef({})));
             await link.restoreMapLink(map, Promise.resolve());
             await nextTick();
             assert.equal(route.query.market, expected);
-            for (const key of ['layers', 'age', 'hour', 'geometry', 'business']) {
+            for (const key of ['layers', 'age', 'hour', 'geometry', 'business', 'poi', 'places', 'chains', 'sport', 'cluster', 'pins', 'compare']) {
                 assert.equal(route.query[key], undefined, key + ' should stay out of a regular map link');
             }
             assert.equal(layer.showAdresLocations, expected !== 'off');
@@ -517,7 +520,10 @@ test('manual retail starts hidden and toggles both exact and approximate pins', 
     const { useRetailListingsLayer } = await import('../src/composables/useRetailListingsLayer.ts');
     const map = stubMap();
     const get = t.mock.method(http, 'get', async () => Response.json([]));
-    const retail = useRetailListingsLayer();
+    const residential = useRetailListingsLayer(false);
+    await residential.toggleRetailListings(map);
+    assert.equal(residential.showRetailListings.value, false);
+    const retail = useRetailListingsLayer(true);
     assert.equal(retail.showRetailListings.value, false);
     assert.equal(get.mock.callCount(), 0);
 
@@ -532,8 +538,8 @@ test('manual retail starts hidden and toggles both exact and approximate pins', 
 test('manual retail ignores hidden responses and retries failed refreshes without stale pins', async t => {
     const { useRetailListingsLayer } = await import('../src/composables/useRetailListingsLayer.ts');
     const map = stubMap();
-    const retail = useRetailListingsLayer();
-    const item = { id: 'later', lat: 42.7, lng: 23.3, is_exact: true };
+    const retail = useRetailListingsLayer(true);
+    const item = { id: 'later', title: 'Shop', lat: 42.7, lng: 23.3, is_exact: true };
     const pending = [];
     t.mock.method(http, 'get', () => new Promise(resolve => pending.push(resolve)));
     const older = retail.toggleRetailListings(map);

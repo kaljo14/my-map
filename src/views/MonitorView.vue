@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { retailPreview } from '@/retailPreview'
+import { businessSelector, businessPath } from '@/businessSelector'
+import { commercialKind, commercialKinds, commercialLabel, isCommercialOffer } from '@/composables/commercialListings'
+import { readBusinessMarket, scopeBusinessQuery } from '@/api/businessMarket'
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue'
 import { regionalLocale, tr } from '@/language'
 import { mdiFormatListBulleted, mdiViewSplitVertical } from '@mdi/js'
@@ -104,12 +106,23 @@ const router = useRouter()
 // The retail workspace shares inventory, offer details and private site records.
 // Its route has its own navigation and accepts only shop rental search fields.
 const shopFinder = computed(() => route.name === 'shop-finder')
-const page = computed<keyof typeof navigation>(() =>
-  shopFinder.value ? 'inventory' : (route.params.section || 'overview') as keyof typeof navigation)
-const market = ref<PropertyMarket>(shopFinder.value ? 'rent' : readCityMarket(route.query))
+const page = computed<keyof typeof navigation>(() => {
+  if (shopFinder.value) return 'inventory'
+  if (businessSelector) {
+    if (route.name === 'business-sites') return 'watchlist'
+    if (route.name === 'business-activity') return 'activity'
+    return 'inventory'
+  }
+  return (route.params.section || 'overview') as keyof typeof navigation
+})
+const market = ref<PropertyMarket>(shopFinder.value || (businessSelector && route.query.market !== 'sale')
+  ? 'rent' : readCityMarket(route.query))
 const sale = computed(() => market.value !== 'rent')
 const houses = computed(() => market.value === 'houses')
-const tabs = Object.keys(navigation) as (keyof typeof navigation)[]
+const tabs: (keyof typeof navigation)[] = businessSelector
+  ? ['inventory', 'activity', 'watchlist']
+  : Object.keys(navigation) as (keyof typeof navigation)[]
+const sectionTitle = (id: keyof typeof navigation) => businessSelector && id === 'watchlist' ? tr('Saved sites') : tr(navigation[id])
 const { prefs, error: storageError, previous, toggle } = useReview(market)
 const { refreshAlerts, resetAlerts, cancelAlerts } = useMarketAlerts(market, prefs, previous)
 const { queue, failed: followUpFailed, schedule, finish } = useFollowUps(market)
@@ -172,7 +185,7 @@ function marketQuery(view: MarketView, at: number) {
   if (percent.value) params.set('percent', percent.value)
   if (page.value === 'watchlist' || watched.value) watchFilters(params, prefs.value.stars, prefs.value.searches)
   if (unread.value) params.set('reviewed', JSON.stringify(prefs.value.reviewed.slice(-1000)))
-  return params
+  return businessSelector ? scopeBusinessQuery(params) : params
 }
 const pageView = computed<MarketView>(() => {
   switch (page.value) {
@@ -204,8 +217,9 @@ const portals = computed<Portal[]>(() => {
     data.value.coverage?.some(row => row.source === 'imoti'))) sources.push('imoti')
   return sources
 })
-const offers = computed(() => data.value?.offers ?? [])
-const cards = computed(() => [...offers.value, ...(data.value?.archive ?? [])])
+const inWorkspace = (o: AddressOffer) => !businessSelector || isCommercialOffer(o)
+const offers = computed(() => (data.value?.offers ?? []).filter(inWorkspace))
+const cards = computed(() => [...offers.value, ...(data.value?.archive ?? []).filter(inWorkspace)])
 const byKey = computed(() => new Map(cards.value.map((o) => [key(o), o])))
 const {
   selected, eventId, current, selectedEvents, selectedEvent, detailsLoading,
@@ -259,7 +273,7 @@ watch([neighborhood, houseArea], () => {
   if (!split.value) mapView.value = undefined
 })
 
-const showCommercialTypes = computed(() => !houses.value && (page.value === 'overview' || page.value === 'inventory'))
+const showCommercialTypes = computed(() => businessSelector && page.value === 'inventory')
 // The saved-search rules use the listing's neighborhood field for both markets.
 const searchFilters = computed(() => houses.value
   ? { ...filters.value, type: 'Houses', district: houseArea.value === 'all' ? '' : houseArea.value }
@@ -364,7 +378,7 @@ function applySavedSearch(next: ReturnType<typeof defaults>) {
   if (houses.value) {
     houseArea.value = next.district || 'all'
     filters.value = { ...next, type: '', district: '', polygon: [] }
-  } else filters.value = next
+  } else filters.value = businessSelector ? { ...next, type: commercialKind(next.type) } : next
   selected.value = ''
   showInventory()
 }
@@ -449,7 +463,7 @@ function openAlerts() {
   void navigate('activity')
   prefs.value.pending = []
 }
-const updates = computed(() => retailPreview ? notifications.value :
+const updates = computed(() => businessSelector ? notifications.value :
   events.value.filter((e) => isWatched(offer(e)) && !reviewed.value.has(e.id)))
 const filtered = computed(() =>
   events.value.filter(
@@ -614,11 +628,19 @@ function queryFor(section: string, navigating = false) {
     selected: navigating ? '' : selected.value, event: eventId.value,
   }, section)
 }
-function chooseMarket(next: PropertyMarket) {
-  void router.push(marketDestination(next, page.value, {
+type MarketOption = PropertyMarket | 'business'
+function chooseMarket(next: MarketOption) {
+  if (next === 'business') {
+    window.location.assign(businessMapHref.value)
+    return
+  }
+  if (businessSelector && next === 'houses') return
+  const destination = marketDestination(next, page.value, {
     period: period.value, start: start.value, end: end.value,
     inventory: inventory.value, kind: kind.value, percent: percent.value, mode: mode.value,
-  }))
+  })
+  if (businessSelector) destination.path = businessPath(page.value)
+  void router.push(destination)
 }
 function url(section: string, navTab = false) {
   const query = queryFor(section, true)
@@ -635,6 +657,7 @@ function url(section: string, navTab = false) {
     delete query.unread
     delete query.percent
   }
+  if (businessSelector) return { path: businessPath(section), query }
   return { path: section === 'overview' ? '/monitor' : '/monitor/' + section, query }
 }
 let navigating = false
@@ -644,15 +667,20 @@ async function navigate(section: string) {
   finally { navigating = false }
 }
 
+const inMonitor = () => shopFinder.value || (businessSelector
+  ? ['business-listings','business-activity','business-sites'].includes(String(route.name))
+  : route.path.startsWith('/monitor'))
 const sharedQuery = computed(() => {
   const query = queryFor(page.value)
   if (shopFinder.value) delete query.market
   return query
 })
 watch(() => route.fullPath, (_, before) => {
-  if (!shopFinder.value && !route.path.startsWith('/monitor')) return
+  if (!inMonitor()) return
   if (before?.split('?')[0] === route.path && router.resolve({ path: route.path, query: sharedQuery.value }).fullPath === route.fullPath) return
-  const state = shopFinder.value ? readShopFinder(route.query, Date.now()) : readMonitor(route.query, Date.now(), page.value)
+  const state = shopFinder.value ? readShopFinder(route.query, Date.now())
+    : businessSelector ? readBusinessMarket(route.query, Date.now(), page.value)
+    : readMonitor(route.query, Date.now(), page.value)
   market.value = state.market
   houseArea.value = state.houseArea
   filters.value = state.filters
@@ -685,7 +713,7 @@ watch([split, market, accountId, isAuthenticated], ([visible]) => {
 }, { immediate: true })
 
 watch(sharedQuery, query => {
-  if (navigating || (!shopFinder.value && !route.path.startsWith('/monitor'))) return
+  if (navigating || (!inMonitor())) return
   const target = { path: route.path, query }
   if (router.resolve(target).fullPath === route.fullPath) return
   // Closing a shop ad should consume its history entry. A directly opened
@@ -696,43 +724,65 @@ watch(sharedQuery, query => {
     router.back()
   else if (!shopFinder.value && query.offer && query.offer !== route.query.offer) void router.push(target)
   else void router.replace(target)
-}, { flush: 'post', immediate: shopFinder.value })
+}, { flush: 'post', immediate: shopFinder.value || businessSelector })
 
-// Explicitly opt into the commercial map, including the shop search's visible constraints.
-const businessMapHref = computed(() => router.resolve({path:'/map',query:{
-  retailPreview:'1',panel:'listings',market:'rent',
-  ...(shopFinder.value && { type:'Shop', district:filters.value.district || undefined,
-    min:filters.value.min, max_area:filters.value.max_area, max:filters.value.max }),
-}}).href)
+const businessMapHref = computed(() => {
+  const f = filters.value
+  const type = commercialKind(f.type)
+  const carry = businessSelector || !!type
+  return router.resolve({ path: '/business', query: {
+    panel: 'listings', market: carry && sale.value && !houses.value ? 'sale' : 'rent',
+    ...(carry && { type: type || undefined, district: f.district || undefined,
+      source: f.source || undefined, min: f.min || undefined, max_area: f.max_area || undefined, max: f.max || undefined }),
+  }}).href
+})
 const portalOptions = computed(() => [{ value: '', label: 'All portals' }, ...portals.value.map(value => ({ value, label: portalName(value) }))])
-const typeOptions = computed(() => [{ value: '', label: 'All property types' }, ...types.value.map(value => ({ value, label: typeLabel(value) }))])
+const typeOptions = computed(() => businessSelector
+  ? ['', ...commercialKinds(types.value, filters.value.type)].map(value => ({ value, label: commercialLabel(value) }))
+  : [{ value: '', label: 'All property types' }, ...types.value.map(value => ({ value, label: typeLabel(value) }))])
+const marketOptions = computed<{value: MarketOption; label: string}[]>(() => businessSelector
+  ? [
+      { value: 'rent', label: tr('For rent') },
+      { value: 'sale', label: tr('For sale') },
+    ]
+  : [
+      { value: 'sale', label: tr('Properties for sale') },
+      { value: 'rent', label: tr('Rentals') },
+      { value: 'houses', label: tr('Houses around Sofia') },
+      { value: 'business', label: tr('Business mode') },
+    ])
 const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(labels).map(([value, label]) => ({ value, label }))]
 </script>
 <template>
-  <div class="monitor" :class="{ 'shop-finder': shopFinder }">
+  <div class="monitor" :class="{ 'shop-finder': shopFinder, 'business-mode': businessSelector }">
     <header>
-      <RouterLink class="brand" to="/monitor" :aria-label="$t('workspace.overviewLink')"><img src="/log.png" alt="" />Lonctus</RouterLink>
-      <nav v-if="shopFinder">
-        <RouterLink to="/monitor">{{ tr('Property monitor') }}</RouterLink>
-        <RouterLink to="/monitor/watchlist?market=rent">{{ tr(retailPreview ? 'Retail sites' : 'Watchlist') }}</RouterLink>
-      </nav>
-      <nav v-else>
+      <RouterLink class="brand" :to="businessSelector ? '/business' : '/monitor'" :aria-label="businessSelector ? tr('Business map') : $t('workspace.overviewLink')">
+        <img src="/log.png" alt="" /><span>Lonctus</span>
+        <strong v-if="businessSelector">{{ tr('Business') }}</strong>
+      </RouterLink>
+      <nav :aria-label="businessSelector ? tr('Business mode') : tr('Property monitor')">
+        <a v-if="businessSelector" :href="businessMapHref">{{ tr('Map') }}</a>
         <RouterLink
           v-for="id in tabs"
           :key="id"
           :to="url(id, true)"
-          :class="{ chosen: page === id }"
-          :aria-current="page === id ? 'page' : undefined"
-          >{{ tr(navigation[id]) }}<sup v-if="id === 'watchlist' && updates.length">{{ updates.length }}</sup></RouterLink
+          :class="{ chosen: !shopFinder && page === id }"
+          :aria-current="!shopFinder && page === id ? 'page' : undefined"
+          >{{ sectionTitle(id) }}<sup v-if="id === 'watchlist' && updates.length">{{ updates.length }}</sup></RouterLink
         >
-        <a v-if="localInspector" href="http://127.0.0.1:8891/" target="_blank" rel="noopener">{{ tr('Inspector ↗') }}</a>
+        <RouterLink v-if="businessSelector" class="shops-link" :class="{ chosen: shopFinder }" to="/business/shops">{{ tr('Find a shop') }}</RouterLink>
+        <a v-if="localInspector && !businessSelector" href="http://127.0.0.1:8891/" target="_blank" rel="noopener">{{ tr('Inspector ↗') }}</a>
       </nav>
       <div class="header-actions">
-        <a v-if="shopFinder || retailPreview" class="full-map-link" :href="businessMapHref" :aria-label="tr('Business selector')">
-          <span class="material-symbols-outlined" aria-hidden="true">storefront</span>
-          <span class="map-link-text">{{ tr('Business selector') }}</span>
+        <a v-if="businessSelector" href="/monitor" class="full-map-link exit-mode" :aria-label="tr('Exit business mode')">
+          <span class="material-symbols-outlined" aria-hidden="true">logout</span>
+          <span>{{ tr('Exit') }}</span>
         </a>
-        <RouterLink v-else class="full-map-link" :to="{ name: 'map' }" :aria-label="$t('workspace.fullMap')">
+        <a v-else class="full-map-link enter-business" :href="businessMapHref" :aria-label="tr('Business mode')">
+          <span class="material-symbols-outlined" aria-hidden="true">storefront</span>
+          <span>{{ tr('Business') }}</span>
+        </a>
+        <RouterLink v-if="!businessSelector" class="full-map-link property-map" :to="{ name: 'map' }" :aria-label="$t('workspace.fullMap')">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
             stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
             <path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5" />
@@ -743,34 +793,25 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
       </div>
     </header>
     <main>
-      <div v-if="retailPreview && !shopFinder" class="tools strip retail-entry">
-        <b>{{ tr('Business selector') }}</b>
-        <RouterLink :to="{ name: 'shop-finder' }">{{ tr('Find a shop') }} →</RouterLink>
-        <a href="/monitor?retailPreview=0">{{ tr('Exit business selector') }} ×</a>
-      </div>
       <template v-if="shopFinder">
         <div class="heading">
           <div>
             <small>{{ tr('Shops for rent in Sofia') }}</small>
             <h1>{{ tr('Find a shop') }}</h1>
           </div>
-          <a v-if="retailPreview" href="/monitor?retailPreview=0">{{ tr('Exit business selector') }} ×</a>
+          <a :href="businessMapHref">{{ tr('Business map') }} →</a>
         </div>
         <ShopSearch :key="JSON.stringify([accountId, filters.min, filters.max_area, filters.max, filters.district])"
           :filters="filters" :districts="districts" @facets="loadFacets" @apply="searchShops" />
       </template>
       <div v-else class="heading">
         <div>
-          <small>{{ houseArea ? tr('Sofia Oblast') : tr('SOFIA') }} / {{ sale ? tr('SALES') : tr('RENTALS') }}</small>
-          <h1>{{ tr(navigation[page]) }}</h1>
+          <small>{{ businessSelector ? tr('Commercial properties') : houseArea ? tr('Sofia Oblast') : tr('SOFIA') }} / {{ sale ? tr('SALES') : tr('RENTALS') }}</small>
+          <h1>{{ sectionTitle(page) }}</h1>
         </div>
         <div class="tools">
-          <AppSelect :model-value="market" @update:model-value="chooseMarket" :aria-label="tr('Market')"
-            :options="[
-              { value: 'sale', label: tr('Properties for sale') },
-              { value: 'rent', label: tr('Rentals') },
-              { value: 'houses', label: tr('Houses around Sofia') },
-            ]" />
+          <AppSelect :model-value="market as MarketOption" @update:model-value="chooseMarket" :aria-label="tr('Market')"
+            :options="marketOptions" />
           <AppSelect v-model="period" :aria-label="tr('Activity period')"
             :options="[
               { value: '1', label: tr('Last 24 hours') },
@@ -795,11 +836,19 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
       </div>
       <p v-if="storageError" role="alert">{{ tr('Browser storage unavailable. Changes may not persist.') }}</p>
       <p v-if="followUpFailed" role="alert">{{ tr('Could not access follow-ups in this browser.') }}</p>
-      <SiteWorkspace v-if="retailPreview && !houses" ref="siteBook" :visible="page === 'watchlist'" :searches="prefs.searches" />
-      <template v-if="retailPreview && page === 'watchlist' && !sale">
+      <SiteWorkspace v-if="businessSelector && !houses" ref="siteBook" :visible="page === 'watchlist'" :searches="prefs.searches" />
+      <template v-if="businessSelector && page === 'watchlist' && !sale">
         <p v-if="siteSaveFailed" role="alert">{{ tr('Could not save your location changes in this browser.') }}</p>
         <ShopSiteList :sites="sites" @save-site="siteBook?.open(fromSavedPin($event))" :can-open="!!data" @open="selected = $event" @remove="changeSite" />
       </template>
+            <ManualListings
+              @save-site="siteBook?.open(fromListing($event))"
+              v-if="businessSelector && page === 'watchlist' && !sale"
+              :period="period"
+              :now="now"
+              :start="start"
+              :end="end"
+            />
       <FollowUpList v-if="page === 'watchlist'" :queue="queue" :today="today" :can-open="!!data"
         @open="selected = $event" @finish="finish" />
       <div v-if="page === 'overview' && dueCount" class="tools strip">
@@ -931,7 +980,7 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
             <button :aria-label="tr('Remove view ') + item.name" @click="prefs.analytics?.splice(index, 1)">×</button>
           </div>
         </details>
-        <NeighborhoodPrices v-if="sale && filters.district && !split" :district="filters.district" :kind="filters.type" :version="data.version" />
+        <NeighborhoodPrices v-if="!businessSelector && sale && filters.district && !split" :district="filters.district" :kind="filters.type" :version="data.version" />
         <div v-if="page === 'overview' && summary" class="metrics">
           <button @click="showInventory">
             <span>{{ tr('Latest inventory') }}</span>
@@ -1060,16 +1109,8 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
                 </div>
               </details>
             </section>
-            <ManualListings
-              @save-site="siteBook?.open(fromListing($event))"
-              v-if="!sale"
-              :period="period"
-              :now="now"
-              :start="start"
-              :end="end"
-            />
             <button class="primary" @click="activity('', true)">
-              <template v-if="retailPreview">{{ tr('View watched activity') }} →</template>
+              <template v-if="businessSelector">{{ tr('View watched activity') }} →</template>
               <template v-else>{{ tr('Watchlist ·') }} {{ updates.length }} {{ tr('unread changes →') }}</template>
             </button>
           </aside>
@@ -1170,7 +1211,7 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
             <div class="heading">
               <h2>{{ tr('Saved searches') }}</h2>
               <button @click="activity('', true)">
-                <template v-if="retailPreview">{{ tr('View watched activity') }} →</template>
+                <template v-if="businessSelector">{{ tr('View watched activity') }} →</template>
                 <template v-else>{{ updates.length }} {{ tr('unread · View activity →') }}</template>
               </button>
             </div>
@@ -1190,7 +1231,7 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
             </div>
             <p>{{ tr('Star offers or save a search under Filters. Stored on this browser for this market.') }}</p>
             <template v-for="(s, i) in prefs.searches" :key="[accountId, market, s.id, s.reviewedThrough].join('/')">
-              <SearchBrief v-if="retailPreview && !houses" :brief="s" :sale="sale" @open="openBriefListing"
+              <SearchBrief v-if="businessSelector && !houses" :brief="s" :sale="sale" @open="openBriefListing"
                 @apply="applySavedSearch" @edit="Object.assign(s, $event)" @review="s.reviewedThrough = $event"
                 @remove="prefs.searches.splice(i, 1)" />
               <div v-else class="tools">
@@ -1242,7 +1283,7 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
                     <small>{{ portalName(o.source) }}<template v-if="areaLabel(o)"> · {{ areaLabel(o) }}</template></small>
                     <b>{{ rentLabel(o, sale) }}</b>
                     <OfferEvidence :offer="o" :market="data" :sale="sale" :oblast="houses" :now="now" />
-                    <small v-if="retailPreview && !sale && siteFor(sites, o)" class="saved-site">{{ tr('Saved shop pin') }}</small>
+                    <small v-if="businessSelector && !sale && siteFor(sites, o)" class="saved-site">{{ tr('Saved shop pin') }}</small>
                     <small v-if="flags.has(key(o))">{{
                       tr(labels[flags.get(key(o)) as keyof typeof labels])
                     }}</small>
@@ -1296,7 +1337,7 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
             />
           </div>
           <!-- Keep the map in place when selecting a neighborhood. -->
-          <NeighborhoodPrices v-if="sale && filters.district && split" :district="filters.district" :kind="filters.type" :version="data.version" />
+          <NeighborhoodPrices v-if="!businessSelector && sale && filters.district && split" :district="filters.district" :kind="filters.type" :version="data.version" />
         </template>
         <Teleport v-if="current" :disabled="!inPanel" :to="resultsPane || 'body'">
           <OfferDrawer
@@ -1491,7 +1532,26 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
   gap: 8px;
   flex-wrap: wrap;
 }
-.monitor .retail-entry a:last-child { margin-inline-start: auto; }
+.monitor header .enter-business, .monitor .brand strong {
+  color: #ffba97;
+  background: #31231e;
+  border: 1px solid #794b39;
+  border-radius: 9px;
+}
+.monitor header .enter-business:hover { background: #483027; }
+.monitor .brand strong { font-size: 13px; letter-spacing: 0; padding: 4px 8px; }
+.business-mode header { border-bottom: 1px solid #724634; }
+.business-mode .heading small { color: #ffba97; }
+@media (max-width: 1180px) {
+  .monitor header .map-link-text { display: none; }
+  .monitor header .full-map-link { padding-inline: 8px; }
+}
+@media (max-width: 540px) {
+  .monitor header .brand span { display: none; }
+  .monitor .header-actions { gap: 5px; }
+  .monitor header nav { gap: 5px; }
+  .monitor header .full-map-link { font-size: 12px; }
+}
 .monitor.shop-finder main { max-width: 1180px; }
 .monitor .shop-results {
   display: grid;

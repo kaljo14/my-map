@@ -1,3 +1,5 @@
+import { businessSelector } from '@/businessSelector'
+import { commercialTypesParam, isCommercialEvent, isCommercialOffer } from '@/composables/commercialListings'
 import { tr, regionalLocale } from '@/language'
 import { districtKey, inside, type Vertex } from './districts'
 export { inside, type Vertex } from './districts'
@@ -316,6 +318,13 @@ export async function fetchMarketPage(
   if (!response.ok) throw new ListingsRequestError(response.status)
   if (response.headers.get('X-Market-View') !== view) throw Error('Could not load market page')
   const result = await response.json() as MarketPage
+  // Detail, comparison and historical views validate their subject and peers
+  // separately. Never let a mixed inventory page reach a business feed.
+  if (businessSelector && ['inventory', 'watchlist', 'viewport', 'activity', 'summary', 'archive', 'no-pin'].includes(view)) {
+    if ([...(result.offers ?? []), ...(result.archive ?? [])].some(o => !isCommercialOffer(o)))
+      throw new Error('Unexpected non-commercial property')
+    result.events = result.events?.filter(isCommercialEvent)
+  }
   return {
     ...checkPortalListings({ ...result, offers: result.offers ?? [], archive: result.archive ?? [] }, sale && query.get('region') === 'oblast'),
     clocks: result.clocks ?? {}, scan_status: result.scan_status ?? {},
@@ -390,6 +399,9 @@ export function searchesFit(searches: SearchFilters[]) {
 }
 
 export function watchFilters(params: URLSearchParams, stars: string[], searches: SearchFilters[]) {
+  // A star and a saved rule are alternatives. Apply the commercial boundary
+  // outside their union, including for broad briefs with no type selected.
+  if (businessSelector) params.set('allowed_types', commercialTypesParam)
   params.set('stars', JSON.stringify(stars.slice(0, 500)))
   params.set('searches', JSON.stringify(savedRules(searches).slice(0, 50)))
 }

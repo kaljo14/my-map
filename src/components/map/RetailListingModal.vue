@@ -1,7 +1,7 @@
 <template>
   <BaseModal
     :show="show"
-    :title="$t('analysis.settings.addProperty')"
+    :title="businessSelector ? wording('Add commercial property', 'Добавяне на бизнес имот') : $t('analysis.settings.addProperty')"
     stripe-gradient="linear-gradient(to right, #0d9488, #0f766e)"
     @cancel="$emit('close')"
   >
@@ -15,11 +15,13 @@
         <input
           id="listing-title"
           v-model="form.title"
+          :aria-invalid="residential"
           type="text"
           :placeholder="tr('e.g. Retail space on Vitosha Blvd')"
           class="modal-input"
           required
         />
+        <span v-if="residential" role="alert">{{ wording('Enter a commercial property.', 'Въведете бизнес имот.') }}</span>
       </div>
 
       <div class="form-group">
@@ -96,14 +98,17 @@
     </div>
 
     <template #confirm>
-      <button class="save-btn" :disabled="!form.title.trim()" @click="onSave">{{ $t('analysis.settings.saveProperty') }}</button>
+      <button class="save-btn" :disabled="!form.title.trim() || residential" @click="onSave">{{ $t('analysis.settings.saveProperty') }}</button>
     </template>
   </BaseModal>
 </template>
 
 <script setup lang="ts">
 import { tr } from '@/language'
-import { reactive, watch } from 'vue';
+import { businessSelector } from '@/businessSelector'
+import { wording } from '@/composables/businessEvidence'
+import { visibleRetailListing } from '@/composables/retailScope'
+import { computed, reactive, watch } from 'vue';
 import BaseModal from '../ui/BaseModal.vue';
 
 const props = defineProps<{
@@ -126,6 +131,7 @@ const form = reactive({
   google_maps_url: '',
   is_exact: true,
 });
+const residential = computed(() => !visibleRetailListing(form))
 
 // Reset form when modal opens
 watch(() => props.show, (val) => {
@@ -141,7 +147,7 @@ watch(() => props.show, (val) => {
 });
 
 function onSave() {
-  if (!form.title.trim()) return;
+  if (!form.title.trim() || residential.value) return;
   emit('save', {
     title: form.title.trim(),
     address: form.address.trim() || undefined,

@@ -1,5 +1,10 @@
 import { computed, ref, shallowRef, watch, type Ref } from 'vue'
 import { category, type AddressOffer } from '@/api/adresLocations'
+import { businessSelector } from '@/businessSelector'
+import {
+  isCommercialEvent,
+  isCommercialOffer,
+} from '@/composables/commercialListings'
 import {
   fetchMarketPageWithTimeout,
   key,
@@ -29,26 +34,39 @@ export function useOfferSelection({
   const detailsLoading = ref(false)
   const brief = shallowRef<{ offer: AddressOffer; event?: Event }>()
 
+  function allowed(offer: AddressOffer) {
+    if (
+      businessSelector &&
+      (market.value === 'houses' || !isCommercialOffer(offer))
+    )
+      return false
+    if (shopFinder.value && category(offer) !== 'Shop') return false
+    if (market.value === 'houses' && category(offer) !== 'Houses') return false
+    return true
+  }
   const current = computed(() => {
     const offer =
       details.value?.offers[0] ??
       byKey.value.get(selected.value) ??
       brief.value?.offer
-    if (!offer) return
-    if (shopFinder.value && category(offer) !== 'Shop') return
-    if (market.value === 'houses' && category(offer) !== 'Houses') return
+    if (!offer || !allowed(offer) || key(offer) !== selected.value) return
     return offer
   })
-  const selectedEvents = computed(
-    () =>
-      details.value?.events ??
-      data.value?.events.filter((event) => key(event) === selected.value) ??
-      [],
-  )
+  const selectedEvents = computed(() => {
+    if (businessSelector && !current.value) return []
+    const events = details.value?.events ?? data.value?.events ?? []
+    return events.filter(
+      (event) =>
+        key(event) === selected.value &&
+        (!businessSelector || isCommercialEvent(event)),
+    )
+  })
   const selectedEvent = computed(() => {
+    if (businessSelector && !current.value) return
     const matches = (event: Event) =>
       event.id === eventId.value &&
       key(event) === selected.value &&
+      (!businessSelector || isCommercialEvent(event)) &&
       event.kind === 'price_changed'
     const event = brief.value?.event
     return (
@@ -59,12 +77,14 @@ export function useOfferSelection({
   })
 
   function openBriefListing(offer: AddressOffer, event?: Event) {
+    if (businessSelector && !allowed(offer)) return
     brief.value = { offer, event }
     selected.value = key(offer)
     eventId.value = event?.kind === 'price_changed' ? event.id : ''
   }
 
   function openEvent(event: Event) {
+    if (businessSelector && !isCommercialEvent(event)) return
     selected.value = key(event)
     eventId.value = event.kind === 'price_changed' ? event.id : ''
   }
@@ -85,6 +105,7 @@ export function useOfferSelection({
     details.value = undefined
     detailsLoading.value = false
     if (!id || !data.value) return
+    if (businessSelector && scope === 'houses') return resetSelection()
     const [source, offerID] = id.split(':')
     if (!source || !offerID) return
 
@@ -101,7 +122,19 @@ export function useOfferSelection({
         params,
         controller.signal,
       )
-      if (!controller.signal.aborted) details.value = result
+      if (
+        controller.signal.aborted ||
+        selected.value !== id ||
+        market.value !== scope
+      )
+        return
+      // Detail reads ignore inventory filters. A pasted link or a reused
+      // portal ID must validate independently, even with a cached card.
+      if (businessSelector) {
+        const ad = result.offers[0]
+        if (!ad || key(ad) !== id || !allowed(ad)) return resetSelection()
+      }
+      details.value = result
     } catch {
       // Keep the loaded card or saved-search result visible when details fail.
     } finally {

@@ -2,7 +2,7 @@
   <SidebarSection ref="section" :default-open="true" :title="businessSelector ? tr('Commercial properties') : $t('analysis.settings.commercial')" icon="real_estate_agent">
     <div v-if="businessSelector" class="workspace-links">
       <button type="button" @click="$emit('intelligence')">{{ tr('Location intelligence') }} →</button>
-      <RouterLink to="/monitor/watchlist?market=rent#retail-sites">{{tr('Compare saved sites')}} →</RouterLink>
+      <RouterLink to="/business/sites#retail-sites">{{tr('Compare saved sites')}} →</RouterLink>
     </div>
     <ToggleRow
       :label="tr(businessSelector ? 'Commercial properties for sale' : 'Properties for sale')"
@@ -10,7 +10,7 @@
       :model-value="store.adresLocations.showAdresLocations && store.adresLocations.sale"
       @toggle="store.toggleAdresLocations(true)"
     >
-      <template #icon><span class="material-symbols-outlined">apartment</span></template>
+      <template #icon><span class="material-symbols-outlined">{{ businessSelector ? 'storefront' : 'apartment' }}</span></template>
     </ToggleRow>
     <ToggleRow
       :label="tr(businessSelector ? 'Commercial rentals' : 'Rentals')"
@@ -23,6 +23,7 @@
       </template>
     </ToggleRow>
     <ToggleRow
+      v-if="businessSelector"
       :label="tr('Manual retail')"
       variant="sidebar"
       :model-value="store.retailListings.showRetailListings"
@@ -30,7 +31,7 @@
     >
       <template #icon><span class="material-symbols-outlined">storefront</span></template>
     </ToggleRow>
-    <div v-if="manual.showRetailListings" class="manual-info" role="status">
+    <div v-if="businessSelector && manual.showRetailListings" class="manual-info" role="status">
       <span v-if="manual.loading">{{ tr('Loading…') }}</span>
       <template v-else>
         <span v-if="manual.failed">{{ tr('Could not load listings.') }}</span>
@@ -47,7 +48,7 @@
       <AddressOffers @save-offer="$emit('saveOffer',$event)" />
     </details>
     <div v-if="businessSelector" class="workspace-links">
-      <RouterLink to="/retail/shops">{{tr('Find a shop')}} →</RouterLink>
+      <RouterLink to="/business/shops">{{tr('Find a shop')}} →</RouterLink>
     </div>
   </SidebarSection>
 </template>

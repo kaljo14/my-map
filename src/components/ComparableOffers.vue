@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { businessSelector } from '@/businessSelector'
+import { isCommercialComparison, isCommercialOffer } from '@/composables/commercialListings'
 import TimeOnMarket from '@/components/TimeOnMarket.vue'
 import { tr, regionalLocale } from '@/language'
 import AppSelect from '@/components/ui/AppSelect.vue'
@@ -9,6 +11,7 @@ import { applyMarketCursor, mergeMarketPage } from '@/api/marketPagination'
 import MapLoader from '@/components/ui/MapLoader.vue'
 
 const props = defineProps<{ offer: AddressOffer; sale: boolean; publication?: string; expanded?: boolean }>()
+const eligible = computed(() => !businessSelector || isCommercialOffer(props.offer))
 const portals: Portal[] = ['address', 'bgproperties', 'home2u', 'imoti', 'imot']
 const open = ref(props.expanded)
 const source = ref('')
@@ -27,6 +30,7 @@ function cancel() {
 
 async function load(more = false) {
   cancel()
+  if (!eligible.value) return
   const previous = more ? page.value : undefined
   if (more && !previous?.next_offer) return
   const params = new URLSearchParams({
@@ -41,6 +45,10 @@ async function load(more = false) {
   try {
     const next = await fetchMarketPageWithTimeout(props.sale, 'comparables', params, task.signal)
     if (request !== task || task.signal.aborted) return
+    if (businessSelector && !isCommercialComparison(props.offer, next)) {
+      page.value = undefined
+      throw Error('Unexpected comparable property type')
+    }
     if (previous && !sameComparison(previous, next)) {
       page.value = undefined
       return load()
@@ -52,7 +60,7 @@ async function load(more = false) {
     if (request === task) loading.value = false
   }
 }
-watch([open, source, band, () => props.publication, () => props.sale, () => key(props.offer), () => props.offer.scraped_at], () => {
+watch([open, source, band, () => props.publication, () => props.sale, () => key(props.offer), () => props.offer.scraped_at, () => props.offer.property_type], () => {
   cancel()
   page.value = undefined
   if (open.value) void load()
@@ -74,7 +82,7 @@ function rate(n: number) {
 </script>
 
 <template>
-  <details class="comparables" :class="{ shop: expanded }" :open="open" @toggle="open = ($event.target as HTMLDetailsElement).open">
+  <details v-if="eligible" class="comparables" :class="{ shop: expanded }" :open="open" @toggle="open = ($event.target as HTMLDetailsElement).open">
     <summary>{{ expanded ? tr('How does this rent compare?') : tr('Compare asking prices per m²') }}</summary>
     <div v-if="open" class="filters">
       <AppSelect v-model="band" :aria-label="tr('Comparable area range')"

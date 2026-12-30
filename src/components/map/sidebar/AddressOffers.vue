@@ -261,12 +261,13 @@ function locate(o: AddressOffer) {
             <small v-if="o.hiddenPin">{{ tr('Portal pin hidden ·') }} {{ tr(o.hiddenPin) }}</small>
             <small v-if="tab === 'archive'">{{ o.lifecycle === 'withdrawn' ? tr('Withdrawn') : tr('Historical only') }} {{ tr('· Last seen') }} {{ o.scraped_at && sofiaDate(o.scraped_at) }}</small>
             <template v-if="tab !== 'archive'">
-              <template v-for="(link, i) in o.reposts" :key="link">
+              <!-- Group membership and repost URLs carry no independent property type. -->
+              <template v-for="(link, i) in businessSelector ? [] : o.reposts" :key="link">
                 <a v-if="addressLink(link, layer.oblast)" class="candidate" :href="addressLink(link, layer.oblast)" target="_blank" rel="noopener noreferrer">
                   {{ tr('Matching ad') }} {{ i + 1 }} ↗
                 </a>
               </template>
-              <template v-for="other in o.other_listings" :key="other.url">
+              <template v-for="other in businessSelector ? [] : o.other_listings" :key="other.url">
                 <a v-if="addressLink(other.url, layer.oblast)" class="candidate" :href="addressLink(other.url, layer.oblast)" target="_blank" rel="noopener noreferrer">
                   {{ tr('Also on') }} {{ portalName(other.source) }} ↗
                 </a>
@@ -282,8 +283,8 @@ function locate(o: AddressOffer) {
             <SaleInspection v-if="layer.sale && !layer.oblast && tab !== 'archive'" :offer="o" :begin="beginInspection" @inspect="layer.inspect($event)" />
             <MetroNearby v-if="!layer.oblast && tab !== 'archive'" :offer="o" />
             <ComparableOffers :publication="extraPage?.version ?? layer.publication" v-if="!layer.oblast && tab !== 'archive' && o.lifecycle === 'active'" :offer="o" :sale="layer.sale" />
-            <ListingHistory v-for="ad in [o, ...(o.other_listings ?? [])]" :key="key(ad)"
-              :label="o.other_listings?.length ? portalName(ad.source) + ' #' + ad.offer_id + tr(' · Price history') : tr('Price history')"
+            <ListingHistory v-for="ad in businessSelector ? [o] : [o, ...(o.other_listings ?? [])]" :key="key(ad)"
+              :label="!businessSelector && o.other_listings?.length ? portalName(ad.source) + ' #' + ad.offer_id + tr(' · Price history') : tr('Price history')"
               :sale="layer.sale" :history="layer.offerHistories.get(key(ad))"
               :loading="layer.historyLoading.has(key(ad))" :error="layer.historyError.has(key(ad))"
               @load="layer.loadHistory(ad)" />

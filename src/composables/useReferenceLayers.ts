@@ -64,7 +64,8 @@ function card(
     ]
     const district = listingDistricts(districts).get(result.title)
     result.url = district
-      ? '/map?panel=listings&browse=open&tab=inventory&market=' +
+      ? (businessSelector ? '/business' : '/map') +
+        '?panel=listings&browse=open&tab=inventory&market=' +
         (sale ? 'sale' : 'rent') +
         '&district=' +
         encodeURIComponent(district)

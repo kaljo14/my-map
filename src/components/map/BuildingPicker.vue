@@ -109,7 +109,7 @@
               <span class="material-symbols-outlined">location_on</span> {{ currentPin.lat.toFixed(6) }},
               {{ currentPin.lng.toFixed(6) }}
             </p>
-            <button v-if="isAuthenticated" class="action" @click="emit('retail', currentPin, cadastreAddress)">
+            <button v-if="businessSelector && isAuthenticated" class="action" @click="emit('retail', currentPin, cadastreAddress)">
               <span class="material-symbols-outlined">add</span> {{ t('analysis.settings.addPropertyHere') }}
             </button>
           </template>
@@ -141,6 +141,7 @@
 </template>
 
 <script setup lang="ts">
+import { businessSelector } from '@/businessSelector'
 import { tr } from '@/language'
 import TimeOnMarket from '@/components/TimeOnMarket.vue'
 import MapLoader from '@/components/ui/MapLoader.vue'

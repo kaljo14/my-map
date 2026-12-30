@@ -1,5 +1,5 @@
 import http from '@/api/httpClient'
-import { validRow, type SiteRow } from './site'
+import { validRow, visibleSite, type SiteRow } from './site'
 
 const path = '/api/retail-sites'
 const localKey = 'lonctus.retail-sites.v1.local-guest'
@@ -34,11 +34,13 @@ export async function fetchSites(owner: string) {
       return false
     }
   })
-  return { rows, unreadable: stored.length - rows.length }
+  // An out-of-scope site is still readable. Keep it in the owner's storage
+  // and out of every site picker, comparison and archived-site count.
+  return { rows: rows.filter((row) => visibleSite(row.data)), unreadable: stored.length - rows.length }
 }
 
 export async function saveSite(owner: string, row: SiteRow): Promise<SiteRow> {
-  if (!validRow(row)) throw new SiteError('Check the site name, evidence, visits and costs.')
+  if (!validRow(row) || !visibleSite(row.data)) throw new SiteError('Check the site name, evidence, visits and costs.')
   if (new TextEncoder().encode(JSON.stringify(row.data)).length > 65536)
     throw new SiteError('Site too large. Shorten your notes.')
   if (guest(owner)) {
@@ -58,6 +60,6 @@ export async function saveSite(owner: string, row: SiteRow): Promise<SiteRow> {
     await http.post(path, { account: owner, id, revision, data }, AbortSignal.timeout(12000)),
     owner,
   )
-  if (!validRow(next) || next.id !== id || next.revision !== revision + 1) throw Error()
+  if (!validRow(next) || !visibleSite(next.data) || next.id !== id || next.revision !== revision + 1) throw Error()
   return next as SiteRow
 }

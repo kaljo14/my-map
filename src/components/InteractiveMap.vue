@@ -52,10 +52,10 @@
         <BuildingPicker v-if="picking && readyMap && canPickBuilding" v-show="!isSidebarOpen" ref="picker" :map="readyMap" :places="nearbyPlaces"
           @close="picking = false; layerStore.adresLocations.inspect()" @retail="addAtBuilding" />
 
-        <div v-if="!isSidebarOpen && !isComparisonOpen && (isPinMode || (isAddListingMode && !showListingModal))" class="mode-bar">
+        <div v-if="businessSelector && !isSidebarOpen && !isComparisonOpen && (isPinMode || (isAddListingMode && !showListingModal))" class="mode-bar">
           <template v-if="isPinMode">
             {{ $t('workspace.pins') }} {{ comparisonPinCount }}/5
-            <button v-if="retailPreview && comparisonPins.length === 1" @click="siteBook?.open({point: comparisonPins[0]})">{{ tr('Save as site') }}</button>
+            <button v-if="businessSelector && comparisonPins.length === 1" @click="siteBook?.open({point: comparisonPins[0]})">{{ tr('Save as site') }}</button>
             <button v-if="comparisonPinCount >= 2" @click="compare">{{ $t('workspace.compare') }}</button>
             <button @click="togglePinMode">{{ $t('workspace.done') }}</button>
           </template>
@@ -97,7 +97,7 @@
 
         <!-- Location Comparison Panel — floats over map -->
         <LocationComparisonPanel
-          v-if="isComparisonOpen" v-show="!isSidebarOpen"
+          v-if="businessSelector && isComparisonOpen" v-show="!isSidebarOpen"
           :pins="comparisonPins"
           :categories="placeInstances"
           @save-site="siteBook?.open({ point: $event })"
@@ -107,9 +107,9 @@
       </div>
     </div>
 
-    <SiteWorkspace v-if="retailPreview" ref="siteBook" />
+    <SiteWorkspace v-if="businessSelector" ref="siteBook" />
     <!-- Add Shop Modal -->
-    <ShopModal
+    <ShopModal v-if="businessSelector"
       :show="showShopModal"
       v-model="newShopName"
       @cancel="cancelAddShop"
@@ -117,7 +117,7 @@
     />
 
     <!-- Add Retail Listing Modal -->
-    <RetailListingModal
+    <RetailListingModal v-if="businessSelector"
       :show="showListingModal"
       :from-building="listingBuilding"
       :initial-address="listingAddress"
@@ -126,7 +126,7 @@
     />
 
     <!-- Delete Confirmation Modal -->
-    <DeleteConfirmModal
+    <DeleteConfirmModal v-if="businessSelector"
       :show="showDeleteConfirm"
       :shopName="shopToDelete?.name"
       @confirm="deleteBarbershop"
@@ -140,7 +140,7 @@
 import MapNotices from './map/MapNotices.vue'
 import { setupHits } from '@/composables/mapHits'
 
-import { retailPreview } from '@/retailPreview'
+import { businessSelector } from '@/businessSelector'
 import { tr } from '@/language'
 import SiteWorkspace from './sites/SiteWorkspace.vue'
 import { fromListing, fromOffer } from './sites/site'
@@ -230,8 +230,8 @@ function startTour() {
     disableActiveInteraction: true,
     steps: [
       { element: '.dock nav', popover: { title: tr('Map controls'), description: tr('Select Listings, Layers or Tools. Select the same tab again to return to the map.') } },
-      { element: '.dock nav button:nth-child(2)', popover: { title: tr('Layers'), description: tr('Find businesses, transport and planning data. Use the active layer chips to turn individual layers off.') } },
-      { element: '.dock nav button:nth-child(3)', popover: { title: tr('Tools'), description: tr('Draw an area for analysis or drop pins to compare locations.') } },
+      { element: '.dock nav button:nth-child(2)', popover: { title: tr('Layers'), description: tr(businessSelector ? 'Find businesses, transport and planning data. Use the active layer chips to turn individual layers off.' : 'Explore public transport, schools, parks and planning data.') } },
+      { element: '.dock nav button:nth-child(3)', popover: { title: tr('Tools'), description: tr(businessSelector ? 'Draw an area for analysis or drop pins to compare locations.' : 'Draw an area to explore nearby public amenities.') } },
     ],
     onDestroyed() {
       isSidebarOpen.value = wasOpen && !isMobile.value;
@@ -276,9 +276,9 @@ const placeTypesForPanel = computed(() =>
 
 const layerStore = useLayerStore();
 const siteBook = ref<InstanceType<typeof SiteWorkspace>>()
-const savedPins = retailPreview ? useShopSites().sites : undefined
+const savedPins = businessSelector ? useShopSites().sites : undefined
 function openOfferSite(offer:AddressOffer) {
-  if (retailPreview) void siteBook.value?.open(fromOffer(offer, layerStore.adresLocations.sale, savedPins?.value ?? []))
+  if (businessSelector) void siteBook.value?.open(fromOffer(offer, layerStore.adresLocations.sale, savedPins?.value ?? []))
 }
 watch(() => layerStore.retailListings.siteRequest, listing => {
   if (!listing) return
@@ -325,7 +325,7 @@ watch(() => layerStore.adresLocations.picked, pick => {
   if (pick && !isDrawingMode.value && !isPinMode.value && !isAddListingMode.value) dock.value?.showListings();
 });
 watch(() => layerStore.commercialSearch.request, request => {
-  if (!request || !retailPreview) return
+  if (!request || !businessSelector) return
   const listings = layerStore.adresLocations
   if (request.district) listings.filters.district = request.district
   if (!listings.showAdresLocations) void layerStore.toggleAdresLocations(listings.sale)
@@ -365,6 +365,7 @@ function addAtBuilding(selection: Location, address = '') {
 }
 
 function startAddListing() {
+  if (!businessSelector) return;
   layerStore.adresLocations.inspect();
   picking.value = false;
   listingBuilding.value = false;
@@ -404,10 +405,12 @@ const { panel, restoreMapLink } = useMapLink(layerStore, isSidebarOpen, placeIns
 async function restoreTools(map: MapLibreMap) {
   const get = (key: string) => field(initialQuery, key);
   clearComparison();
-  for (const [lng, lat] of readPoints(get('pins'), 1, 5)) {
-    addComparisonMarker(addComparisonPin(lat, lng), map);
+  if (businessSelector) {
+    for (const [lng, lat] of readPoints(get('pins'), 1, 5)) {
+      addComparisonMarker(addComparisonPin(lat, lng), map);
+    }
+    if (get('compare') === '1') openComparison();
   }
-  if (get('compare') === '1') openComparison();
   const area = readPoints(get('area'));
   if (area.length) activePolygon.value = area.map(([lng, lat]) => [lat, lng]);
   const point = readPoints(get('point'), 1, 1)[0];
@@ -461,6 +464,7 @@ const areaStats = computed(() =>
 );
 
 function beginPins() {
+  if (!businessSelector) return;
   if (isAddListingMode.value) cancelAddListing();
   togglePinMode();
 }
@@ -473,6 +477,7 @@ function beginDrawing() {
 }
 
 function compare() {
+  if (!businessSelector) return;
   if (isPinMode.value) togglePinMode();
   openComparison();
 }
@@ -552,7 +557,7 @@ async function loadMap() {
       onListingMapClick(e.lngLat);
     } else if (picker.value && !isSidebarOpen.value) {
       picker.value.click(e);
-    } else {
+    } else if (businessSelector) {
       onMapClick(e.lngLat);
     }
   });
@@ -568,7 +573,7 @@ function retryComparisonPlaces() {
 }
 
 onMounted(() => {
-  fetchAll();
+  if (businessSelector) void fetchAll();
   void loadMap();
 });
 </script>

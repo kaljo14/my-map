@@ -13,6 +13,7 @@ import {
 import { alternatives } from './mapHits'
 import { askingPrices, readAskingPrices } from './askingPrices'
 import { parseGroceryTags } from './businessEvidence'
+import { visiblePoiCategory } from './poiSnapshot'
 import { computed, nextTick, ref, watch, type Ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { Map as LibreMap } from 'maplibre-gl'
@@ -71,7 +72,7 @@ export function useMapLink(
   open.value =
     ['listings', 'layers', 'tools'].includes(get('panel')) ||
     ((regional || businessSelector) && q.panel == null)
-  clustering.value = q.cluster !== 'off'
+  clustering.value = !businessSelector || q.cluster !== 'off'
   baseLayers.value.forEach((item) => {
     item.visible =
       item.name === (q.base === 'dark' ? 'Minimal Dark' : 'Minimal Light')
@@ -79,8 +80,9 @@ export function useMapLink(
 
   const intel = store.intelligence
   const overlays = layers(store)
-  const grocery = places.find((p) => p.config.category === 'grocery store')
-  const gym = places.find((p) => p.config.category === 'gym')
+  const businessPlaces = businessSelector ? places : []
+  const grocery = businessPlaces.find((p) => p.config.category === 'grocery store')
+  const gym = businessPlaces.find((p) => p.config.category === 'gym')
   const transit = store.transitStops
   watch(
     () => store.reference.focused + intel.focused,
@@ -123,7 +125,8 @@ export function useMapLink(
       gym.selectedTagFilters = ['fitness', 'other'].includes(get('sport'))
         ? [get('sport')]
         : []
-    store.osmPois.setCategory(get('poi'))
+    const category = get('poi')
+    store.osmPois.setCategory(visiblePoiCategory(category) ? category : '')
     if (businessSelector) Object.assign(intel.options, filters(get))
     const context = store.reference
     context.age =
@@ -172,7 +175,7 @@ export function useMapLink(
       const enabled = q.layers == null ? visible() : requested.has(name)
       if (enabled !== visible()) toggle()
     }
-    for (const place of places) {
+    for (const place of businessPlaces) {
       if (get('places').split(',').includes(place.config.category))
         togglePlace(place.config.category)
     }
@@ -247,7 +250,9 @@ export function useMapLink(
           businessSelector ? intel.enabled : new Set(),
           intel.options,
         ),
-        retailPreview: businessSelector ? '1' : undefined,
+        retailPreview: undefined,
+        pins: businessSelector ? tools.value.pins : undefined,
+        compare: businessSelector ? tools.value.compare : undefined,
         hour:
           businessSelector &&
           (transit.showTransitStops || transit.showSurfaceLines) &&
@@ -277,7 +282,9 @@ export function useMapLink(
         chains: grocery?.selectedTagFilters.join(',') || undefined,
         sport: gym?.selectedTagFilters[0] || undefined,
         poi:
-          (store.osmPois.showOsmPois && store.osmPois.activeCategoryFilter) ||
+          (store.osmPois.showOsmPois &&
+            visiblePoiCategory(store.osmPois.activeCategoryFilter ?? '') &&
+            store.osmPois.activeCategoryFilter) ||
           undefined,
         modes:
           (transit.showTransitStops || transit.showSurfaceLines) &&
@@ -312,11 +319,11 @@ export function useMapLink(
         metroQuery:
           (store.metroPlans.visible && store.metroPlans.search) || undefined,
         places:
-          places
+          businessPlaces
             .filter((p) => p.visible)
             .map((p) => p.config.category)
             .join(',') || undefined,
-        cluster: clustering.value ? undefined : 'off',
+        cluster: businessSelector && !clustering.value ? 'off' : undefined,
         market: !layer.showAdresLocations
           ? 'off'
           : layer.sale
@@ -355,7 +362,7 @@ export function useMapLink(
       }
     },
     (state) => {
-      if (state && route.name === 'map')
+      if (state && route.name === (businessSelector ? 'business' : 'map'))
         void router.replace({ query: { ...route.query, ...state } })
     },
     { flush: 'post' },

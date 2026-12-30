@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { businessSelector } from '@/businessSelector'
 import { tr } from '@/language'
 import TimeOnMarket from '@/components/TimeOnMarket.vue'
 import AppSelect from '@/components/ui/AppSelect.vue'
@@ -85,7 +86,8 @@ const comparable = computed(() => !!props.offer.area_sqm && !props.offer.area_ma
 const hints = computed(() => {
   if (!comparable.value) return []
   return (props.units ?? []).filter(
-    (u) => u.area && Math.abs(u.area - props.offer.area_sqm!) <= 0.03 * u.area,
+    (u) => (!businessSelector || u.kind !== 'apartment') &&
+      u.area && Math.abs(u.area - props.offer.area_sqm!) <= 0.03 * u.area,
   )
 })
 function evidence(u: CadastralUnit) {

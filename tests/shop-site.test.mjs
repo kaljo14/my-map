@@ -83,9 +83,8 @@ test('map links carry only the selected coordinates and display settings for up 
   for (const n of [2, 5]) {
     const pins = Array.from({ length: n }, (_, i) => ({ ...pin, lng: pin.lng + i / 100 }))
     const link = siteMap(pins)
-    assert.equal(link.path, '/map')
-    assert.deepEqual(Object.keys(link.query).sort(), ['compare', 'lat', 'lng', 'pins', 'retailPreview', 'zoom'])
-    assert.equal(link.query.retailPreview, '1')
+    assert.equal(link.path, '/business')
+    assert.deepEqual(Object.keys(link.query).sort(), ['compare', 'lat', 'lng', 'pins', 'zoom'])
     assert.equal(link.query.compare, '1')
     assert.deepEqual(readPoints(link.query.pins, 1, 5), pins.map(p => [p.lng, p.lat]))
     assert.doesNotMatch(JSON.stringify(link), /imot|visit|Център/)

@@ -239,7 +239,7 @@ watch([() => state.visible, () => store.mapInstance, retry], ([visible, map], _,
         <button :aria-pressed="!state.sale" @click="state.sale = false">{{ phrase('For rent', 'Наеми') }}</button>
       </div>
       <AppSelect v-model="state.kind" :aria-label="phrase('Property type', 'Вид имот')"
-        :options="(businessSelector ? ['Shop','Office'] : priceKinds).map(value => ({ value, label: value || 'All' }))" />
+        :options="priceKinds.map(value => ({ value, label: value || 'All' }))" />
       <AppSelect v-model="state.vat" :aria-label="phrase('VAT terms', 'Условия за ДДС')"
         :options="priceTerms.map(value => ({ value, label: term(value) }))" />
       <div class="switch">

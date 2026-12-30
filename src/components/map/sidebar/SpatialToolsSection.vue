@@ -10,13 +10,15 @@
         <template #icon>
           <span class="material-symbols-outlined">format_shapes</span>
         </template>
-        {{ isDrawingMode ? tr('Drawing on map...') : hasActivePolygon ? tr('Area selected') : tr('Select Area for Analysis') }}
+        {{ isDrawingMode ? tr('Drawing on map...') : hasActivePolygon ? tr('Area selected') : businessSelector
+          ? tr('Select Area for Analysis') : wording('Draw an area for OSM POIs', 'Очертайте зона за обекти от OSM') }}
         <template #trailing>
           <TogglePill :model-value="hasActivePolygon || isDrawingMode" />
         </template>
       </ToggleRow>
 
       <ToggleRow
+        v-if="businessSelector"
         variant="sidebar"
         :disabled="isDrawingMode"
         :model-value="isPinMode || pins.length > 0 || isComparisonOpen"
@@ -32,7 +34,7 @@
       </ToggleRow>
 
       <!-- Pin list + compare (shown inline when comparison is active) -->
-      <template v-if="pins.length > 0 || isPinMode">
+      <template v-if="businessSelector && (pins.length > 0 || isPinMode)">
         <div v-if="pins.length > 0" class="pin-list">
           <PinItem
             v-for="pin in pins"
@@ -43,7 +45,7 @@
             :lng="pin.lng"
             @remove="$emit('removePin', pin.id)"
           >
-            <button v-if="retailPreview" type="button" class="save-site" @click="$emit('saveSite', pin)">{{ tr('Save as site') }}</button>
+            <button type="button" class="save-site" @click="$emit('saveSite', pin)">{{ tr('Save as site') }}</button>
           </PinItem>
         </div>
         <button v-if="!isDrawingMode && !isPinMode && pins.length < 5 && !isComparisonOpen" class="compare-btn"
@@ -62,7 +64,8 @@
 </template>
 
 <script setup lang="ts">
-import { retailPreview } from '@/retailPreview'
+import { businessSelector } from '@/businessSelector'
+import { wording } from '@/composables/businessEvidence'
 import { tr } from '@/language'
 import SidebarSection from '../SidebarSection.vue';
 import ToggleRow from '../../ui/ToggleRow.vue';

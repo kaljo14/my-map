@@ -1,4 +1,5 @@
-import { poiMinZoom, poiSource, poiCategory, poiCategories, poiCoverage, poiDetails, type PoiCategory } from './poiSnapshot';
+import { poiMinZoom, poiSource, poiCategory, poiCategories, poiCoverage, poiDetails, visiblePoiCategory, communityPoiFilter } from './poiSnapshot';
+import { businessSelector } from '@/businessSelector';
 import { lang, tr } from '@/language'
 import { computed, createApp, ref, watch, onScopeDispose } from 'vue';
 import { offerHit } from './mapHits';
@@ -18,7 +19,7 @@ function badgeSvg({ color, path }: Badge, size: number) {
     </svg>`;
 }
 
-const legendKeys = Object.keys(poiCategories) as PoiCategory[];
+const legendKeys = Object.keys(poiCategories).filter(key => visiblePoiCategory(key));
 
 export function useOsmPois() {
     const showOsmPois = ref(false);
@@ -58,7 +59,7 @@ export function useOsmPois() {
     }
 
     function setCategory(key: string) {
-        activeCategoryFilter.value = Object.hasOwn(poiCategories, key) ? key : null;
+        activeCategoryFilter.value = visiblePoiCategory(key) ? key : null;
     }
 
     watch(activeCategoryFilter, () => {
@@ -85,7 +86,7 @@ export function useOsmPois() {
         if (!map.getLayer('osm-pois-layer')) return;
 
         loading.value = showOsmPois.value;
-        const baseFilters: maplibregl.ExpressionSpecification[] = [];
+        const baseFilters: maplibregl.ExpressionSpecification[] = businessSelector ? [] : [communityPoiFilter];
         if (activeCategoryFilter.value) {
             baseFilters.push(['==', ['get', 'category'], activeCategoryFilter.value]);
         }
@@ -142,7 +143,7 @@ export function useOsmPois() {
             row.addEventListener('click', e => {
                 e.stopPropagation();
                 const key = row.dataset.key!;
-                activeCategoryFilter.value = activeCategoryFilter.value === key ? null : key;
+                setCategory(activeCategoryFilter.value === key ? '' : key);
                 updateLegendState(div);
             });
         });
@@ -214,6 +215,7 @@ export function useOsmPois() {
             minzoom: poiMinZoom,
             source: 'osm-pois',
             'source-layer': poiSource,
+            ...(!businessSelector && { filter: communityPoiFilter }),
             layout: badgeLayout(map, 'poi-', { ...categories, ...places }, poiKey),
         });
 

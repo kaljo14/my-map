@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, onScopeDispose, ref } from 'vue'
 import { tr } from '@/language'
+import { wording } from '@/composables/businessEvidence'
+import { businessSelector } from '@/businessSelector'
+import { residentialTitle } from '@/composables/retailScope'
 import { areaLabel, rentLabel, sofiaDate } from '@/api/adresLocations'
 import { localDay } from '@/api/monitor'
 import type { Location } from '@/composables/buildingPicker'
@@ -17,6 +20,7 @@ import {
   recurring,
   stages,
   unlinkSource,
+  usableBrief,
   type SiteDocument,
   type Evidence,
   type SiteSource,
@@ -51,7 +55,8 @@ const results = {
   passed: 'Required checks passed',
   unset: 'No required checks',
 }
-const briefs = computed(() => props.searches.filter((s) => s.format || s.requirements))
+const briefs = computed(() => props.searches.filter(usableBrief))
+const residential = computed(() => businessSelector && (residentialTitle(data.value.name) || residentialTitle(data.value.format)))
 const total = computed(() => recurring(data.value.costs))
 const formatPoint = (p: Location) => p.lat.toFixed(6) + ', ' + p.lng.toFixed(6)
 function showPoint(p?: Location) {
@@ -118,7 +123,7 @@ async function refreshListing(source: SiteSource) {
     checking.value = false
   }
 }
-defineExpose({ invalid, checking })
+defineExpose({ invalid, checking, residential })
 </script>
 <template>
   <div class="cells">
@@ -132,6 +137,7 @@ defineExpose({ invalid, checking })
     <label>{{ tr('District') }}<input v-model.trim="data.district" maxlength="160" /></label>
     <label>{{ tr('Business format') }}<input v-model.trim="data.format" maxlength="160" /></label>
   </div>
+  <p v-if="residential" role="alert">{{ wording('Enter a commercial site name and format.', 'Въведете име и формат на бизнес обект.') }}</p>
   <label v-if="briefs.length"
     >{{ tr('Replace format and requirements from a saved search') }}
     <select @change="importBrief">
@@ -150,7 +156,7 @@ defineExpose({ invalid, checking })
         <RouterLink
           v-if="s.kind !== 'manual'"
           :to="{
-            path: '/monitor/inventory',
+            path: '/business/listings',
             query: { offer: s.key, market: s.kind },
           }"
           target="_blank"

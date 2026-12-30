@@ -1,6 +1,7 @@
 import { register } from 'node:module'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { featureFilter } from '@maplibre/maplibre-gl-style-spec'
 register('./source-loader.mjs', import.meta.url)
 const { combinedRating, chainFor, matchesBusiness, parseGroceryTags, needsReview, webLink, sourceTypes, sportGroup } =
   await import('../src/composables/businessEvidence.ts')
@@ -25,7 +26,7 @@ test('grocery links use named brands only and include untagged Minimart records'
     place, { ...place, name:'MiniMart' }, { ...place, name:'Store', tags:'lidl,big-chains' },
     { ...place, name:'Lidl', business_status:'CLOSED_PERMANENTLY' },
   ])
-  const map = usePlacesManager([{ category:grocery }])
+  const map = usePlacesManager([{ category:grocery }], true)
   await map.fetchAll()
   const names = () => map.instances[0].filteredPlaces.map(row => row.name)
   assert.deepEqual(names(), ['Local shop','MiniMart','Store'])
@@ -35,6 +36,45 @@ test('grocery links use named brands only and include untagged Minimart records'
   assert.deepEqual(names(), ['MiniMart'])
   map.toggleGroceryTagFilter('all')
   assert.equal(names().length, 3)
+})
+
+test('ordinary maps cannot load or turn on commercial categories', async t => {
+  const get = t.mock.method(api, 'getPlaces', async () => [place])
+  const map = usePlacesManager(undefined, false)
+  await map.fetchAll()
+  map.toggleGroceryTagFilter('lidl')
+  for (const layer of map.instances) {
+    map.toggleVisible(layer.config.category)
+    await layer.fetchPlaces()
+    assert.equal(layer.visible, false)
+    assert.equal(layer.isLoading, false)
+    assert.deepEqual(layer.selectedTagFilters, [])
+  }
+  assert.equal(get.mock.callCount(), 0)
+})
+
+test('public POIs keep community amenities and omit businesses in mixed OSM categories', async () => {
+  const { visiblePoiCategory, communityPoiFilter } = await import('../src/composables/poiSnapshot.ts')
+  const { filter } = featureFilter(communityPoiFilter, 'layers[0].filter')
+  const shown = properties => filter({ zoom: 14 }, { type: 1, properties })
+  for (const category of ['food', 'retail', 'finance']) {
+    assert.equal(visiblePoiCategory(category, false), false)
+    assert.equal(visiblePoiCategory(category, true), true)
+  }
+  assert.equal(visiblePoiCategory('constructor', true), false)
+  for (const properties of [
+    { category: 'food', amenity: 'cafe' }, { category: 'retail', shop: 'convenience' },
+    { category: 'other', amenity: 'car_wash' }, { category: 'leisure', leisure: 'fitness_centre' },
+    { category: 'culture', tourism: 'hotel' }, { category: 'education', amenity: 'library', shop: 'books' },
+  ]) assert.equal(shown(properties), false)
+  for (const properties of [
+    { category: 'other', amenity: 'bench' }, { category: 'health', amenity: 'hospital' },
+    { category: 'education', amenity: 'school' }, { category: 'culture', tourism: 'museum' },
+    { category: 'leisure', leisure: 'playground' },
+  ]) {
+    assert.equal(visiblePoiCategory(properties.category, false), true)
+    assert.equal(shown(properties), true)
+  }
 })
 
 test('source categories support both comma-separated strings and JSON arrays', () => {

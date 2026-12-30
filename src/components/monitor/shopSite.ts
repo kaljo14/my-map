@@ -1,6 +1,8 @@
 import type { LocationQuery } from 'vue-router'
 import { defaults, key, type Filters } from '@/api/monitor'
 import { category, type AddressOffer } from '@/api/adresLocations'
+import { businessSelector } from '@/businessSelector'
+import { commercialKind } from '@/composables/commercialListings'
 import type { Location } from '@/composables/buildingPicker'
 import { portals, readMonitor } from '@/api/monitorLink'
 
@@ -79,6 +81,18 @@ export function signature(offer: AddressOffer) {
   // A changing price alone does not move the shop.
   return JSON.stringify([category(offer), offer.neighborhood, offer.area_sqm, offer.area_max_sqm, offer.floor, offer.url])
 }
+// Old dedicated shop pins predate the JSON signature. Keep them available
+// while respecting the actual captured category when the signature has one.
+export function pinCategory(pin: ShopSite) {
+  try {
+    const fields = JSON.parse(pin.signature)
+    if (Array.isArray(fields) && typeof fields[0] === 'string') return fields[0]
+  } catch { /* legacy shop pin */ }
+  return 'Shop'
+}
+export function visiblePin(pin: ShopSite) {
+  return !businessSelector || !!commercialKind(pinCategory(pin))
+}
 export function siteFor(sites: ShopSite[], offer: AddressOffer) {
   return sites.find(s => s.id === key(offer) && s.signature === signature(offer))
 }
@@ -103,7 +117,7 @@ export function siteMap(sites: Location[]) {
   const pins = sites.map(s => [s.lng, s.lat])
   const centre = (k: keyof Location) => sites.reduce((sum, s) => sum + s[k], 0) / sites.length
   const span = Math.max(...sites.map(s => Math.max(Math.abs(s.lng - centre('lng')), Math.abs(s.lat - centre('lat')))))
-  return { path: '/map', query: { retailPreview: '1', pins: JSON.stringify(pins),
+  return { path: '/business', query: { pins: JSON.stringify(pins),
     lat: centre('lat').toFixed(6), lng: centre('lng').toFixed(6),
     zoom: sites.length === 1 ? '17' : String(Math.max(9, Math.min(15, Math.floor(Math.log2(65 / Math.max(span, 0.001)))))),
     ...(sites.length > 1 ? { compare: '1' } : {}) } }
