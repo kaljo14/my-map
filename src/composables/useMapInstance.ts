@@ -194,6 +194,10 @@ export function useMapInstance() {
                     Object.entries(previous?.sources ?? {}).filter(([id]) => !id.startsWith('basemap-'))
                 );
                 const overlayLayers = (previous?.layers ?? []).filter(l => !l.id.startsWith('basemap-'));
+                // Keep street names legible over the pedestrian lines in both styles.
+                const footfall = overlayLayers.findIndex(l => l.id === 'intel-StreetFootfall');
+                const names = base.layers.findIndex(l => l.type === 'symbol' && l['source-layer'] === 'transportation_name');
+                if (footfall >= 0 && names >= 0) base.layers.splice(names, 0, ...overlayLayers.splice(0, footfall + 1));
                 return {
                     ...base,
                     sources: { ...base.sources, ...overlaySources },

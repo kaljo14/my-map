@@ -3,10 +3,21 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
+  createExpression,
   featureFilter,
   validateStyleMin,
 } from '@maplibre/maplibre-gl-style-spec'
 register('./source-loader.mjs', import.meta.url)
+const {
+  footfallSource,
+  streetSummary,
+  streetStyle,
+  placeBands,
+  streetFilter,
+  footfallBands,
+  streetSection,
+  compareStreets,
+} = await import('../src/composables/streetFootfall.ts')
 const { parseLayerLink } = await import('../src/composables/layerCatalog.ts')
 const {
   businessGroups,
@@ -65,6 +76,9 @@ test('each layer is listed once and shared links preserve one shaded surface', (
     assert.equal(mixed.has(key), !isShaded(key))
   const values = {
     geometry: 'areas',
+    footfall: '75',
+    minPlaces: '25',
+    streetBy: 'places',
     destination: 'mall',
     business: 'cafes',
     collision: 'major',
@@ -81,6 +95,9 @@ test('each layer is listed once and shared links preserve one shaded surface', (
   assert.deepEqual(
     parse({
       geometry: 'constructor',
+      footfall: '110',
+      minPlaces: '-1',
+      streetBy: 'unknown',
       destination: '__proto__',
       business: '../',
       collision: 'toString',
@@ -94,13 +111,22 @@ test('MapLibre accepts every vector style and only destination points produce ci
     for (const key of vectorKeys) {
       const layers = featureLayers(
         key,
-        parse({ geometry, destination: 'mall', collision: 'major' }),
+        parse({
+          geometry,
+          destination: 'mall',
+          collision: 'major',
+          streetBy: geometry === 'areas' ? 'places' : '',
+          minPlaces: geometry === 'areas' ? '10' : '',
+        }),
       )
       const sources = {
-        [sourceId(key)]: {
-          type: 'geojson',
-          data: { type: 'FeatureCollection', features: [] },
-        },
+        [sourceId(key)]:
+          key === 'StreetFootfall'
+            ? footfallSource('https://example.com')
+            : {
+                type: 'geojson',
+                data: { type: 'FeatureCollection', features: [] },
+              },
       }
       assert.deepEqual(
         validateStyleMin({ version: 8, layers, sources }).map((e) => e.message),
@@ -279,5 +305,117 @@ test('the property map omits the business catalogue and never activates its sour
     assert.equal(search.at([23.321, 42.696]), undefined)
   } finally {
     scope.stop()
+  }
+})
+
+test('street filters distinguish missing evidence from low traffic and preserve only declared thresholds', () => {
+  for (const value of ['0', '50', '75', '95']) {
+    const min = parse({ footfall: value }).footfall
+    assert.equal(min, Number(value))
+    for (const score of [0, 1, 24, 25, 49, 50, 74, 75, 94, 95, 100]) {
+      const layer = streetFilter(min, !score)
+      const visible = featureFilter(layer, 'layers[0].filter').filter
+      assert.equal(
+        visible({ zoom: 16 }, { type: 2, properties: { score } }),
+        score >= min,
+      )
+      const en = streetSummary({ score }, 'en'),
+        bg = streetSummary({ score }, 'bg')
+      assert.notEqual(en.label, bg.label)
+      if (score === 0) {
+        assert.equal(en.label, 'Insufficient data')
+        continue
+      }
+      assert.equal(
+        en.color,
+        footfallBands.findLast((b) => b.min <= score).color,
+      )
+      assert.ok(en.label.includes(score + '/100'))
+    }
+  }
+  for (const footfall of ['1', '-1', '25', '50.0', '95x', '100'])
+    assert.equal(parse({ footfall }).footfall, 0)
+})
+
+test('destination threshold matches the card and ignores transit and mall tenants', () => {
+  for (const minPlaces of ['0', '10', '25', '50', '100'])
+    assert.equal(parse({ minPlaces }).minPlaces, Number(minPlaces))
+  for (const minPlaces of ['1', '-10', '10x', '25.0', '01', '500'])
+    assert.equal(parse({ minPlaces }).minPlaces, 0)
+  const properties = {
+    score: 75,
+    shops: 10,
+    food: 6,
+    services: 4,
+    attractions: 5,
+    transit: 9,
+    indoor: 99,
+    near: 2,
+  }
+  const section = streetSection({ id: 9, properties }, [23.32, 42.69])
+  assert.equal(section.id, 9)
+  assert.equal(section.total, 25)
+  const visible = (p) =>
+    featureFilter(streetFilter(75, !p.score, 25), 'layers[0].filter').filter(
+      { zoom: 16 },
+      { type: 2, properties: p },
+    )
+  assert.equal(visible(properties), true)
+  assert.equal(visible({ ...properties, score: 0 }), false)
+  assert.equal(visible({ ...properties, score: 74 }), false)
+  assert.equal(visible({ ...properties, shops: 9 }), false)
+})
+
+test('street comparisons flag close scores, missing evidence and conflicting indicators', () => {
+  const a = { id: 1, score: 85, total: 40, low: 80, high: 89, risk: 0, road: 1 }
+  const b = { id: 2, score: 65, total: 20, low: 60, high: 70, risk: 0, road: 0 }
+  assert.equal(compareStreets(a, a), 'same')
+  assert.equal(compareStreets(a, b), 'first')
+  assert.equal(compareStreets(b, a), 'second')
+  for (const [changes, expected] of [
+    [{ score: 0 }, 'missing'],
+    [{ score: 66 }, 'close'],
+    [{ score: 85 }, 'close'],
+    [{ total: 40 }, 'diverge'],
+    [{ total: 41 }, 'diverge'],
+    [{ risk: 2 }, 'verify'],
+    [{ road: 2 }, 'verify'],
+    [{ high: 80 }, 'overlap'],
+  ]) {
+    assert.equal(compareStreets(a, { ...b, ...changes }), expected)
+    assert.equal(compareStreets({ ...b, ...changes }, a), expected)
+  }
+})
+
+test('street colour and drawing order use the selected measure at each threshold', () => {
+  for (const byPlaces of [true, false]) {
+    const style = streetStyle(byPlaces)
+    const color = createExpression(style.color, 'layers[0].paint.line-color')
+    const order = createExpression(
+      style.order,
+      'layers[0].layout.line-sort-key',
+    )
+    assert.equal(color.result, 'success')
+    assert.equal(order.result, 'success')
+    const bands = byPlaces ? placeBands : footfallBands
+    for (const shops of [
+      0, 9, 10, 24, 25, 49, 50, 74, 75, 94, 95, 99, 100, 391,
+    ]) {
+      const properties = {
+        shops,
+        food: 0,
+        attractions: 0,
+        services: 0,
+        indoor: 99,
+        transit: 23,
+        score: Math.max(1, 100 - shops),
+      }
+      const expected = byPlaces ? shops : properties.score
+      assert.equal(order.value.evaluate({}, { properties }), expected)
+      assert.equal(
+        color.value.evaluate({}, { properties }),
+        bands.findLast((b) => b.min <= expected).color,
+      )
+    }
   }
 })

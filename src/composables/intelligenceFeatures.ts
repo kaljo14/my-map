@@ -4,6 +4,7 @@ import type {
   FilterSpecification,
   ExpressionSpecification,
 } from 'maplibre-gl'
+import { streetLayers } from './streetFootfall'
 import type { Language } from '@/language'
 import {
   collisions,
@@ -50,6 +51,13 @@ export function featureLayers(
   const source = sourceId(key)
   const base = { source, minzoom, id: source }
   switch (key) {
+    case 'StreetFootfall':
+      return streetLayers(
+        source,
+        filters.footfall,
+        filters.minPlaces,
+        filters.byPlaces,
+      )
     case 'Destinations': {
       const filter = geometryFilter(filters, source)
       return [
@@ -201,6 +209,9 @@ export function featureDetails(
   if (typeof p.osm === 'string' && /^(way|node|relation)\/[0-9]+$/.test(p.osm))
     href = 'https://www.openstreetmap.org/' + p.osm
   switch (key) {
+    case 'StreetFootfall':
+      if (!p.name) title = bg ? 'Улица без име' : 'Unnamed street'
+      break
     case 'Destinations': {
       const label = say(kinds[kind as keyof typeof kinds], lang)
       const point = feature.geometry.type === 'Point'

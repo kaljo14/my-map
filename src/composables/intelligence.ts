@@ -29,6 +29,13 @@ export const collisions = {
   pedestrian: ['Pedestrian involved', 'С пешеходец'],
   bike: ['Cyclist involved', 'С велосипедист'],
 } as const
+export const footfallPlaces = [0, 10, 25, 50, 100] as const
+export const footfallThresholds = [
+  { value: 0, label: ['All streets', 'Всички улици'] },
+  { value: 50, label: ['Moderate · 50+', 'Умерен · 50+'] },
+  { value: 75, label: ['Busy · 75+', 'Силен · 75+'] },
+  { value: 95, label: ['Busiest only · 95+', 'Само най-оживените · 95+'] },
+] as const
 export const destinationShapes = {
   both: ['Points and areas', 'Точки и площи'],
   areas: ['Areas only', 'Само площи'],
@@ -54,6 +61,7 @@ export const gridKeys = [
   'LandUse',
 ] as const
 export const vectorKeys = [
+  'StreetFootfall',
   'Destinations',
   'Crossings',
   'Entrances',
@@ -98,6 +106,19 @@ export const details: Record<
     review: string
   }
 > = {
+  StreetFootfall: {
+    title: ['Pedestrian traffic by street', 'Пешеходен поток по улици'],
+    icon: 'directions_walk',
+    file: 'footfall',
+    source: 'OSM 2026 · Eurostat 2021 · WorldPop',
+    url: '/intelligence/footfall/method.txt',
+    zoom: 12,
+    review: '2027-01-26',
+    note: [
+      'Use for scouting. Colours show relative potential across Sofia, without live counts. Check both pavements during opening hours.',
+      'Цветът показва относителния потенциал в София. Няма измервания в реално време. Проверете двата тротоара в работно време.',
+    ],
+  },
   Destinations: {
     title: ['Destination footprints', 'Обекти и очертания'],
     icon: 'local_mall',
@@ -289,7 +310,12 @@ export const sections: {
   {
     title: ['Retail and destinations', 'Търговия и обекти'],
     icon: 'storefront',
-    keys: ['Destinations', 'RetailCandidates', 'Residents100m'],
+    keys: [
+      'StreetFootfall',
+      'Destinations',
+      'RetailCandidates',
+      'Residents100m',
+    ],
   },
   {
     title: ['Street access and services', 'Уличен достъп и услуги'],
@@ -316,7 +342,14 @@ export function filters(get: (name: string) => string) {
     defaultKey: keyof T,
   ): keyof T =>
     Object.hasOwn(options, get(name)) ? (get(name) as keyof T) : defaultKey
+  const footfall = get('footfall')
+  const minimum = get('minPlaces')
   return {
+    byPlaces: get('streetBy') === 'places',
+    minPlaces: footfallPlaces.find((n) => String(n) === minimum) ?? 0,
+    footfall:
+      footfallThresholds.find(({ value }) => String(value) === footfall)
+        ?.value ?? 0,
     destination: one('destination', { all: true, ...kinds }, 'all'),
     geometry: one('geometry', destinationShapes, 'both'),
     business: one('business', businessGroups, 'groceries'),
@@ -328,6 +361,16 @@ export type IntelFilters = ReturnType<typeof filters>
 
 export function intelligenceParams(enabled: Set<IntelKey>, o: IntelFilters) {
   return {
+    streetBy:
+      enabled.has('StreetFootfall') && o.byPlaces ? 'places' : undefined,
+    minPlaces:
+      enabled.has('StreetFootfall') && o.minPlaces
+        ? String(o.minPlaces)
+        : undefined,
+    footfall:
+      enabled.has('StreetFootfall') && o.footfall
+        ? String(o.footfall)
+        : undefined,
     destination:
       enabled.has('Destinations') && o.destination !== 'all'
         ? o.destination

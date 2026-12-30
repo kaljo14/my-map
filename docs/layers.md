@@ -4,7 +4,7 @@ Updated on 30 December 2026. Start with **Layers** on the map. The original prop
 
 ## Reading the map
 
-Open **Business selector** in the map header for commercial listings and location intelligence. See [Sofia location intelligence](location-intelligence.md) for the 30 December 2026 additions, sample links, source coverage and refresh instructions. **Retail and destinations**, **Street access and services** and **Land and environment** offer 14 overlays. The 2021 census includes age counts and shares, and scheduled surface transport includes an hour selector.
+Open **Business** in the map header for commercial listings and location intelligence. See [Sofia location intelligence](location-intelligence.md) for the 30 December 2026 additions, sample links, source coverage and refresh instructions. **Retail and destinations**, **Street access and services** and **Land and environment** offer 15 overlays, including [pedestrian traffic by street](street-footfall.md). The 2021 census includes age counts and shares, and scheduled surface transport includes an hour selector.
 
 * **Property market** offers sale and monthly rent separately. Choose a property type and VAT group. Compare median asking prices per square metre or the number of eligible ads. Open a neighborhood for quartiles, observation dates, portal status, counts without pins and links to the contributing ads. These are advertised prices. A rate needs ten eligible ads. Ads can contribute without a pin if they have a specific neighborhood. Unmatched areas stay available in the list. A building or parcel price cannot be inferred from an area median.
 * **Surface transport** shows scheduled buses, trams and trolleybuses on the stated Sofia service day. Select a mode or line for directions, platform names, patterns and connections. A missed feed keeps the dated snapshot visible with a warning. Use the operator for real-time information.
@@ -19,6 +19,7 @@ The contract lives in [layerCatalog.ts](../src/composables/layerCatalog.ts) and 
 
 | Key | Edition and scope | Review |
 | --- | --- | --- |
+| StreetFootfall | [Relative pedestrian activity](street-footfall.md) on Sofia streets, with 26 December 2026 OSM and 2021 population estimates. Business mode only. | Monthly |
 | AskingPrices | The latest successful complete collector scan per portal, with a one-hour publication allowance. Rental weekends use the previous weekday. | Every scan |
 | TransitStops, SurfaceLines | [Sofia Traffic GTFS](https://gtfs.sofiatraffic.bg/api/v1/static), dated by active trips in Europe/Sofia. | Daily and after a service change |
 | Population2026 | [WorldPop Global2 R2025A v1](https://hub.worldpop.org/doi/10.5258/SOTON/WP00839), Bulgaria 2026 modeled residential population. The Sofia crop includes 1,615 cells. The source raster was aggregated onto the same equal-area 1 km² grid as the census. [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). | Quarterly and on new releases |

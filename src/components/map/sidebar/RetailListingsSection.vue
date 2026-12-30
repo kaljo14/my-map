@@ -2,6 +2,7 @@
   <SidebarSection ref="section" :default-open="true" :title="businessSelector ? tr('Commercial properties') : $t('analysis.settings.commercial')" icon="real_estate_agent">
     <div v-if="businessSelector" class="workspace-links">
       <button type="button" @click="$emit('intelligence')">{{ tr('Location intelligence') }} →</button>
+      <button type="button" @click="showStreets">{{ wording('Pedestrian traffic', 'Пешеходен поток') }} →</button>
       <RouterLink to="/business/sites#retail-sites">{{tr('Compare saved sites')}} →</RouterLink>
     </div>
     <ToggleRow
@@ -64,8 +65,12 @@ import ToggleRow from '../../ui/ToggleRow.vue';
 import { useLayerStore } from '@/stores/layerStore';
 
 import type { AddressOffer } from '@/api/adresLocations'
-defineEmits<{ saveOffer: [offer:AddressOffer]; intelligence: [] }>()
+const emit = defineEmits<{ saveOffer: [offer:AddressOffer]; intelligence: [] }>()
 const store = useLayerStore();
+function showStreets() {
+  if (!store.intelligence.enabled.has('StreetFootfall')) store.intelligence.toggle('StreetFootfall')
+  emit('intelligence')
+}
 const layer = store.adresLocations;
 const manual = store.retailListings;
 const section = ref<InstanceType<typeof SidebarSection>>();
