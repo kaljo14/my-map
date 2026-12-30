@@ -133,7 +133,8 @@ watch([() => state.visible, () => state.sale, () => state.kind, () => state.vat,
     loading.value = !snapshot.value
     failed.value = false
     try {
-      const q = new URLSearchParams({ view: 'asking-map', type: state.kind, vat: state.vat })
+      const q = new URLSearchParams({ view: 'asking-map', vat: state.vat })
+      if (state.kind) q.set('type', state.kind)
       const response = await http.get('/api/' + (state.sale ? 'sale' : 'rental') + '-offers?' + q,
         AbortSignal.any([controller.signal, AbortSignal.timeout(14000)]))
       if (!response.ok || response.headers.get('X-Market-View') !== 'asking-map') throw Error('Missing map')
@@ -237,7 +238,7 @@ watch([() => state.visible, () => store.mapInstance, retry], ([visible, map], _,
         <button :aria-pressed="!state.sale" @click="state.sale = false">{{ phrase('For rent', 'Наеми') }}</button>
       </div>
       <AppSelect v-model="state.kind" :aria-label="phrase('Property type', 'Вид имот')"
-        :options="priceKinds.map(value => ({ value, label: tr(value) }))" />
+        :options="priceKinds.map(value => ({ value, label: value || 'All' }))" />
       <AppSelect v-model="state.vat" :aria-label="phrase('VAT terms', 'Условия за ДДС')"
         :options="priceTerms.map(value => ({ value, label: term(value) }))" />
       <div class="switch">
@@ -259,6 +260,7 @@ watch([() => state.visible, () => store.mapInstance, retry], ([visible, map], _,
           <p>{{ state.metric === 'median'
             ? phrase('Gray areas have fewer than 10 comparable offers or no matched sample.', 'Сивите зони са с под 10 сравними оферти или без съвпадаща извадка.')
             : phrase('Gray areas have no matched sample.', 'Сивите зони нямат съвпадаща извадка.') }}</p>
+          <p v-if="!state.kind && state.metric === 'median'">{{ phrase('The median combines offers across property types.', 'Медианата обединява оферти от всички видове имоти.') }}</p>
           <p>{{ phrase('Citywide asks include offers without pins. Listing filters are separate.', 'Включени са и оферти без координати за целия град. Филтрите за обяви са отделни.') }}</p>
           <div ref="details"></div>
           <input v-model="search" type="search" :aria-label="phrase('Find a neighborhood', 'Търсене на квартал')"
@@ -293,7 +295,7 @@ watch([() => state.visible, () => store.mapInstance, retry], ([visible, map], _,
         <header>
           <button v-if="selected.target === details" @click="close">{{ phrase('Close', 'Затвори') }}</button>
           <strong>{{ selected.name }}</strong>
-          <span>{{ state.sale ? phrase('For sale', 'Продажби') : phrase('For rent', 'Наеми') }} · {{ tr(state.kind) }} · {{ term(state.vat) }}</span>
+          <span>{{ state.sale ? phrase('For sale', 'Продажби') : phrase('For rent', 'Наеми') }} · {{ tr(state.kind || 'All') }} · {{ term(state.vat) }}</span>
         </header>
         <template v-if="sample">
           <div class="metric" v-if="sample.median != null">

@@ -2,6 +2,7 @@ import { register } from 'node:module';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createPropertyExpression, latest, validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
+import { effectScope, nextTick, reactive, shallowRef } from 'vue';
 register('./source-loader.mjs', import.meta.url);
 const { lang } = await import('../src/language.ts');
 lang.value = 'en';
@@ -39,6 +40,46 @@ function stubMap() {
         getBounds: () => ({ getWest: () => 23.28, getEast: () => 23.35, getSouth: () => 42.68, getNorth: () => 42.73 }),
     };
 }
+
+test('the full map opens on sales and restores explicit and older rental links', async t => {
+    const route = reactive({ name: 'map', query: {} });
+    const router = { replace({ query }) { route.query = query; } };
+    t.mock.module('vue-router', { namedExports: { useRoute: () => route, useRouter: () => router } });
+    const { useMapLink } = await import('../src/composables/useMapLink.ts');
+    const requests = [];
+    t.mock.method(http, 'get', async path => {
+        requests.push(path.split('?')[0]);
+        return response('viewport', snapshot([]));
+    });
+    for (const [query, expected] of [
+        [{}, 'sale'],
+        [{ market: 'rent' }, 'rent'],
+        [{ pick: '23.3,42.7,address:1' }, 'rent'],
+        [{ market: 'off' }, 'off'],
+    ]) {
+        route.query = query;
+        requests.length = 0;
+        const map = { ...stubMap(), getCenter: () => ({ lng: 23.3, lat: 42.7 }) };
+        const scope = effectScope();
+        try {
+            const layer = scope.run(() => reactive(useAdresLocationsLayer()));
+            const hidden = new Proxy({}, { get: () => false });
+            const store = new Proxy({
+                mapInstance: map,
+                adresLocations: layer,
+                reference: { entries: [], enabled: {}, types: [] },
+                osmPois: { showOsmPois: false, setCategory() {} },
+            }, { get: (obj, key) => obj[key] ?? hidden });
+            const link = scope.run(() => useMapLink(store, shallowRef(false), [], () => {}, shallowRef(true), shallowRef({})));
+            await link.restoreMapLink(map, Promise.resolve());
+            await nextTick();
+            assert.equal(route.query.market, expected);
+            assert.equal(layer.showAdresLocations, expected !== 'off');
+            const endpoint = expected === 'rent' ? '/api/rental-offers' : '/api/sale-offers';
+            assert.deepEqual(requests, expected === 'off' ? [] : [endpoint]);
+        } finally { scope.stop(); }
+    }
+});
 
 test('full map renders listing circles and cluster counts for rentals and sales', async t => {
     const clusters = [{ lat: 42.71, lng: 23.31, count: 125 }];

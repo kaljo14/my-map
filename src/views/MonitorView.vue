@@ -4,7 +4,7 @@ import LanguageSwitcher from '@/components/LanguageSwitcher.vue'
 import { regionalLocale, tr } from '@/language'
 import { mdiFormatListBulleted, mdiViewSplitVertical } from '@mdi/js'
 import AppSelect from '@/components/ui/AppSelect.vue'
-import { marketDestination, monitorParams, readMonitor, monitorQuery, type PropertyMarket } from '@/api/monitorLink'
+import { marketDestination, monitorParams, readCityMarket, readMonitor, monitorQuery, type PropertyMarket } from '@/api/monitorLink'
 import { accountId, isAuthenticated } from '@/services/auth'
 import { districtResults, mapResults, type MapPick, type Bounds } from '@/api/mapResults'
 import OfferPhoto from '@/components/OfferPhoto.vue'
@@ -106,7 +106,7 @@ const router = useRouter()
 const shopFinder = computed(() => route.name === 'shop-finder')
 const page = computed<keyof typeof navigation>(() =>
   shopFinder.value ? 'inventory' : (route.params.section || 'overview') as keyof typeof navigation)
-const market = ref<PropertyMarket>('rent')
+const market = ref<PropertyMarket>(shopFinder.value ? 'rent' : readCityMarket(route.query))
 const sale = computed(() => market.value !== 'rent')
 const houses = computed(() => market.value === 'houses')
 const tabs = Object.keys(navigation) as (keyof typeof navigation)[]
@@ -644,7 +644,11 @@ async function navigate(section: string) {
   finally { navigating = false }
 }
 
-const sharedQuery = computed(() => queryFor(page.value))
+const sharedQuery = computed(() => {
+  const query = queryFor(page.value)
+  if (shopFinder.value) delete query.market
+  return query
+})
 watch(() => route.fullPath, (_, before) => {
   if (!shopFinder.value && !route.path.startsWith('/monitor')) return
   if (before?.split('?')[0] === route.path && router.resolve({ path: route.path, query: sharedQuery.value }).fullPath === route.fullPath) return
@@ -704,7 +708,7 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
       <RouterLink class="brand" to="/monitor" :aria-label="$t('workspace.overviewLink')"><img src="/log.png" alt="" />Lonctus</RouterLink>
       <nav v-if="shopFinder">
         <RouterLink to="/monitor">{{ tr('Property monitor') }}</RouterLink>
-        <RouterLink to="/monitor/watchlist">{{ tr(retailPreview ? 'Retail sites' : 'Watchlist') }}</RouterLink>
+        <RouterLink to="/monitor/watchlist?market=rent">{{ tr(retailPreview ? 'Retail sites' : 'Watchlist') }}</RouterLink>
       </nav>
       <nav v-else>
         <RouterLink
@@ -753,8 +757,8 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
         <div class="tools">
           <AppSelect :model-value="market" @update:model-value="chooseMarket" :aria-label="tr('Market')"
             :options="[
-              { value: 'rent', label: tr('Rentals') },
               { value: 'sale', label: tr('Properties for sale') },
+              { value: 'rent', label: tr('Rentals') },
               { value: 'houses', label: tr('Houses around Sofia') },
             ]" />
           <AppSelect v-model="period" :aria-label="tr('Activity period')"

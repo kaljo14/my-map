@@ -2,8 +2,22 @@ import { register } from 'node:module'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 register('./source-loader.mjs', import.meta.url)
-const { askingPrices, offerHref, priceSnapshot, readAskingPrices } = await import('../src/composables/askingPrices.ts')
+const { askingPrices, offerHref, priceKinds, priceSnapshot, readAskingPrices } = await import('../src/composables/askingPrices.ts')
 const { snapshotFields, analyticsCsv } = await import('../src/api/analytics.ts')
+
+test('the asking map defaults to all types and opens offers without a type filter', () => {
+  assert.equal(askingPrices.kind, '')
+  assert.equal(priceKinds[0], '')
+  assert.ok(priceKinds.includes('1-bedroom apartment'))
+  assert.ok(priceKinds.includes('Office'))
+  for (const kind of ['', 'invalid']) {
+    readAskingPrices('sale', kind, 'unknown', 'median')
+    assert.equal(askingPrices.kind, '')
+    const link = new URL(offerHref('Лозенец', 'imot:15'), 'https://example.test')
+    assert.equal(link.searchParams.has('type'), false)
+    assert.equal(link.searchParams.get('market'), 'sale')
+  }
+})
 
 test('a saved map keeps rent, type, VAT and metric independent of the listing filters', () => {
   readAskingPrices('rent', 'Office', 'excluded', 'count')
@@ -14,11 +28,11 @@ test('a saved map keeps rent, type, VAT and metric independent of the listing fi
   assert.equal(link.searchParams.get('district'), 'Младост 1')
   assert.equal(link.searchParams.get('vat'), 'excluded')
   assert.equal(link.searchParams.get('offer'), 'address:31')
-  assert.equal(link.searchParams.has('market'), false)
-  readAskingPrices('bogus', 'all', 'combined', 'old')
+  assert.equal(link.searchParams.get('market'), 'rent')
+  readAskingPrices('bogus', 'invalid', 'combined', 'old')
   assert.equal(askingPrices.sale, true)
   assert.equal(askingPrices.metric, 'median')
-  assert.equal(askingPrices.kind, '1-bedroom apartment')
+  assert.equal(askingPrices.kind, '')
   assert.equal(askingPrices.vat, 'unknown')
   assert.match(offerHref('Лозенец', 'imot:15'), /market=sale/)
 })

@@ -3,14 +3,14 @@ import type { Portal } from '@/api/adresLocations'
 import { minMapSample } from '@/components/monitor/neighborhoodAnalytics'
 
 export const priceKinds = [
-  'Studio', '1-bedroom apartment', '2-bedroom apartment', '3-bedroom apartment',
+  '', 'Studio', '1-bedroom apartment', '2-bedroom apartment', '3-bedroom apartment',
   'Large apartment', 'Houses', 'Shop', 'Office',
 ]
 export const priceTerms = ['unknown', 'included', 'excluded']
 export const askingPrices = reactive({
   visible: false,
   sale: true,
-  kind: '1-bedroom apartment',
+  kind: '',
   vat: 'unknown',
   metric: 'median' as 'median' | 'count',
   focused: 0,
@@ -18,7 +18,7 @@ export const askingPrices = reactive({
 
 export function readAskingPrices(market: string, kind: string, vat: string, metric: string) {
   askingPrices.sale = market !== 'rent'
-  askingPrices.kind = priceKinds.includes(kind) ? kind : '1-bedroom apartment'
+  askingPrices.kind = priceKinds.includes(kind) ? kind : ''
   askingPrices.vat = priceTerms.includes(vat) ? vat : 'unknown'
   askingPrices.metric = metric === 'count' ? 'count' : 'median'
 }
@@ -62,7 +62,7 @@ export function priceSnapshot(payload: PriceSnapshot): PriceSnapshot {
 
 export function offerHref(name: string, member: string) {
   const { sale, kind, vat } = askingPrices
-  const p = new URLSearchParams({ district: name, type: kind, vat, offer: member })
-  if (sale) p.set('market', 'sale')
+  const p = new URLSearchParams({ district: name, vat, offer: member, market: sale ? 'sale' : 'rent' })
+  if (kind) p.set('type', kind)
   return '/monitor/inventory?' + p
 }

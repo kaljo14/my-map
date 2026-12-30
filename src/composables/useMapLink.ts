@@ -1,4 +1,4 @@
-import { layers, retiredNotice, parseLayerLink } from './layerCatalog'
+import { layers, retiredNotice, parseLayerLink, populationLayers } from './layerCatalog'
 import { alternatives } from './mapHits'
 import { askingPrices, readAskingPrices } from './askingPrices'
 import { parseGroceryTags } from './businessEvidence'
@@ -10,7 +10,7 @@ import { baseLayers, isDarkMap } from '@/stores/mapConfig'
 import { readMetroLines, writeMetroLines } from './metroService'
 import { parseParkingPlan } from '@/data/parking/zones'
 import { parseMetroPeriod } from '@/composables/useMetroPlans'
-import { field, portals, readPick, writePick } from '@/api/monitorLink'
+import { field, portals, readCityMarket, readPick, writePick } from '@/api/monitorLink'
 
 export function useMapLink(
   store: ReturnType<typeof useLayerStore>,
@@ -98,7 +98,7 @@ export function useMapLink(
         : []
     store.osmPois.setCategory(get('poi'))
     const context = store.reference
-    if (requested.has('Census2021')) {
+    if (populationLayers.some((key) => requested.has(key))) {
       const min = Number(get('residents'))
       context.threshold = [1000, 5000, 10000, 15000].includes(min) ? min : 0
     }
@@ -140,7 +140,7 @@ export function useMapLink(
       const camera = { center: map.getCenter(), zoom: map.getZoom() }
       void layer.toggleAdresLocations(
         map,
-        regional || q.market === 'sale',
+        regional || readCityMarket(q) === 'sale',
         regional,
       )
       if (regional && q.lat && q.lng) map.jumpTo(camera)
@@ -196,7 +196,8 @@ export function useMapLink(
         base: isDarkMap.value ? 'dark' : undefined,
         layers: active.value.join(',') || undefined,
         residents:
-          (store.reference.enabled.Census2021 && store.reference.threshold) ||
+          (populationLayers.some((key) => store.reference.enabled[key]) &&
+            store.reference.threshold) ||
           undefined,
         facility:
           (store.reference.enabled.HealthFacilities &&
@@ -221,7 +222,7 @@ export function useMapLink(
             ? 'sale'
             : 'rent'
           : undefined,
-        kind: askingPrices.visible ? askingPrices.kind : undefined,
+        kind: (askingPrices.visible && askingPrices.kind) || undefined,
         terms: askingPrices.visible ? askingPrices.vat : undefined,
         metric: askingPrices.visible ? askingPrices.metric : undefined,
         metroLines: store.metro.showMetroVector
@@ -249,7 +250,7 @@ export function useMapLink(
           ? 'off'
           : layer.sale
             ? 'sale'
-            : undefined,
+            : 'rent',
         region: layer.oblast && layer.showAdresLocations ? 'oblast' : undefined,
         browse:
           !layer.showAdresLocations ||

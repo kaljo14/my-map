@@ -18,7 +18,13 @@ import { API_CONFIG } from '@/api/config'
 import { offerHit } from './mapHits'
 import { askingPrices } from './askingPrices'
 
-import { reviewDue, referenceEntries as entries } from './layerCatalog'
+import {
+  isPopulationLayer,
+  populationLayers,
+  referenceEntries as entries,
+  reviewDue,
+  worldPopSource,
+} from './layerCatalog'
 import { listingDistricts } from '@/api/listingDistricts'
 type Key = (typeof entries)[number]['key']
 const text = (en: string, bg: string) => (lang.value === 'bg' ? bg : en)
@@ -71,6 +77,12 @@ function card(
         ? text('Explore sales', 'Виж продажбите')
         : text('Explore rentals', 'Виж наемите')
       : text('Source geometry', 'Изходни граници')
+  } else if (key === 'Population2026') {
+    result.title = '≈ ' + count(p.population) + ' ' + text('residents', 'жители')
+    result.subtitle = text('2026 estimate · 1 km²', 'Оценка за 2026 г. · 1 км²')
+    result.lines = [text('Modeled residential population.', 'Моделна оценка на постоянно живеещите.')]
+    result.url = worldPopSource
+    result.action = 'WorldPop Global2'
   } else if (key === 'Census2021') {
     result.title =
       p.population == null
@@ -162,6 +174,7 @@ export function useReferenceLayers(
   const focused = ref(0)
   const enabled = reactive<Record<Key, boolean>>({
     Neighborhoods: false,
+    Population2026: false,
     Census2021: false,
     RailwayStations: false,
     Cycleways: false,
@@ -190,14 +203,16 @@ export function useReferenceLayers(
   watch(
     () => askingPrices.visible,
     (visible) => {
-      if (visible && enabled.Census2021) toggle('Census2021')
+      if (visible)
+        for (const key of populationLayers)
+          if (enabled[key]) toggle(key)
     },
   )
   function update(map: LibreMap, key: Key) {
     for (const id of ids(key)) {
       if (!map.getLayer(id)) continue
       map.setLayoutProperty(id, 'visibility', enabled[key] ? 'visible' : 'none')
-      if (key === 'Census2021')
+      if (isPopulationLayer(key))
         map.setFilter(
           id,
           threshold.value
@@ -214,7 +229,7 @@ export function useReferenceLayers(
   watch([threshold, facility], () => {
     const map = instance.value
     if (map)
-      for (const k of ['Census2021', 'HealthFacilities'] as const)
+      for (const k of [...populationLayers, 'HealthFacilities'] as const)
         update(map, k)
     close()
   })
@@ -277,11 +292,13 @@ export function useReferenceLayers(
             ? (await import('@/data/context/health.json')).default
             : key === 'RailwayStations'
               ? (await import('@/data/context/rail.json')).default
-              : undefined
+              : key === 'Population2026'
+                ? (await import('@/data/context/population2026.json')).default
+                : undefined
       if (instance.value !== map) return
       const color = entries.find((x) => x.key === key)!.color
       const district = key === 'Neighborhoods'
-      const census = key === 'Census2021'
+      const population = isPopulationLayer(key)
       const sourceLayer = district
         ? 'sofiaplan_neighborhoods_tiles'
         : 'sofia_census_2021'
@@ -308,11 +325,12 @@ export function useReferenceLayers(
         : { source: id, 'source-layer': sourceLayer }
       const targets = [id]
       const layer: LayerSpecification =
-        district || census
+        district || population
           ? {
               id,
               ...input,
               type: 'fill',
+              ...(population ? { minzoom: 8 } : {}),
               ...(district
                 ? {
                     filter: [
@@ -323,7 +341,7 @@ export function useReferenceLayers(
                   }
                 : {}),
               paint: {
-                'fill-color': census
+                'fill-color': population
                   ? [
                       'step',
                       ['get', 'population'],
@@ -338,7 +356,7 @@ export function useReferenceLayers(
                       censusRamp[4]!,
                     ]
                   : color,
-                'fill-opacity': census ? 0.57 : 0.11,
+                'fill-opacity': population ? 0.57 : 0.11,
                 'fill-outline-color': color,
               },
             }
@@ -362,7 +380,7 @@ export function useReferenceLayers(
                 },
               }
       const before =
-        district || census
+        district || population
           ? map.getStyle().layers.find((x) => !x.id.startsWith('basemap-'))?.id
           : undefined
       map.addLayer(layer, before)
@@ -410,7 +428,7 @@ export function useReferenceLayers(
         offerHit(
           map,
           e,
-          district ? 10 : census ? 25 : key === 'Cycleways' ? 48 : 89,
+          district ? 10 : population ? 25 : key === 'Cycleways' ? 48 : 89,
           info.title,
           () => {
             close()
@@ -493,7 +511,11 @@ export function useReferenceLayers(
     const map = instance.value
     if (!map) return
     enabled[key] = !enabled[key]
-    if (enabled[key] && key === 'Census2021') askingPrices.visible = false
+    if (enabled[key] && isPopulationLayer(key)) {
+      askingPrices.visible = false
+      for (const other of populationLayers)
+        if (other !== key && enabled[other]) toggle(other)
+    }
     if (active?.key === key) close()
     if (enabled[key]) void load(key, map)
     else update(map, key)

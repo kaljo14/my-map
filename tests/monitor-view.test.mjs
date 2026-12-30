@@ -100,25 +100,21 @@ async function monitorFixture(t, pageFor = cityPage) {
 
 test('monitor routes request the correct market and release listeners on unmount', async (t) => {
   const mount = await monitorFixture(t)
-  for (const [path, view] of [
-    ['/monitor', 'summary'],
-    ['/monitor/activity?market=sale', 'activity'],
-    ['/monitor/analytics?market=sale&houses=all', 'analytics'],
-    ['/monitor/inventory?offer=imot:7', 'inventory'],
-    ['/monitor/watchlist', 'watchlist'],
-    ['/monitor/map', 'inventory'],
-    ['/retail/shops', 'inventory'],
+  for (const [path, view, market] of [
+    ['/monitor', 'summary', 'sale'],
+    ['/monitor/activity?market=sale', 'activity', 'sale'],
+    ['/monitor/analytics?market=sale&houses=all', 'analytics', 'sale'],
+    ['/monitor/inventory?offer=imot:7', 'inventory', 'rental'],
+    ['/monitor/watchlist', 'watchlist', 'sale'],
+    ['/monitor/watchlist?market=rent', 'watchlist', 'rental'],
+    ['/monitor/map', 'inventory', 'sale'],
+    ['/retail/shops', 'inventory', 'rental'],
   ]) {
     const { app, calls } = await mount(path)
     try {
       const primary = calls.find((call) => call.view === view)
       assert.ok(primary, path)
-      assert.equal(
-        primary.path,
-        path.includes('market=sale')
-          ? '/api/sale-offers'
-          : '/api/rental-offers',
-      )
+      assert.equal(primary.path, '/api/' + market + '-offers', path)
       if (view === 'analytics') {
         assert.equal(primary.region, 'oblast')
         assert.equal(primary.part, 'overview')
@@ -151,6 +147,7 @@ test('Listings switches between a filtered list and the neighborhood map in plac
     assert.ok(state.split)
     assert.equal(router.currentRoute.value.path, '/monitor/inventory')
     assert.equal(router.currentRoute.value.query.mode, 'split')
+    assert.equal(totals.path, '/api/sale-offers')
     assert.equal(totals.view, 'viewport')
     assert.equal(totals.cluster, 'neighborhood')
     assert.equal(totals.source, 'imot')
@@ -167,9 +164,15 @@ test('Listings switches between a filtered list and the neighborhood map in plac
     await flush()
     assert.equal(state.split, false)
     assert.deepEqual(router.currentRoute.value.query, {
+      market: 'sale',
       source: 'imot',
       district: 'Лозенец',
     })
+
+    state.chooseMarket('rent')
+    const rental = await loadChanges()
+    assert.equal(router.currentRoute.value.query.market, 'rent')
+    assert.equal(rental.path, '/api/rental-offers')
   } finally {
     app.unmount()
   }

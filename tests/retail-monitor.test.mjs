@@ -45,13 +45,13 @@ test('zero matches, quiet scans, missing values, baselines and no coverage are d
 
 test('commercial filters round-trip a district-only shop in inventory and saved searches', () => {
   const q = { type: 'Shop', min: '50', max_area: '150', max: '2000', vat: 'excluded', district: 'Център' }
-  const state = readMonitor(q, Date.now())
+  const state = readMonitor({ market: 'rent', ...q }, Date.now())
   const offer = { property_type: 'Магазин', neighborhood: 'Център', price_eur: 2000, area_sqm: 150, vat: 'excluded' }
   assert(matches(offer, state.filters))
   assert(!matches({ ...offer, area_sqm: 151 }, state.filters))
   assert(!matches({ ...offer, vat: 'unknown' }, state.filters))
   assert(matches(offer, { ...defaults(), type: 'Shop', location: 'none' }))
-  assert.deepEqual(monitorQuery(state, 'inventory'), q)
+  assert.deepEqual(monitorQuery(state, 'inventory'), { market: 'rent', ...q })
   assert.deepEqual(Object.fromEntries(marketFilters(state.filters)), q)
   const params = new URLSearchParams()
   watchFilters(params, [], [state])
@@ -183,7 +183,7 @@ test('private follow-ups survive reloads and stay separate by user, market and p
   const reloaded = scope.run(() => useFollowUps(market))
   assert.deepEqual(reloaded.queue.value.map(item => item.id), ['imot:7'])
   const state = readMonitor({ offer: 'imot:7' }, Date.now())
-  assert.deepEqual(monitorQuery({ ...state, queue: queue.value }, 'watchlist'), { offer: 'imot:7' })
+  assert.deepEqual(monitorQuery({ ...state, queue: queue.value }, 'watchlist'), { market: 'rent', offer: 'imot:7' })
   globalThis.localStorage.setItem = () => { throw Error('Storage disabled') }
   finish('imot:7')
   assert.equal(failed.value, true)

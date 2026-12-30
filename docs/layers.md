@@ -20,6 +20,7 @@ The contract lives in [layerCatalog.ts](../src/composables/layerCatalog.ts) and 
 | AskingPrices | The latest successful complete collector scan per portal, with a one-hour publication allowance. Rental weekends use the previous weekday. | Every scan |
 | TransitStops, SurfaceLines | [Sofia Traffic GTFS](https://gtfs.sofiatraffic.bg/api/v1/static), dated by active trips in Europe/Sofia. | Daily and after a service change |
 | Neighborhoods | [SofiaPlan 297](https://api.sofiaplan.bg/datasets/297), 2019. The 305 named polygons include repeated names. Five placeholders are excluded. Only reviewed name matches link to listings. | Quarterly |
+| Population2026 | [WorldPop Global2 R2025A v1](https://hub.worldpop.org/doi/10.5258/SOTON/WP00839), Bulgaria 2026 modeled residential population. The Sofia crop includes 1,615 cells. The source raster was aggregated onto the same equal-area 1 km² grid as the census. [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). | Quarterly and on new releases |
 | Census2021 | [Eurostat GISCO 2021 grid, V3](https://ec.europa.eu/eurostat/web/gisco/geodata/population-distribution/population-grids), 2,002 cells in the Sofia crop, 1 km² each. © European Union 2026. Reprojected from EPSG 3035 with selected age groups. Statistical protection can affect sums. | Quarterly and on new releases |
 | RailwayStations | [SofiaPlan 602](https://api.sofiaplan.bg/datasets/602), locations from 2021. 25 of 28 match calls in [BDZ](https://razpisanie.bdz.bg/bg) timetables for 24 December 2026. Sample trains 50111, 10267, 20111, 13203, 10200 and 30111. Recheck the travel date. | Monthly or on a timetable change |
 | Cycleways | 678 separately mapped cycleway segments. Length is for the selected segment. Includes neither a complete bike routing graph nor a municipal works schedule. | Monthly |
@@ -39,6 +40,8 @@ npm test
 npm run build
 ```
 
+To regenerate the 2026 estimate, use Python with rasterio 1.5.2 and pyproj 3.8.0. Pass the original [WorldPop Bulgaria 2026 raster](https://data.worldpop.org/GIS/Population/Global_2015_2030/R2025A/2026/BGR/v1/100m/constrained/bgr_pop_2026_CN_100m_R2025A_v1.tif) to `python3 scripts/population2026.py`. The script verifies the input digest, uses the census layer's Sofia bounds, and omits cells with no modeled coverage.
+
 Set SOFIA_SURFACE_JSON to the decoded 24 December 2026 API fixture for the optional full-feed test. After upgrading GeoPulse and Martin, use the local stack check to verify both the new and withdrawn endpoints. Keep local/martin.yaml aligned with the Martin ConfigMap.
 
 Before release, test the following links with the app's normal authentication in both languages and both styles.
@@ -47,6 +50,7 @@ Before release, test the following links with the app's normal authentication in
 * /map?layers=AskingPrices&pricing=rent&kind=1-bedroom%20apartment&terms=unknown&metric=median
 * /map?layers=TransitStops,SurfaceLines&market=off
 * /map?layers=Neighborhoods,Census2021&residents=1000&lat=42.696&lng=23.321&zoom=14
+* /map?layers=Population2026&residents=5000&lat=42.696&lng=23.321&zoom=14
 * /map?layers=HealthFacilities,OsmPois&facility=pharmacy&poi=health&zoom=15
 
 Confirm a single popup, working alternatives and visible close controls on a phone. Try zero matches, a failed request and Retry. Search and clear the layers, reload a shared link, switch styles and verify that no retired control returns.

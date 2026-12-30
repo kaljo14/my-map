@@ -67,20 +67,20 @@ function features(locale: 'en' | 'bg'): FeaturesTranslations {
         hue: 25,
         title: text('Asking prices by neighborhood', 'Офертни цени по квартали'),
         description: text(
-          'Compare advertised prices for the same property type and VAT terms. Final contract prices may differ.',
-          'Сравнете обявените цени за един и същ вид имот при еднакви условия за ДДС. Договорените цени може да са различни.',
+          'Compare asking prices across all property types or filter by type and VAT terms. Final contract prices may differ.',
+          'Сравнете офертните цени за всички видове имоти или филтрирайте по вид и условия за ДДС. Договорените цени може да са различни.',
         ),
         tags: [
-          tag('key', 'Rent', 'Наем'),
           tag('home', 'Sale', 'Продажба'),
+          tag('key', 'Rent', 'Наем'),
           tag('square_foot', 'Per m²', 'На м²'),
         ],
         capabilities: [
           {
             icon: 'payments',
-            title: text('Monthly rent or sale price', 'Месечен наем или продажна цена'),
-            desc: text('Choose €/m²/month for rent or €/m² for sales. The map has separate filters from the listings.',
-              'Вижте наемите в €/м²/месец или продажните цени в €/м². Филтрите на този слой са отделни от тези за обявите.'),
+            title: text('Sale price or monthly rent', 'Продажна цена или месечен наем'),
+            desc: text('View sale prices in €/m² or rents in €/m²/month. The map has separate filters from the listings.',
+              'Вижте продажните цени в €/м² или наемите в €/м²/месец. Филтрите на този слой са отделни от тези за обявите.'),
           },
           {
             icon: 'bar_chart',
