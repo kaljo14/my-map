@@ -24,6 +24,7 @@
 <script setup lang="ts">
 import { tr } from '@/language'
 import { businessLabel } from '@/composables/businessEvidence'
+import { details } from '@/composables/intelligence'
 import { computed, provide, ref, shallowReactive } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { layerIndex, type LayerEntry } from './layerIndex'
@@ -44,8 +45,14 @@ const entries = computed<LayerEntry[]>(() => [
   })),
   ...rows,
 ])
+const footfallSearch = [
+  ...details.StreetFootfall.title,
+  'streets', 'street traffic', 'foot traffic', 'footfall',
+  'улица', 'пешеходен трафик', 'пешеходци',
+].join(' ').toLocaleLowerCase()
 const matches = computed(() => entries.value.filter(item =>
-  (item.label + ' ' + item.group).toLocaleLowerCase().includes(term.value)))
+  (item.label + ' ' + item.group).toLocaleLowerCase().includes(term.value) ||
+  (details.StreetFootfall.title.includes(item.label) && footfallSearch.includes(term.value))))
 const active = computed(() => entries.value.filter(item => item.active))
 function clear() {
   for (const item of active.value) {

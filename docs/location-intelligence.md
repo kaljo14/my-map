@@ -10,7 +10,7 @@ Search by layer name, or use the three groups below. Switches, filters and the v
 
 | Group | Map layers | What to check |
 | --- | --- | --- |
-| Retail and destinations | Destination footprints, businesses to verify, modelled residents | Keep an anchor building separate from its tenants. A 100 m population estimate is a model of residents in 2021. |
+| Retail and destinations | [Pedestrian traffic by street](street-footfall.md), destination footprints, businesses to verify, modelled residents | Keep an anchor building separate from its tenants. A 100 m population estimate is a model of residents in 2021. |
 | Street access and services | Crossings, building entrances, school distance, healthcare drive time, EV charging distance, road collisions | Check the actual side of the street, public access and route conditions. The service grids offer nearest or mean distance or time to several facilities. |
 | Land and environment | Park entrances, tree cover, summer surface heat, urban land use, historical heritage zones | Compare the site with nearby streets. Confirm current access, protected status and planning decisions directly. |
 | City and access | Population 2021 · census | Choose counts or shares of residents aged 0–14, 15–64 or 65+. The threshold always filters total residents. |
@@ -18,6 +18,7 @@ Search by layer name, or use the three groups below. Switches, filters and the v
 
 ## Example views on the local map
 
+* [Estimated pedestrian activity on Vitosha Boulevard](http://127.0.0.1:8888/business?market=rent&panel=layers&layers=StreetFootfall&lat=42.692313&lng=23.320037&zoom=15.7)
 * [School footprints and modelled primary school distance](http://127.0.0.1:8888/business?panel=layers&market=rent&layers=Destinations,PrimarySchools&geometry=areas&destination=school&lat=42.696&lng=23.321&zoom=13.7)
 * [Scheduled service at 08:00 and residents aged 65+](http://127.0.0.1:8888/business?panel=layers&market=rent&layers=TransitStops,Census2021&hour=8&age=seniorPct&lat=42.696&lng=23.321&zoom=14)
 * [Summer heat and historical park entrances](http://127.0.0.1:8888/business?panel=layers&market=rent&layers=SurfaceHeat,ParkGates&lat=42.696&lng=23.321&zoom=14)

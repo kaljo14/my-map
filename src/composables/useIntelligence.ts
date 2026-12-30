@@ -1,11 +1,21 @@
 import { businessSelector } from '@/businessSelector'
-import { onScopeDispose, reactive, ref, watch, type ShallowRef } from 'vue'
+import {
+  nextTick,
+  onScopeDispose,
+  reactive,
+  ref,
+  shallowRef,
+  watch,
+  type ShallowRef,
+} from 'vue'
 import {
   addProtocol,
   removeProtocol,
+  Marker,
   Popup,
   type Map as LibreMap,
   type MapMouseEvent,
+  type MapGeoJSONFeature,
   type Subscription,
 } from 'maplibre-gl'
 import { lang } from '@/language'
@@ -14,6 +24,14 @@ import { askingPrices } from './askingPrices'
 import { populationLayers, reviewDue } from './layerCatalog'
 import type { useReferenceLayers } from './useReferenceLayers'
 import { offerHit } from './mapHits'
+import {
+  streetSection,
+  type StreetSection,
+  footfallSource,
+  nearestStreet,
+  streetFilter,
+  streetStyle,
+} from './streetFootfall'
 import {
   details,
   filters,
@@ -58,23 +76,41 @@ export function useIntelligence(
   const rendered = new Map<IntelKey, string[]>()
   let surface:
     { key: GridKey; values: Uint16Array; protocol: string } | undefined
+  const streetCard = shallowRef<{ target: HTMLElement; point: StreetSection }>()
+  const referenceStreet = shallowRef<StreetSection>()
+  watch(referenceStreet, (point, _, cleanup) => {
+    const map = instance.value
+    if (!point || !map || !businessSelector) return
+    const element = document.createElement('span')
+    element.className = 'street-reference'
+    element.textContent = 'A'
+    element.setAttribute('aria-hidden', 'true')
+    const marker = new Marker({ element }).setLngLat(point.center).addTo(map)
+    cleanup(() => marker.remove())
+  })
+  function compare(point?: StreetSection) {
+    referenceStreet.value = point
+    close()
+  }
   let popup: Popup | undefined
   function close() {
     popup?.remove()
     popup = undefined
+    streetCard.value = undefined
   }
-  function show(
+  async function show(
     map: LibreMap,
     event: MapMouseEvent,
     key: IntelKey,
     title: string,
     lines: string[],
     href: string,
+    street?: MapGeoJSONFeature,
   ) {
     close()
     const def = details[key]
     const root = document.createElement('article')
-    root.className = 'context-card'
+    root.className = street ? 'context-card street-card' : 'context-card'
     const add = (tag: string, message: string) => {
       const el = document.createElement(tag)
       el.textContent = message
@@ -89,34 +125,77 @@ export function useIntelligence(
           : ''),
     )
     add('strong', title)
-    for (const line of lines) add('div', line)
-    add('div', say(def.note, lang.value))
+    if (street) {
+      const target = document.createElement('div')
+      root.append(target)
+      streetCard.value = {
+        target,
+        point: streetSection(street, event.lngLat.toArray()),
+      }
+      // Measure after Vue mounts the bilingual evidence card in the popup.
+      await nextTick()
+      if (streetCard.value?.target !== target || instance.value !== map) return
+    } else {
+      for (const line of lines) add('div', line)
+      add('div', say(def.note, lang.value))
+    }
     if (reviewDue(def.review))
       add('div', bg ? 'Необходима е нова проверка' : 'Source review overdue')
     const a = document.createElement('a')
     a.href = href
     a.rel = 'noopener noreferrer'
     a.target = '_blank'
-    a.textContent = def.source + ' ↗'
+    a.textContent =
+      (street
+        ? bg
+          ? 'Метод и източници'
+          : 'Method and sources'
+        : def.source) + ' ↗'
     root.append(a)
     commercialSearch.append(root, event.lngLat)
     const mobile = matchMedia('(max-width: 767px), (pointer: coarse)').matches
     const canvas = map.getContainer()
     const dock = canvas.closest('.content-wrapper')?.querySelector('.dock.open')
+    // A tall card near the centre can overflow both vertical anchors.
+    // Prefer a free side on desktop and leave room for expanded details.
+    const inset = !mobile && dock ? dock.clientWidth + 20 : 0
+    const { x, y } = event.point
+    let anchor: 'bottom' | 'left' | 'right' | undefined
+    if (mobile) anchor = 'bottom'
+    else if (street) {
+      const room = Math.min(y, canvas.clientHeight - y)
+      if (room >= Math.min(280, 0.27 * window.innerHeight + 50)) {
+        if (canvas.clientWidth - x >= 370) anchor = 'left'
+        else if (x - inset >= 370) anchor = 'right'
+      }
+      if (!anchor) {
+        const height = Math.max(y, canvas.clientHeight - y) - 90
+        root.style.setProperty(
+          '--available-height',
+          Math.max(130, height) + 'px',
+        )
+      }
+    }
     popup = new Popup({
       className: 'context-popup',
-      maxWidth: 'min(300px, 84vw)',
+      maxWidth: street ? 'min(342px, 90vw)' : 'min(300px, 84vw)',
       offset: 8,
-      anchor: mobile ? 'bottom' : undefined,
+      anchor,
       padding: {
         top: mobile ? 70 : 38,
         bottom: mobile ? 90 : 36,
-        left: !mobile && dock ? dock.clientWidth + 20 : 0,
+        left: inset,
       },
     })
       .setLngLat(event.lngLat)
       .setDOMContent(root)
       .addTo(map)
+    if (street) {
+      const active = popup
+      popup.once('close', () => {
+        if (popup === active) streetCard.value = undefined
+      })
+    }
     if (mobile) {
       focused.value++
       const offset = Math.min(
@@ -172,7 +251,10 @@ export function useIntelligence(
           show(map, e, key, title, lines, details[key].url),
         )
       } else {
-        const features = map.queryRenderedFeatures(e.point, { layers })
+        const features =
+          key === 'StreetFootfall'
+            ? nearestStreet(map, e, layers)
+            : map.queryRenderedFeatures(e.point, { layers })
         const seen = new Set<string>()
         for (const feature of features) {
           const p = feature.properties
@@ -194,13 +276,22 @@ export function useIntelligence(
                   ? 88
                   : 50
           offerHit(map, e, priority, title, () =>
-            show(map, e, key, title, lines, href),
+            show(
+              map,
+              e,
+              key,
+              title,
+              lines,
+              href,
+              key === 'StreetFootfall' ? feature : undefined,
+            ),
           )
         }
       }
     }
   }
   function clear(key: IntelKey, map: LibreMap | null) {
+    if (key === 'StreetFootfall') referenceStreet.value = undefined
     requests.get(key)?.abort()
     requests.delete(key)
     pending.delete(key)
@@ -233,7 +324,7 @@ export function useIntelligence(
         (isGrid(key) ? '.bin' : '.json')
       const url = '/intelligence/' + file + '?v=20261230'
       let data: unknown = cached
-      if (!cached) {
+      if (!cached && key !== 'StreetFootfall') {
         const res = await fetch(url, {
           signal: AbortSignal.any([request.signal, AbortSignal.timeout(20000)]),
         })
@@ -245,7 +336,12 @@ export function useIntelligence(
       if (request.signal.aborted || instance.value !== map) return
       const id = sourceId(key)
       const before = map.getStyle().layers.find((layer) => {
-        if (layer.id.startsWith('basemap-')) return false
+        if (layer.id.startsWith('basemap-'))
+          return (
+            key === 'StreetFootfall' &&
+            layer.type === 'symbol' &&
+            layer['source-layer'] === 'transportation_name'
+          )
         // Keep thematic shading below polygons, regardless of fetch order.
         if (
           !isShaded(key) &&
@@ -300,12 +396,16 @@ export function useIntelligence(
           before,
         )
       } else {
-        const source = asFeatures(key, data)
-        const osm = ['Destinations', 'Crossings', 'Entrances'].includes(key)
-        const attribution = osm
-          ? '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>'
-          : def.source
-        map.addSource(id, { type: 'geojson', data: source, attribution })
+        if (key === 'StreetFootfall') {
+          map.addSource(id, footfallSource(window.location.origin))
+        } else {
+          const source = asFeatures(key, data)
+          const osm = ['Destinations', 'Crossings', 'Entrances'].includes(key)
+          const attribution = osm
+            ? '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>'
+            : def.source
+          map.addSource(id, { type: 'geojson', data: source, attribution })
+        }
         const definitions = featureLayers(key, options)
         rendered.set(
           key,
@@ -382,6 +482,32 @@ export function useIntelligence(
       }
     },
   )
+  watch(
+    () => options.byPlaces,
+    (byPlaces) => {
+      const map = instance.value
+      const id = sourceId('StreetFootfall')
+      if (!map || !enabled.has('StreetFootfall') || !map.getLayer(id)) return
+      const { order, color, width } = streetStyle(byPlaces)
+      map.setLayoutProperty(id, 'line-sort-key', order)
+      map.setPaintProperty(id, 'line-color', color)
+      map.setPaintProperty(id, 'line-width', width)
+    },
+  )
+  watch(
+    [() => options.footfall, () => options.minPlaces],
+    ([min, minPlaces]) => {
+      const map = instance.value
+      if (!map || !enabled.has('StreetFootfall')) return
+      close()
+      for (const id of rendered.get('StreetFootfall') ?? [])
+        if (map.getLayer(id))
+          map.setFilter(
+            id,
+            streetFilter(min, id.endsWith('-unknown'), minPlaces),
+          )
+    },
+  )
   watch(lang, close)
   watch(
     instance,
@@ -420,6 +546,9 @@ export function useIntelligence(
     errors,
     options,
     focused,
+    streetCard,
+    referenceStreet,
+    compare,
     toggle,
     retry: load,
   }

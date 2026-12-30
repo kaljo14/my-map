@@ -1,0 +1,620 @@
+{
+  "period": "June 2024, 08:00 to 20:00 Europe/Sofia, ten-minute clock bins",
+  "scope": "Clustered local counters. Reused counters make pairs dependent. This does not measure citywide accuracy or hourly traffic.",
+  "comparison": "Distinct segments, non-tied observed totals on each pair's shared bins. Model ties get half credit in the common comparison and are excluded from the gap breakdown.",
+  "criteria": "Nearest segment within 20 m with nonzero score, at least 60% of 2160 daytime bins. Weekday and weekend checks keep the same cohort.",
+  "conservative_rule": "App comparison. Require risk zero, neither street a major road, score gap at least 20, strictly separate sensitivity ranges and agreement with the 200 m place count. Null for older tiles.",
+  "all_counters": 36,
+  "ambiguous_counter_bins_dropped": 6,
+  "primary": {
+    "drop_one_counter": {
+      "runs": 27,
+      "agreement_min_max": {
+        "score": [
+          0.6099,
+          0.6584
+        ],
+        "places": [
+          0.6269,
+          0.6817
+        ],
+        "routes": [
+          0.5789,
+          0.6242
+        ],
+        "residents": [
+          0.5743,
+          0.6351
+        ],
+        "stops": [
+          0.5015,
+          0.5606
+        ],
+        "poi_count": [
+          0.6382,
+          0.6941
+        ],
+        "poi_count_50m": [
+          0.4814,
+          0.5419
+        ]
+      },
+      "score_beats_200m_count": 0,
+      "score_ties_200m_count": 0
+    },
+    "counters": 27,
+    "segments": 24,
+    "competing_line_within_2m_of_nearest": 16,
+    "shared_slots_min_median_max": [
+      1095.0,
+      1468.5,
+      1917.0
+    ],
+    "all_methods_same_pairs": {
+      "score": {
+        "correct": 218,
+        "predicted_ties": 4,
+        "pairs": 348,
+        "agreement": 0.6322
+      },
+      "places": {
+        "correct": 223,
+        "predicted_ties": 5,
+        "pairs": 348,
+        "agreement": 0.648
+      },
+      "routes": {
+        "correct": 207,
+        "predicted_ties": 4,
+        "pairs": 348,
+        "agreement": 0.6006
+      },
+      "residents": {
+        "correct": 204,
+        "predicted_ties": 9,
+        "pairs": 348,
+        "agreement": 0.5991
+      },
+      "stops": {
+        "correct": 175,
+        "predicted_ties": 18,
+        "pairs": 348,
+        "agreement": 0.5287
+      },
+      "poi_count": {
+        "correct": 229,
+        "predicted_ties": 1,
+        "pairs": 348,
+        "agreement": 0.6595
+      },
+      "poi_count_50m": {
+        "correct": 153,
+        "predicted_ties": 50,
+        "pairs": 348,
+        "agreement": 0.5115
+      }
+    },
+    "model_different_scores": {
+      "correct": 218,
+      "predicted_ties": 0,
+      "pairs": 344,
+      "agreement": 0.6337
+    },
+    "model_gap_1_to_19": {
+      "correct": 119,
+      "predicted_ties": 0,
+      "pairs": 213,
+      "agreement": 0.5587
+    },
+    "model_gap_20_plus": {
+      "correct": 99,
+      "predicted_ties": 0,
+      "pairs": 131,
+      "agreement": 0.7557
+    },
+    "raw_poi_same_gap_20_plus_pairs": {
+      "correct": 102,
+      "predicted_ties": 0,
+      "pairs": 131,
+      "agreement": 0.7786
+    },
+    "conservative": {
+      "no_flag_counters": 23,
+      "abstentions": 311,
+      "distinct_counters_in_decisions": 18,
+      "max_decisions_using_one_counter": 12,
+      "model": {
+        "correct": 25,
+        "predicted_ties": 0,
+        "pairs": 37,
+        "agreement": 0.6757
+      },
+      "raw_poi_same_pairs": {
+        "correct": 25,
+        "predicted_ties": 0,
+        "pairs": 37,
+        "agreement": 0.6757
+      }
+    }
+  },
+  "within_10m": {
+    "counters": 17,
+    "segments": 16,
+    "competing_line_within_2m_of_nearest": 12,
+    "shared_slots_min_median_max": [
+      1095.0,
+      1411.0,
+      1813.0
+    ],
+    "all_methods_same_pairs": {
+      "score": {
+        "correct": 95,
+        "predicted_ties": 2,
+        "pairs": 135,
+        "agreement": 0.7111
+      },
+      "places": {
+        "correct": 97,
+        "predicted_ties": 3,
+        "pairs": 135,
+        "agreement": 0.7296
+      },
+      "routes": {
+        "correct": 95,
+        "predicted_ties": 2,
+        "pairs": 135,
+        "agreement": 0.7111
+      },
+      "residents": {
+        "correct": 96,
+        "predicted_ties": 4,
+        "pairs": 135,
+        "agreement": 0.7259
+      },
+      "stops": {
+        "correct": 48,
+        "predicted_ties": 15,
+        "pairs": 135,
+        "agreement": 0.4111
+      },
+      "poi_count": {
+        "correct": 99,
+        "predicted_ties": 1,
+        "pairs": 135,
+        "agreement": 0.737
+      },
+      "poi_count_50m": {
+        "correct": 68,
+        "predicted_ties": 14,
+        "pairs": 135,
+        "agreement": 0.5556
+      }
+    },
+    "model_different_scores": {
+      "correct": 95,
+      "predicted_ties": 0,
+      "pairs": 133,
+      "agreement": 0.7143
+    },
+    "model_gap_1_to_19": {
+      "correct": 58,
+      "predicted_ties": 0,
+      "pairs": 86,
+      "agreement": 0.6744
+    },
+    "model_gap_20_plus": {
+      "correct": 37,
+      "predicted_ties": 0,
+      "pairs": 47,
+      "agreement": 0.7872
+    },
+    "raw_poi_same_gap_20_plus_pairs": {
+      "correct": 37,
+      "predicted_ties": 0,
+      "pairs": 47,
+      "agreement": 0.7872
+    },
+    "conservative": {
+      "no_flag_counters": 15,
+      "abstentions": 112,
+      "distinct_counters_in_decisions": 14,
+      "max_decisions_using_one_counter": 9,
+      "model": {
+        "correct": 16,
+        "predicted_ties": 0,
+        "pairs": 23,
+        "agreement": 0.6957
+      },
+      "raw_poi_same_pairs": {
+        "correct": 16,
+        "predicted_ties": 0,
+        "pairs": 23,
+        "agreement": 0.6957
+      }
+    }
+  },
+  "closest_per_segment": {
+    "counters": 24,
+    "segments": 24,
+    "competing_line_within_2m_of_nearest": 16,
+    "shared_slots_min_median_max": [
+      1095.0,
+      1440.0,
+      1893.0
+    ],
+    "all_methods_same_pairs": {
+      "score": {
+        "correct": 170,
+        "predicted_ties": 4,
+        "pairs": 276,
+        "agreement": 0.6232
+      },
+      "places": {
+        "correct": 170,
+        "predicted_ties": 5,
+        "pairs": 276,
+        "agreement": 0.625
+      },
+      "routes": {
+        "correct": 161,
+        "predicted_ties": 3,
+        "pairs": 276,
+        "agreement": 0.5888
+      },
+      "residents": {
+        "correct": 159,
+        "predicted_ties": 7,
+        "pairs": 276,
+        "agreement": 0.5888
+      },
+      "stops": {
+        "correct": 136,
+        "predicted_ties": 14,
+        "pairs": 276,
+        "agreement": 0.5181
+      },
+      "poi_count": {
+        "correct": 180,
+        "predicted_ties": 1,
+        "pairs": 276,
+        "agreement": 0.654
+      },
+      "poi_count_50m": {
+        "correct": 119,
+        "predicted_ties": 35,
+        "pairs": 276,
+        "agreement": 0.4946
+      }
+    },
+    "model_different_scores": {
+      "correct": 170,
+      "predicted_ties": 0,
+      "pairs": 272,
+      "agreement": 0.625
+    },
+    "model_gap_1_to_19": {
+      "correct": 110,
+      "predicted_ties": 0,
+      "pairs": 192,
+      "agreement": 0.5729
+    },
+    "model_gap_20_plus": {
+      "correct": 60,
+      "predicted_ties": 0,
+      "pairs": 80,
+      "agreement": 0.75
+    },
+    "raw_poi_same_gap_20_plus_pairs": {
+      "correct": 63,
+      "predicted_ties": 0,
+      "pairs": 80,
+      "agreement": 0.7875
+    },
+    "conservative": {
+      "no_flag_counters": 21,
+      "abstentions": 256,
+      "distinct_counters_in_decisions": 16,
+      "max_decisions_using_one_counter": 11,
+      "model": {
+        "correct": 16,
+        "predicted_ties": 0,
+        "pairs": 20,
+        "agreement": 0.8
+      },
+      "raw_poi_same_pairs": {
+        "correct": 16,
+        "predicted_ties": 0,
+        "pairs": 20,
+        "agreement": 0.8
+      }
+    }
+  },
+  "clear_nearest_by_2m": {
+    "counters": 11,
+    "segments": 9,
+    "competing_line_within_2m_of_nearest": 0,
+    "shared_slots_min_median_max": [
+      1117.0,
+      1630.0,
+      1909.0
+    ],
+    "all_methods_same_pairs": {
+      "score": {
+        "correct": 37,
+        "predicted_ties": 0,
+        "pairs": 53,
+        "agreement": 0.6981
+      },
+      "places": {
+        "correct": 37,
+        "predicted_ties": 0,
+        "pairs": 53,
+        "agreement": 0.6981
+      },
+      "routes": {
+        "correct": 33,
+        "predicted_ties": 0,
+        "pairs": 53,
+        "agreement": 0.6226
+      },
+      "residents": {
+        "correct": 32,
+        "predicted_ties": 0,
+        "pairs": 53,
+        "agreement": 0.6038
+      },
+      "stops": {
+        "correct": 35,
+        "predicted_ties": 2,
+        "pairs": 53,
+        "agreement": 0.6792
+      },
+      "poi_count": {
+        "correct": 37,
+        "predicted_ties": 0,
+        "pairs": 53,
+        "agreement": 0.6981
+      },
+      "poi_count_50m": {
+        "correct": 20,
+        "predicted_ties": 10,
+        "pairs": 53,
+        "agreement": 0.4717
+      }
+    },
+    "model_different_scores": {
+      "correct": 37,
+      "predicted_ties": 0,
+      "pairs": 53,
+      "agreement": 0.6981
+    },
+    "model_gap_1_to_19": {
+      "correct": 12,
+      "predicted_ties": 0,
+      "pairs": 20,
+      "agreement": 0.6
+    },
+    "model_gap_20_plus": {
+      "correct": 25,
+      "predicted_ties": 0,
+      "pairs": 33,
+      "agreement": 0.7576
+    },
+    "raw_poi_same_gap_20_plus_pairs": {
+      "correct": 25,
+      "predicted_ties": 0,
+      "pairs": 33,
+      "agreement": 0.7576
+    },
+    "conservative": {
+      "no_flag_counters": 10,
+      "abstentions": 42,
+      "distinct_counters_in_decisions": 7,
+      "max_decisions_using_one_counter": 4,
+      "model": {
+        "correct": 7,
+        "predicted_ties": 0,
+        "pairs": 11,
+        "agreement": 0.6364
+      },
+      "raw_poi_same_pairs": {
+        "correct": 7,
+        "predicted_ties": 0,
+        "pairs": 11,
+        "agreement": 0.6364
+      }
+    }
+  },
+  "weekdays": {
+    "counters": 27,
+    "segments": 24,
+    "competing_line_within_2m_of_nearest": 16,
+    "shared_slots_min_median_max": [
+      712.0,
+      967.0,
+      1271.0
+    ],
+    "all_methods_same_pairs": {
+      "score": {
+        "correct": 221,
+        "predicted_ties": 4,
+        "pairs": 348,
+        "agreement": 0.6408
+      },
+      "places": {
+        "correct": 222,
+        "predicted_ties": 5,
+        "pairs": 348,
+        "agreement": 0.6451
+      },
+      "routes": {
+        "correct": 211,
+        "predicted_ties": 4,
+        "pairs": 348,
+        "agreement": 0.6121
+      },
+      "residents": {
+        "correct": 208,
+        "predicted_ties": 9,
+        "pairs": 348,
+        "agreement": 0.6106
+      },
+      "stops": {
+        "correct": 175,
+        "predicted_ties": 18,
+        "pairs": 348,
+        "agreement": 0.5287
+      },
+      "poi_count": {
+        "correct": 233,
+        "predicted_ties": 1,
+        "pairs": 348,
+        "agreement": 0.671
+      },
+      "poi_count_50m": {
+        "correct": 153,
+        "predicted_ties": 50,
+        "pairs": 348,
+        "agreement": 0.5115
+      }
+    },
+    "model_different_scores": {
+      "correct": 221,
+      "predicted_ties": 0,
+      "pairs": 344,
+      "agreement": 0.6424
+    },
+    "model_gap_1_to_19": {
+      "correct": 123,
+      "predicted_ties": 0,
+      "pairs": 213,
+      "agreement": 0.5775
+    },
+    "model_gap_20_plus": {
+      "correct": 98,
+      "predicted_ties": 0,
+      "pairs": 131,
+      "agreement": 0.7481
+    },
+    "raw_poi_same_gap_20_plus_pairs": {
+      "correct": 101,
+      "predicted_ties": 0,
+      "pairs": 131,
+      "agreement": 0.771
+    },
+    "conservative": {
+      "no_flag_counters": 23,
+      "abstentions": 311,
+      "distinct_counters_in_decisions": 18,
+      "max_decisions_using_one_counter": 12,
+      "model": {
+        "correct": 25,
+        "predicted_ties": 0,
+        "pairs": 37,
+        "agreement": 0.6757
+      },
+      "raw_poi_same_pairs": {
+        "correct": 25,
+        "predicted_ties": 0,
+        "pairs": 37,
+        "agreement": 0.6757
+      }
+    }
+  },
+  "weekends": {
+    "counters": 27,
+    "segments": 24,
+    "competing_line_within_2m_of_nearest": 16,
+    "shared_slots_min_median_max": [
+      330.0,
+      513.0,
+      647.0
+    ],
+    "all_methods_same_pairs": {
+      "score": {
+        "correct": 209,
+        "predicted_ties": 4,
+        "pairs": 347,
+        "agreement": 0.6081
+      },
+      "places": {
+        "correct": 217,
+        "predicted_ties": 5,
+        "pairs": 347,
+        "agreement": 0.6326
+      },
+      "routes": {
+        "correct": 203,
+        "predicted_ties": 4,
+        "pairs": 347,
+        "agreement": 0.5908
+      },
+      "residents": {
+        "correct": 195,
+        "predicted_ties": 9,
+        "pairs": 347,
+        "agreement": 0.5749
+      },
+      "stops": {
+        "correct": 173,
+        "predicted_ties": 18,
+        "pairs": 347,
+        "agreement": 0.5245
+      },
+      "poi_count": {
+        "correct": 219,
+        "predicted_ties": 1,
+        "pairs": 347,
+        "agreement": 0.6326
+      },
+      "poi_count_50m": {
+        "correct": 150,
+        "predicted_ties": 50,
+        "pairs": 347,
+        "agreement": 0.5043
+      }
+    },
+    "model_different_scores": {
+      "correct": 209,
+      "predicted_ties": 0,
+      "pairs": 343,
+      "agreement": 0.6093
+    },
+    "model_gap_1_to_19": {
+      "correct": 110,
+      "predicted_ties": 0,
+      "pairs": 212,
+      "agreement": 0.5189
+    },
+    "model_gap_20_plus": {
+      "correct": 99,
+      "predicted_ties": 0,
+      "pairs": 131,
+      "agreement": 0.7557
+    },
+    "raw_poi_same_gap_20_plus_pairs": {
+      "correct": 100,
+      "predicted_ties": 0,
+      "pairs": 131,
+      "agreement": 0.7634
+    },
+    "conservative": {
+      "no_flag_counters": 23,
+      "abstentions": 310,
+      "distinct_counters_in_decisions": 18,
+      "max_decisions_using_one_counter": 12,
+      "model": {
+        "correct": 23,
+        "predicted_ties": 0,
+        "pairs": 37,
+        "agreement": 0.6216
+      },
+      "raw_poi_same_pairs": {
+        "correct": 23,
+        "predicted_ties": 0,
+        "pairs": 37,
+        "agreement": 0.6216
+      }
+    }
+  }
+}

@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { lang } from '@/language'
+import { businessSelector } from '@/businessSelector'
+import { footfallBands, placeBands } from '@/composables/streetFootfall'
+import { details, say } from '@/composables/intelligence'
 import { useLayerStore } from '@/stores/layerStore'
 import { alternatives, closeCards } from '@/composables/mapHits'
 import { retiredNotice } from '@/composables/layerCatalog'
@@ -14,6 +17,12 @@ function prices() {
   )
 }
 const store = useLayerStore()
+const intelligence = store.intelligence
+function streets() {
+  if (!store.intelligence.enabled.has('StreetFootfall'))
+    store.intelligence.toggle('StreetFootfall')
+  retiredNotice.value = []
+}
 function census() {
   if (!store.reference.enabled.Census2021) store.reference.toggle('Census2021')
   retiredNotice.value = []
@@ -34,6 +43,22 @@ function select(open: () => void) {
         }}
         · {{ retiredNotice.length }}</span
       >
+      <button
+        v-if="
+          businessSelector &&
+          retiredNotice.some((k) =>
+            [
+              'UltimateFootTraffic',
+              'FootTraffic',
+              'PedestrianNetwork',
+              'PedestrianSegmented',
+            ].includes(k),
+          )
+        "
+        @click="streets"
+      >
+        {{ lang === 'bg' ? 'Пешеходен поток' : 'Show pedestrian traffic' }}
+      </button>
       <button v-if="retiredNotice.includes('PropertyPrices')" @click="prices">
         {{ lang === 'bg' ? 'Виж офертни цени' : 'Show asking prices' }}
       </button>
@@ -50,6 +75,83 @@ function select(open: () => void) {
       <button
         :aria-label="lang === 'bg' ? 'Затвори' : 'Dismiss'"
         @click="retiredNotice = []"
+      >
+        ×
+      </button>
+    </div>
+    <div
+      v-if="
+        businessSelector &&
+        !intelligence.referenceStreet &&
+        !intelligence.streetCard &&
+        store.intelligence.enabled.has('StreetFootfall') &&
+        !store.intelligence.errors.has('StreetFootfall') &&
+        store.reference.zoom >= details.StreetFootfall.zoom &&
+        !alternatives.length &&
+        !retiredNotice.length
+      "
+      class="street-key"
+    >
+      <template v-if="intelligence.options.byPlaces">
+        <span>{{ lang === 'bg' ? 'Обекти до 200 м' : 'Places in 200 m' }}</span>
+        <i
+          v-for="band in placeBands"
+          :key="band.min"
+          :aria-label="band.range"
+          :class="{ muted: band.min < intelligence.options.minPlaces }"
+          :style="{ background: band.color }"
+        ></i>
+        <span>100+</span>
+      </template>
+      <template v-else>
+        <span>{{
+          lang === 'bg' ? 'Пешеходен поток' : 'Est. foot traffic'
+        }}</span>
+        <i
+          v-for="band in footfallBands"
+          :key="band.min"
+          :aria-label="say(band.title, lang)"
+          :class="{ muted: band.min < store.intelligence.options.footfall }"
+          :style="{ background: band.color }"
+        ></i>
+        <span>{{ lang === 'bg' ? 'Силен' : 'Busy' }}</span>
+      </template>
+    </div>
+    <div
+      v-if="
+        businessSelector &&
+        intelligence.referenceStreet &&
+        !intelligence.streetCard &&
+        !alternatives.length &&
+        !retiredNotice.length
+      "
+      class="notice comparing"
+      role="status"
+    >
+      <button
+        class="return"
+        @click="
+          store.mapInstance?.easeTo({
+            center: intelligence.referenceStreet.center,
+            zoom: Math.max(store.reference.zoom, 16),
+          })
+        "
+      >
+        A ·
+        {{
+          intelligence.referenceStreet.name ||
+          (lang === 'bg' ? 'Улица без име' : 'Unnamed street')
+        }}
+        · {{ intelligence.referenceStreet.score }}
+      </button>
+      <span>{{
+        lang === 'bg' ? 'Докоснете друга улица' : 'Tap another street'
+      }}</span>
+      <button
+        :aria-label="
+          lang === 'bg' ? 'Изчистете сравнението' : 'Clear comparison'
+        "
+        @click="intelligence.compare()"
       >
         ×
       </button>
@@ -87,6 +189,42 @@ function select(open: () => void) {
 .shifted {
   left: min(400px, 38vw);
 }
+.street-key {
+  position: absolute;
+  bottom: 32px;
+  left: 16px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 8px;
+  border-radius: 9px;
+  color: #fff;
+  background: #111318ee;
+  font: 12px system-ui;
+  box-shadow: 0 2px 6px #0002;
+}
+.shifted .street-key {
+  display: none;
+}
+.street-key span {
+  min-width: 0;
+  padding: 0 4px;
+}
+.street-key i {
+  width: 14px;
+  height: 6px;
+  border-radius: 1px;
+}
+.street-key i.muted {
+  opacity: 0.25;
+}
+@media (max-width: 767px), (pointer: coarse) {
+  .street-key {
+    left: 10px;
+    bottom: auto;
+    top: 64px;
+  }
+}
 .notice {
   pointer-events: auto;
   position: absolute;
@@ -116,6 +254,20 @@ button {
   border-radius: 8px;
   cursor: pointer;
   white-space: nowrap;
+}
+.comparing .return {
+  min-width: 70px;
+  max-width: 48vw;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.comparing span {
+  flex-shrink: 0;
+  max-width: 34vw;
+}
+.comparing button:last-child {
+  min-width: 36px;
+  font-size: 19px;
 }
 .choices {
   bottom: auto;
