@@ -1,0 +1,16 @@
+{
+  "id": "/",
+  "name": "Lonctus",
+  "short_name": "Lonctus",
+  "lang": "bg",
+  "description": "Следете имотите в София и сравнявайте оферти на картата.",
+  "start_url": "/monitor",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#101013",
+  "background_color": "#101013",
+  "icons": [
+    { "src": "/icons/lonctus-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/lonctus-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

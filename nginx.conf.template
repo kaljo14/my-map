@@ -15,6 +15,11 @@ server {
         try_files $uri $uri/ /index.html;
     }
 
+    # Revalidate the entry point so offline launches reach the worker's retry page.
+    location = /index.html {
+        add_header Cache-Control "no-cache";
+    }
+
     # Proxy for Places API
     # No trailing slash on location or proxy_pass — nginx will forward the full
     # URI (/api/places, /api/places?category=gym, /api/places/123) unchanged.
@@ -112,6 +117,18 @@ server {
         proxy_cache off;
         proxy_hide_header Cache-Control;
         add_header Cache-Control "private, no-store" always;
+    }
+
+    # These stable URLs must revalidate and must never fall back to the SPA.
+    location = /sw.js {
+        try_files $uri =404;
+        add_header Cache-Control "no-cache";
+    }
+
+    location = /manifest.webmanifest {
+        types { application/manifest+json webmanifest; }
+        try_files $uri =404;
+        add_header Cache-Control "no-cache";
     }
 
     # Cache static assets

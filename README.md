@@ -1,5 +1,15 @@
 # Lonctus · Sofia map
 
+## Install on iPhone
+
+Open [Lonctus](https://lonctus.com/) in Safari and tap **Share → Add to Home Screen**.
+Leave **Open as Web App** on if shown, then tap **Add**. Launch **Lonctus** from the
+Home Screen to open the overview at `/monitor`. Sign in if prompted.
+
+The production build registers a service worker over HTTPS (or localhost). After the
+first online visit, a failed page load shows a retry screen in Bulgarian or English.
+The map, listings and sign-in require a connection. The worker stores no account or map data.
+
 ## Run locally
 
 From this checkout (`my-map-retail`), run
