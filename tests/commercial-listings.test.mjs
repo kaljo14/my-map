@@ -122,6 +122,29 @@ test('slow map style renders the latest commercial points once without another r
   await layer.toggleAdresLocations(map)
 })
 
+test('a loaded style can display only eligible offers while unrelated tiles are still pending', async t => {
+  for (const before of [true, false]) {
+    const { calls, map, layer } = setup(t, q => page(q.view, {
+      offers: [shop, { ...shop, offer_id: 9981, lng: null, lat: null, hiddenPin: 'outside' }],
+    }))
+    const style = delayStyle(map)
+    let active = before
+    map.getStyle = () => active ? { layers: [] } : undefined
+    await layer.toggleAdresLocations(map, true)
+    if (!before) {
+      assert.equal(map.source, undefined)
+      active = true
+      style.emit('style.load', false)
+    }
+    assert.equal(map.isStyleLoaded(), false)
+    assert.equal(map.source?.data.features.length, 1)
+    assert.equal(map.source.data.features[0].properties.offer_id, shop.offer_id)
+    assert.equal(style.subscribed('idle'), 0)
+    assert.equal(calls.length, 1)
+    await layer.refresh(null)
+  }
+})
+
 test('style replacements keep a single click target and release all delegated events on disposal', async t => {
   const scope = effectScope()
   t.after(() => scope.stop())

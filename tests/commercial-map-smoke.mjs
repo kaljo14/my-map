@@ -89,6 +89,12 @@ async function run(browser, root, slowTiles) {
     if (slowTiles) {
       assert.equal(first.ready, false)
       assert.ok(tiles > 0)
+      // The withheld district tiles are unrelated to the valid commercial
+      // layer. Require its point before letting even the first tile arrive.
+      await page.waitForFunction(() => window.guest().rendered === 1)
+      const during = await page.evaluate(() => window.guest())
+      assert.deepEqual(during, { ready: false, loaded: 1, rendered: 1 })
+      console.log('Tiles still pending', during)
     } else assert.equal(first.loaded, 0)
     pending.resolve()
     await page.waitForFunction(() => window.guest().ready && window.guest().rendered === 1)

@@ -187,7 +187,14 @@ export function useAdresLocationsLayer() {
         hasSnapshot.value = !!next;
     }
 
+    function canAddLayers(map: MapLibreMap) {
+        // MapLibre exposes the style once layers can be registered.
+        // isStyleLoaded() can still be false while other sources fetch tiles.
+        return map.isStyleLoaded() || !!map.getStyle?.();
+    }
+
     function stopWaitingForStyle() {
+        waitingForStyle?.off('style.load', renderWhenReady);
         waitingForStyle?.off('load', renderWhenReady);
         waitingForStyle?.off('idle', renderWhenReady);
         waitingForStyle = undefined;
@@ -195,7 +202,7 @@ export function useAdresLocationsLayer() {
 
     function renderWhenReady() {
         const map = waitingForStyle;
-        if (!map || !map.isStyleLoaded()) return;
+        if (!map || !canAddLayers(map)) return;
         stopWaitingForStyle();
         if (map !== currentMap || !showAdresLocations.value || !hasSnapshot.value) return;
         // Read the latest snapshot. An earlier viewport may have completed
@@ -210,10 +217,11 @@ export function useAdresLocationsLayer() {
                 stopWaitingForStyle();
                 return;
             }
-            if (!map.isStyleLoaded()) {
+            if (!canAddLayers(map)) {
                 if (waitingForStyle !== map) {
                     stopWaitingForStyle();
                     waitingForStyle = map;
+                    map.on('style.load', renderWhenReady);
                     map.on('load', renderWhenReady);
                     map.on('idle', renderWhenReady);
                 }
