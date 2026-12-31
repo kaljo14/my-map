@@ -775,6 +775,7 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
           >{{ sectionTitle(id) }}<sup v-if="id === 'watchlist' && updates.length">{{ updates.length }}</sup></RouterLink
         >
         <RouterLink v-if="businessSelector" class="shops-link" :class="{ chosen: shopFinder }" to="/business/shops">{{ tr('Find a shop') }}</RouterLink>
+        <a v-if="businessSelector && !localInspector" href="/property-history/">{{ tr('Shop price history') }}</a>
         <a v-if="localInspector && !businessSelector" href="http://127.0.0.1:8891/" target="_blank" rel="noopener">{{ tr('Inspector ↗') }}</a>
       </nav>
       <div class="header-actions">

@@ -5,7 +5,7 @@ self.addEventListener('fetch', event => {
 
   const { origin, pathname } = new URL(request.url)
   if (origin !== self.location.origin) return
-  if (pathname !== '/' && !/^\/(monitor|map|features|sign-in|retail\/shops)(\/|$)/.test(pathname)) return
+  if (pathname !== '/' && !/^\/(monitor|map|features|sign-in|property-history|retail\/shops)(\/|$)/.test(pathname)) return
 
   event.respondWith(fetch(request).catch(offlinePage))
 })
