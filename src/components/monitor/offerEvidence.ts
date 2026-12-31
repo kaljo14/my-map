@@ -2,6 +2,7 @@ import { tr, regionalLocale } from '@/language'
 import { houseLocation } from '@/api/houseLocations'
 import { category, hasMapPin, locationLabel, portalName, rentLabel, sofiaDate, type AddressOffer, type Portal } from '@/api/adresLocations'
 import { localDay, type Filters, type MarketPage } from '@/api/monitor'
+import { isCommercialOffer } from '@/composables/commercialListings'
 
 // Keep the API's native category values when creating links and saved searches.
 export const commercialTypes = [
@@ -93,6 +94,76 @@ export function offerTerms(offer: AddressOffer, sale: boolean) {
     tr(offer.vat === 'included' ? 'VAT included' : offer.vat === 'excluded' ? 'VAT excluded' : 'VAT unknown'),
     offer.floor != null ? tr('Floor ') + offer.floor : '',
   ].filter(Boolean).join(' · ')
+}
+
+// Display only additions and disagreements. The catalogue above, filters,
+// asking terms and site costs retain the original fields. The server
+// may veto a possible duplicate on contradictory evidence.
+export function commercialNotes(offer: AddressOffer, now: number) {
+  if (offer.source !== 'imot' || offer.lifecycle !== 'active' || offer.missing_count !== 0 ||
+      offer.lat != null || offer.lng != null || !isCommercialOffer(offer)) return
+  const street = offer.street_clue?.source === 'imot_url' ? offer.street_clue : undefined
+  const detail = offer.commercial_evidence
+  const fresh = (date?: string) => {
+    const age = now - Date.parse(date ?? '')
+    return age >= 0 && age <= 7 * 86400_000
+  }
+  if (!detail || detail.rule !== 'imot-commercial-v1' || detail.source !== 'imot_detail' ||
+      detail.review_only !== true || !fresh(detail.checked_at) || !fresh(offer.scraped_at)) return { street }
+  const notes: string[] = []
+  function add(text: string, origin: string) {
+    notes.push(origin === 'text' ? tr('Ad text') + ' · ' + text : tr('Ad field') + ' · ' + text)
+  }
+  const { floor, vat } = detail
+  if (floor?.status === 'conflict') notes.push(tr('Conflicting floors'))
+  else if ((floor?.status === 'structured' || floor?.status === 'text') &&
+           Number.isInteger(floor.value) && Math.abs(floor.value) <= 99) {
+    if (offer.floor == null) add(floor.value === 0 ? tr('Ground floor') : tr('Floor ') + floor.value, floor.status)
+    else if (offer.floor !== floor.value) notes.push(tr('Conflicting floors'))
+  }
+  if (vat?.status === 'conflict') notes.push(tr('Conflicting VAT terms'))
+  else if ((vat?.status === 'structured' || vat?.status === 'text') &&
+           ['included', 'excluded', 'not_charged'].includes(vat.value)) {
+    if (offer.vat == null || offer.vat === 'unknown') {
+      add(tr(vat.value === 'not_charged' ? 'VAT not charged' :
+        vat.value === 'included' ? 'VAT included' : 'VAT excluded'), vat.status)
+    } else if (offer.vat !== vat.value) notes.push(tr('Conflicting VAT terms'))
+  }
+  const attributes = detail.attributes
+  if (attributes) {
+    const { storeys, construction, commissioning, year, gas, tec } = attributes
+    const building: string[] = []
+    if (floor?.status === 'structured' && Number.isInteger(floor.value) && Math.abs(floor.value) <= 99 &&
+        (offer.floor == null || floor.value === offer.floor) && storeys != null &&
+        Number.isInteger(storeys) && storeys >= Math.max(1, floor.value) && storeys <= 99) {
+      building.push(tr('Building storeys') + ' ' + storeys)
+    }
+    const materials = { brick: 'Brick', panel: 'Panel construction', epk: 'EPK', pk: 'PK',
+      timber: 'Timber joists', metal: 'Metal structure' }
+    const recognised = construction && Object.hasOwn(materials, construction)
+    if (construction && recognised) building.push(tr(materials[construction]))
+    const validYear = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) &&
+      n >= 1800 && n <= new Date(detail.checked_at).getUTCFullYear()
+    if (commissioning == null && validYear(year)) building.push(tr('Construction year') + ' ' + year)
+    if (recognised && year == null && Array.isArray(commissioning) && commissioning.length === 2) {
+      const [from, to] = commissioning
+      if (validYear(from) && validYear(to) && from <= to) {
+        building.push(tr('Reported entry into service') + ' ' + (from === to ? from : from + '–' + to))
+      }
+    }
+    if (building.length) add(building.join(' · '), 'structured')
+    const services: string[] = []
+    if (typeof gas === 'boolean') services.push(tr(gas ? 'Gas listed' : 'No gas reported'))
+    if (tec === 'yes' || tec === 'no' || tec === 'local') {
+      services.push(tr(tec === 'yes' ? 'District heating listed' :
+        tec === 'no' ? 'No district heating reported' : 'Local heating listed'))
+    }
+    if (services.length) add(services.join(' · '), 'structured')
+  }
+  const label = detail.street_label
+  const numbered = !!label && /^ул\. [1-9]\d{0,2}$/iu.test(label) && !!detail.street_dataset
+  const named = !!street && !!label && /^(?:(?:ул|бул|пл)\. [а-я][а-я .-]{1,61}(?: i{1,3}| iv)?|ул\. (?:6-ти септември|8-ми декември|11-ти август))$/iu.test(label)
+  return { street, notes, checked: sofiaDate(detail.checked_at), direct: numbered || named ? label : undefined }
 }
 
 // Use Sofia calendar dates so 23- and 25-hour days still count as one day.

@@ -89,16 +89,39 @@ test('the business drawer renders only verified commercial cards, matches and ac
   const apartment = { ...office, property_type: 'Studio', offer_id: 4, price_eur: 744 }
   const event = { ...office, id: 'e', at, kind: 'terms_changed',
     before: { property_type: 'House' }, after: { property_type: 'Офис' } }
+  const pair = { ...office, area_sqm: 50, vat: 'excluded', neighborhood: 'Център', other_listings: [] }
+  const counterpart = { ...pair, source: 'imot', url: 'https://example.test/office', offer_id: 6 }
   const render = offer => renderToString(createSSRApp(Drawer, {
     offer, market: { clocks: { address: at }, scan_status: {} }, now: Date.parse(at),
     events: [event], sale: true, starred: false, followUpFailed: false,
-    similar: [apartment, { ...office, offer_id: 5, price_eur: 855 }],
+    similar: [apartment, { ...office, offer_id: 5, price_eur: 855 }, counterpart],
     sites: [], siteSaveFailed: false,
   }))
   assert.doesNotMatch(await render(apartment), /article|744|Studio/)
   assert.equal(get.mock.callCount(), 0)
   const html = await render(office)
   assert.ok(html.includes(office.url))
-  assert.match(html, /855/)
-  assert.doesNotMatch(html, /offer2|offer3|744|House|Studio/)
+  assert.doesNotMatch(html, /offer2|offer3|855|744|House|Studio/)
+  assert.match(await render(pair), /Imot.bg/)
+  const conflict = await render({ ...pair, commercial_evidence: { floor: { status: 'conflict' } } })
+  assert.doesNotMatch(conflict, /855|Imot.bg/)
+
+  const peer = { ...counterpart, property_type: 'Shop', floor: 0, reposts: null, missing_count: 0 }
+  const shop = { ...pair, property_type: 'Магазин', possible_duplicates: [{ ...peer, evidence: 'same_terms' }] }
+  const renderShop = (changes = {}) => {
+    const app = createSSRApp(Drawer, {
+      offer: shop, market: { clocks: { address: at }, scan_status: {}, offers: [{ ...peer, ...changes }] },
+      now: Date.parse(at), events: [], sale: false, starred: false, followUpFailed: false,
+      similar: [], sites: [], siteSaveFailed: false,
+    })
+    app.config.globalProperties.$t = name => name
+    app.component('RouterLink', { render: () => null })
+    return renderToString(app)
+  }
+  assert.match(await renderShop(), /Imot.bg/)
+  for (const changes of [{ url: 'https://other.invalid' }, { price_eur: 610 }, { floor: 2 }, { floor: null },
+    { vat: 'included' }, { missing_count: 1 }, { lifecycle: 'withdrawn' }, { scraped_at: '2026-12-20' },
+    { area_sqm: 100 }, { neighborhood: 'Лозенец' }, { commercial_evidence: { vat: { status: 'conflict' } } }]) {
+    assert.doesNotMatch(await renderShop(changes), /Imot.bg/)
+  }
 })

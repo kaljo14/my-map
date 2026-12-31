@@ -4,6 +4,28 @@ import assert from 'node:assert/strict'
 register('./source-loader.mjs', import.meta.url)
 const { neighborhoodCoverage } = await import('../src/api/marketAreas.ts')
 
+test('abbreviations select just the advertised zone, never the adjoining neighborhood or zoo', async () => {
+  const { listingDistricts, districtBounds, boundaryNames } = await import('../src/api/listingDistricts.ts')
+  const { marketAreas } = await import('../src/api/marketAreas.ts')
+  const cases = [
+    ['ПЗ Илиянци', 'ПРОМИШЛЕНА ЗОНА ИЛИЯНЦИ', 'КВ. ИЛИЯНЦИ'],
+    ['ПЗ Хладилника', 'ПРОМИШЛЕНА ЗОНА ХЛАДИЛНИКА', 'КВ. ХЛАДИЛНИКА'],
+    ['ж.гр.Зоопарк', 'ЖИЛИЩНА ГРУПА - ЗООПАРК', 'ЗООПАРК'],
+  ]
+  for (const [label, expected, neighbor] of cases) {
+    const mapped = listingDistricts([label])
+    assert.deepEqual([...mapped], [[expected, label]])
+    assert.ok(districtBounds(label))
+    const offer = Object.freeze({ neighborhood: label, lat: null, lng: null })
+    assert.deepEqual([...marketAreas([offer], boundaryNames)], [[expected, [offer]]])
+    assert.equal(neighborhoodCoverage([{ name: label, unpinned: 2 }], [neighbor]).total, 0)
+    assert.equal(neighborhoodCoverage([{ name: label + ' 2', unpinned: 2 }], boundaryNames).total, 0)
+  }
+  for (const label of ['Кремиковци', 'Оборище', 'Овча купел', 'СПЗ Слатина', 'ПЗ Зоопарк']) {
+    assert.equal(neighborhoodCoverage([{ name: label, unpinned: 1 }], boundaryNames).total, 0)
+  }
+})
+
 test('neighborhood coverage counts only unpinned listings with a unique safe boundary', () => {
   const names = ['Център', 'Лозенец', 'Изгрев', 'Борово', 'Borovo']
   const rows = [

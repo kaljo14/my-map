@@ -1,6 +1,7 @@
 import { tr, regionalLocale } from '@/language'
 import { districtKey, districtMatches } from './districts';
 import { checkPortalListings, checkPortalPin } from './portalPins';
+import { commercialLabels } from './commercialLabels'
 import httpClient from './httpClient';
 
 const ENDPOINT = '/api/adres-locations';
@@ -190,7 +191,34 @@ export interface DuplicateShop {
     distance_m: number | null;
 }
 
+type ReviewField<T> =
+    | { status: 'structured' | 'text'; value: T }
+    | { status: 'absent' | 'ambiguous' | 'conflict' | 'unparsed' };
+
+// These fields are dated observations on the detail page. They are never
+// part of Terms, an asking price, a map point or a saved site.
+interface CommercialEvidence {
+    source: 'imot_detail';
+    rule: 'imot-commercial-v1';
+    checked_at: string;
+    observation_id: string;
+    review_only: true;
+    street_label?: string;
+    street_dataset?: string;
+    attributes?: {
+        storeys?: number;
+        gas?: boolean;
+        tec?: 'yes' | 'no' | 'local';
+        construction?: 'brick' | 'panel' | 'epk' | 'pk' | 'timber' | 'metal';
+        year?: number;
+        commissioning?: [number, number];
+    };
+    floor: ReviewField<number>;
+    vat: ReviewField<'included' | 'excluded' | 'not_charged'>;
+}
+
 export interface AdresLocation extends Terms {
+    commercial_evidence?: CommercialEvidence | null;
     street_clue?: {kind: 'ul' | 'bul' | 'pl'; name: string; source: 'imot_url'} | null;
     possible_duplicates?: DuplicateShop[];
     reposts?: string[] | null;
@@ -235,6 +263,53 @@ export function possibleMatch(a: AddressOffer, b: AddressOffer) {
     return metres <= 100 && Math.abs(a.area_sqm - b.area_sqm) <= 0.03 * Math.min(a.area_sqm, b.area_sqm);
 }
 
+// A detail fetched after the list can still veto a previously computed
+// hint. It cannot create a pair or supply a missing floor or price.
+export function conflictsWithDetail(a: AddressOffer, b: AddressOffer) {
+    for (const o of [a, b]) {
+        const { floor, vat } = o.commercial_evidence ?? {}
+        if (floor?.status === 'conflict' || vat?.status === 'conflict' ||
+            (vat?.status === 'structured' && [a, b].some(x => vat.value !== x.vat)) ||
+            (floor?.status === 'structured' && [a, b].some(x => x.floor != null && x.floor !== floor.value))) return true
+    }
+    return false
+}
+
+// The loaded inventory can be a single page or viewport. Never present
+// two ads from the same portal as cross-portal commercial evidence.
+export function allowsLocalReview(a: AddressOffer, b: AddressOffer) {
+    const kind = category(a)
+    if (!commercialLabels.has(kind)) return true
+    if (!a.source || !b.source || a.source === b.source || kind !== category(b)) return false
+    const district = districtKey(a.neighborhood ?? '')
+    if (!district || ['sofia', 'sofiya', 'grsofia', 'grsofiya'].includes(district) || district !== districtKey(b.neighborhood ?? '')) return false
+    if (!a.price_eur || a.price_eur <= 0 || a.price_eur !== b.price_eur ||
+        !a.area_sqm || a.area_sqm <= 0 || a.area_sqm !== b.area_sqm ||
+        !Number.isFinite(a.area_sqm) || !Number.isFinite(a.price_eur)) return false
+    if ((a.vat ?? 'unknown') !== (b.vat ?? 'unknown') || (a.floor != null && b.floor != null && a.floor !== b.floor)) return false
+    for (const o of [a, b]) {
+        if (o.missing_count || (o.lifecycle && o.lifecycle !== 'active') || o.other_listings?.length ||
+            o.price_from || o.price_usd != null || o.area_max_sqm != null) return false
+        if ((o.lat == null) !== (o.lng == null) || (o.floor != null && !Number.isInteger(o.floor)) ||
+            (o.vat != null && !['included', 'excluded', 'unknown'].includes(o.vat))) return false
+    }
+    if (a.lat != null && b.lat != null && !possibleMatch(a, b)) return false
+    if (conflictsWithDetail(a, b)) return false
+    if (kind === 'Shop') {
+        // The shop detail API checks for a third ad across the whole
+        // city. A local list must never recreate a rejected suggestion.
+        const listed = (o: AddressOffer, other: AddressOffer) => o.possible_duplicates?.some(d =>
+            d.source === other.source && d.offer_id === other.offer_id && d.url === other.url &&
+            d.area_sqm === other.area_sqm && d.price_eur === other.price_eur && d.vat === other.vat &&
+            (d.floor ?? null) === (other.floor ?? null) &&
+            (!d.scraped_at || !other.scraped_at || Date.parse(d.scraped_at) === Date.parse(other.scraped_at)))
+        const left = listed(a, b), right = listed(b, a)
+        return (left === true || right === true) && left !== false && right !== false
+    }
+    return (a.vat === 'included' || a.vat === 'excluded') ||
+        (a.floor != null && a.floor === b.floor) || possibleMatch(a, b)
+}
+
 // Restrict candidate pairs to adjacent 100 m cells before the exact distance check.
 export function matchListings(offers: AddressOffer[], selected?: ReadonlySet<string>) {
     const cells = new Map<string, AddressOffer[]>();
@@ -242,8 +317,14 @@ export function matchListings(offers: AddressOffer[], selected?: ReadonlySet<str
     const selectedTerms = new Map<string, AddressOffer[]>();
     const keyOf = (o: AddressOffer) => o.source + ':' + o.offer_id;
     const links = new Map<string, AddressOffer[]>();
+    const commercial = new Map<string, AddressOffer | null>()
     function link(a: AddressOffer, b: AddressOffer) {
         const key = keyOf(a);
+        if (commercialLabels.has(category(a))) {
+            const other = commercial.get(key)
+            commercial.set(key, other === undefined || (other && keyOf(other) === keyOf(b)) ? b : null)
+            return
+        }
         if (selected && !selected.has(key)) return;
         const list = links.get(key) ?? [];
         list.push(b);
@@ -257,7 +338,8 @@ export function matchListings(offers: AddressOffer[], selected?: ReadonlySet<str
     // Imot.bg and Imoti.bg have no pins. Use exact comparable terms for a review hint only.
     const terms = new Map<string, AddressOffer[]>();
     for (const a of offers) {
-        const requested = !selected || selected.has(keyOf(a));
+        // Count competing ads even when only one side is visible.
+        const requested = !selected || selected.has(keyOf(a)) || commercialLabels.has(category(a));
         if (a.neighborhood && a.area_sqm && a.price_eur && !a.area_max_sqm && !a.price_from && a.property_type) {
             const district = districtKey(a.neighborhood);
             const id = JSON.stringify([district, category(a), a.area_sqm, a.price_eur]);
@@ -265,7 +347,7 @@ export function matchListings(offers: AddressOffer[], selected?: ReadonlySet<str
             for (const b of requested ? bucket : selectedTerms.get(id) ?? []) {
                 if (district && (a.source !== b.source || a.source === 'imot') &&
                     (a.source === 'imot' || b.source === 'imot' || a.source === 'imoti' || b.source === 'imoti') &&
-                    (a.floor == null || b.floor == null || a.floor === b.floor)) {
+                    (commercialLabels.has(category(a)) || a.floor == null || b.floor == null || a.floor === b.floor)) {
                     link(a, b);
                     link(b, a);
                 }
@@ -291,6 +373,11 @@ export function matchListings(offers: AddressOffer[], selected?: ReadonlySet<str
         const key = kind + ':' + x + ':' + y;
         addToBucket(cells, key, a);
         if (selected && requested) addToBucket(selectedCells, key, a);
+    }
+    for (const [key, other] of commercial) {
+        if (!other || (selected && !selected.has(key))) continue
+        const subject = commercial.get(keyOf(other))
+        if (subject && keyOf(subject) === key && allowsLocalReview(subject, other)) links.set(key, [other])
     }
     return links;
 }
