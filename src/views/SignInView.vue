@@ -4,7 +4,7 @@
     <div class="brand-panel">
       <div class="brand-content">
         <div class="logo">
-          <img src="/log.png" alt="Lonctus" class="logo-img" />
+          <AppLogo class="logo-img" />
           <span class="logo-text">Lonctus</span>
         </div>
         <p class="tagline">{{ tr('Visualize the city.') }}<br />{{ tr('Find your next location.') }}</p>
@@ -51,6 +51,7 @@ import { tr } from '@/language'
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { SignIn, useAuth } from '@clerk/vue'
+import AppLogo from '@/components/ui/AppLogo.vue'
 import MapLoader from '@/components/ui/MapLoader.vue'
 
 const route = useRoute()

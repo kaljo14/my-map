@@ -5,6 +5,7 @@ import { readBusinessMarket, scopeBusinessQuery } from '@/api/businessMarket'
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue'
 import { regionalLocale, tr } from '@/language'
 import { mdiFormatListBulleted, mdiViewSplitVertical } from '@mdi/js'
+import AppLogo from '@/components/ui/AppLogo.vue'
 import AppSelect from '@/components/ui/AppSelect.vue'
 import { marketDestination, monitorParams, readCityMarket, readMonitor, monitorQuery, type PropertyMarket } from '@/api/monitorLink'
 import { accountId, isAuthenticated } from '@/services/auth'
@@ -760,7 +761,7 @@ const changeOptions = [{ value: '', label: 'All changes' }, ...Object.entries(la
   <div class="monitor" :class="{ 'shop-finder': shopFinder, 'business-mode': businessSelector }">
     <header>
       <RouterLink class="brand" :to="businessSelector ? '/business' : '/monitor'" :aria-label="businessSelector ? tr('Business map') : $t('workspace.overviewLink')">
-        <img src="/log.png" alt="" /><span>Lonctus</span>
+        <AppLogo /><span>Lonctus</span>
         <strong v-if="businessSelector">{{ tr('Business') }}</strong>
       </RouterLink>
       <nav :aria-label="businessSelector ? tr('Business mode') : tr('Property monitor')">
