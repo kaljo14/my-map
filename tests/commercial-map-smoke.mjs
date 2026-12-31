@@ -15,12 +15,16 @@ const offer = {
   lat: 42.6977, lng: 23.3219, price_eur: 1200, area_sqm: 48,
 }
 
-async function run(browser, root, slowTiles) {
+async function run(browser, root, phase) {
+  const slowTiles = phase === 'tiles'
+  const slowGlyphs = phase === 'glyphs'
+  const offers = slowGlyphs ? [offer, { ...offer, offer_id: 2 }] : [offer]
   const page = await browser.newPage({ viewport: { width: 1280, height: 940 }, serviceWorkers: 'block' })
   page.setDefaultTimeout(15000)
   const pending = Promise.withResolvers()
   const firstTile = Promise.withResolvers()
   const firstListings = Promise.withResolvers()
+  const firstGlyph = Promise.withResolvers()
   let tiles = 0, responses = 0
   const errors = []
   page.on('pageerror', err => errors.push(err.message))
@@ -33,7 +37,11 @@ async function run(browser, root, slowTiles) {
         layers: [{ id: 'plain', type: 'background', paint: { 'background-color': '#eeffff' } }],
       } })
     if (url.origin !== root) return route.abort()
-    if (url.pathname.startsWith('/glyphs/')) return route.fulfill({ status: 200, body: '' })
+    if (url.pathname.startsWith('/glyphs/')) {
+      firstGlyph.resolve()
+      if (slowGlyphs) await pending.promise
+      return route.fulfill({ status: 200, body: '' })
+    }
     if (!url.pathname.startsWith('/api/')) return route.continue()
     if (url.pathname.includes('sofiaplan_neighborhoods_tiles')) {
       tiles++
@@ -46,10 +54,10 @@ async function run(browser, root, slowTiles) {
       if (q.view === 'viewport') {
         responses++
         firstListings.resolve()
-        if (!slowTiles) await pending.promise
+        if (phase === 'response') await pending.promise
       }
       return route.fulfill({
-        json: { version: 'test', active: 1, unplaced: 0, offers: [offer], types: ['Shop'], areas: [] },
+        json: { version: 'test', active: offers.length, unplaced: 0, offers, types: ['Shop'], areas: [] },
         headers: { 'X-Market-View': q.view },
       })
     }
@@ -76,15 +84,23 @@ async function run(browser, root, slowTiles) {
     let timer
     try {
       await Promise.race([
-        Promise.all([firstTile.promise, firstListings.promise]),
+        Promise.all([firstTile.promise, firstListings.promise, slowGlyphs ? firstGlyph.promise : null]),
         new Promise((_, reject) => {
-          timer = setTimeout(() => reject(Error('Missing tile or listing request')), 15000)
+          timer = setTimeout(() => reject(Error('Missing tile, listing or requested glyph')), 15000)
         }),
       ])
     } finally {
       clearTimeout(timer)
     }
-    await page.waitForFunction(slow => slow ? window.guest().loaded === 1 : window.guest().ready, slowTiles)
+    if (slowGlyphs) {
+      await page.waitForFunction(() => window.guest().loaded === 2 && window.guest().rendered === 1)
+      const count = await page.evaluate(async () => {
+        const { useLayerStore } = await import('/src/stores/layerStore.ts')
+        return useLayerStore().mapInstance.queryRenderedFeatures({ layers: ['adres-locations-circle'] })[0].properties.count
+      })
+      assert.equal(count, 2)
+      console.log('Glyphs still pending', await page.evaluate(() => window.guest()))
+    } else await page.waitForFunction(slow => slow ? window.guest().loaded === 1 : window.guest().ready, slowTiles)
     const first = await page.evaluate(() => window.guest())
     if (slowTiles) {
       assert.equal(first.ready, false)
@@ -95,12 +111,12 @@ async function run(browser, root, slowTiles) {
       const during = await page.evaluate(() => window.guest())
       assert.deepEqual(during, { ready: false, loaded: 1, rendered: 1 })
       console.log('Tiles still pending', during)
-    } else assert.equal(first.loaded, 0)
+    } else if (!slowGlyphs) assert.equal(first.loaded, 0)
     pending.resolve()
     await page.waitForFunction(() => window.guest().ready && window.guest().rendered === 1)
     assert.equal(responses, 1)
     assert.deepEqual(errors, [])
-    console.log(slowTiles ? 'Delayed tiles' : 'Delayed response', await page.evaluate(() => window.guest()))
+    console.log('Delayed', phase, await page.evaluate(() => window.guest()))
   } finally {
     pending.resolve()
     await page.close()
@@ -115,7 +131,7 @@ try {
   await server.listen()
   const root = server.resolvedUrls.local[0].replace(/\/$/, '')
   browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-unsafe-swiftshader'] })
-  for (const slow of [true, false]) await run(browser, root, slow)
+  for (const phase of ['glyphs', 'tiles', 'response']) await run(browser, root, phase)
 } finally {
   await browser?.close()
   await server?.close()

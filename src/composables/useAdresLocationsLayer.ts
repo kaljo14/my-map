@@ -230,8 +230,20 @@ export function useAdresLocationsLayer() {
         }
         stopWaitingForStyle();
         const geoJSON = buildGeoJSON(listings.value);
+        // A pending glyph request stalls its entire MapLibre source tile,
+        // including circle layers using that source. Isolate the labels.
+        const counts: GeoJSON.FeatureCollection = {
+            type: 'FeatureCollection',
+            features: geoJSON.features.flatMap(({ geometry, properties }) => {
+                if (!properties || (!properties.aggregate && !(properties.count > 1))) return [];
+                return [{ type: 'Feature', geometry, properties: {
+                    count: properties.count, aggregate: !!properties.aggregate,
+                } }];
+            }),
+        };
 
         if (!map.getSource('adres-locations')) {
+            map.addSource('adres-location-counts', { type: 'geojson', data: counts });
             map.addSource('adres-locations', {
                 type: 'geojson',
                 data: geoJSON,
@@ -289,7 +301,7 @@ export function useAdresLocationsLayer() {
             map.addLayer({
                 id: 'adres-locations-count',
                 type: 'symbol',
-                source: 'adres-locations',
+                source: 'adres-location-counts',
                 filter: ['any', ['==', ['get', 'aggregate'], true], ['>', ['get','count'], 1]],
                 layout: { visibility:'none', 'text-font':['Noto Sans Bold'], 'text-field':['to-string',['get','count']], 'text-size':13,
                     'text-allow-overlap': true, 'text-ignore-placement':true },
@@ -297,6 +309,7 @@ export function useAdresLocationsLayer() {
             });
 
         } else {
+            map.getSource<GeoJSONSource>('adres-location-counts')?.setData(counts);
             const source = map.getSource('adres-locations') as GeoJSONSource | undefined;
             if (source) source.setData(geoJSON);
         }

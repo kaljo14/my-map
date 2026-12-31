@@ -55,11 +55,11 @@ function setup(t, respond) {
     isStyleLoaded: () => true,
     addLayer() {},
     getLayer() {},
-    getSource() {
-      return this.source
+    getSource(name) {
+      return name === 'adres-locations' ? this.source : this.labels
     },
-    addSource(_, src) {
-      this.source = {
+    addSource(name, src) {
+      this[name === 'adres-locations' ? 'source' : 'labels'] = {
         ...src,
         setData(data) {
           this.data = data
@@ -139,10 +139,30 @@ test('a loaded style can display only eligible offers while unrelated tiles are 
     assert.equal(map.isStyleLoaded(), false)
     assert.equal(map.source?.data.features.length, 1)
     assert.equal(map.source.data.features[0].properties.offer_id, shop.offer_id)
+    assert.deepEqual(map.labels.data.features, [])
     assert.equal(style.subscribed('idle'), 0)
     assert.equal(calls.length, 1)
     await layer.refresh(null)
   }
+})
+
+test('a replaced group leaves no stale property or cluster count on the label source', async t => {
+  let offers = [shop, { ...shop, offer_id: 3 }]
+  const { calls, map, layer } = setup(t, q => page(q.view, { offers }))
+  await layer.toggleAdresLocations(map, true)
+  const [label] = map.labels.data.features
+  assert.deepEqual(label.geometry, map.source.data.features[0].geometry)
+  assert.deepEqual(label.properties, { count: 2, aggregate: false })
+  offers = [office]
+  await layer.refresh(map, true)
+  assert.deepEqual(map.labels.data.features, [])
+  assert.equal(map.source.data.features[0].properties.offer_id, office.offer_id)
+  offers = []
+  await layer.refresh(map, true)
+  assert.deepEqual(map.labels.data.features, [])
+  assert.deepEqual(map.source.data.features, [])
+  assert.equal(calls.length, 3)
+  await layer.refresh(null)
 })
 
 test('style replacements keep a single click target and release all delegated events on disposal', async t => {
@@ -163,6 +183,7 @@ test('style replacements keep a single click target and release all delegated ev
   await layer.toggleAdresLocations(map)
   for (let reload = 0; reload < 2; reload++) {
     map.source = undefined
+    map.labels = undefined
     await layer.refresh(map)
     assert.equal(map.source.data.features.length, 1)
   }
