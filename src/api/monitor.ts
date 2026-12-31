@@ -1,7 +1,8 @@
 import { businessSelector } from '@/businessSelector'
 import { commercialTypesParam, isCommercialEvent, isCommercialOffer } from '@/composables/commercialListings'
 import { tr, regionalLocale } from '@/language'
-import { districtKey, inside, type Vertex } from './districts'
+import { districtKey, type Vertex } from './districts'
+import { commercialLabels } from './commercialLabels'
 export { inside, type Vertex } from './districts'
 import { checkPortalListings } from './portalPins'
 import http from './httpClient'
@@ -143,10 +144,35 @@ export const defaults = () => ({
   vat: '',
 })
 export type Filters = ReturnType<typeof defaults>
+
+// Drawn search areas use ST_Covers on the server. Include their exact
+// edges without expanding a district or changing the portal pin policy.
+function searchCovers(point: Vertex, ring: Vertex[]) {
+  if (ring.length < 3) return false
+  const [x, y] = point
+  let within = false
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [ax, ay] = ring[j]!, [bx, by] = ring[i]!
+    if (y < Math.min(ay, by) || y > Math.max(ay, by)) continue
+    // Keep the server's input edge order and double cross product.
+    // Dividing to find the crossing longitude can round onto the edge.
+    const side = (bx - ax) * (y - ay) - (by - ay) * (x - ax)
+    if (side === 0 && x >= Math.min(ax, bx) && x <= Math.max(ax, bx)) return true
+    if ((ay > y) !== (by > y) && (side > 0) === (by > ay)) within = !within
+  }
+  return within
+}
+
 export function matches(o: AddressOffer, f: Filters) {
+  // Match the coordinates used to page and cluster commercial results.
+  // A separate reviewer-selected building can still open on the map,
+  // but must never move a card out of its server-side location filter.
+  const searchPin = () => commercialLabels.has(category(o))
+    ? o.lat != null && o.lng != null ? {lng: o.lng, lat: o.lat} : undefined
+    : mapOffer(o)
   if (f.polygon?.length) {
-    const pin = mapOffer(o)
-    if (!pin || !inside([pin.lng, pin.lat], f.polygon)) return false
+    const pin = searchPin()
+    if (!pin || !searchCovers([pin.lng, pin.lat], f.polygon)) return false
   }
   return (
     (!f.source || o.source === f.source) &&
@@ -159,7 +185,7 @@ export function matches(o: AddressOffer, f: Filters) {
     (!f.vat || (o.vat || 'unknown') === f.vat) &&
     (!f.rate || (o.price_per_sqm != null && o.price_per_sqm <= Number(f.rate))) &&
     (!f.min || (o.area_max_sqm ?? o.area_sqm ?? 0) >= Number(f.min)) &&
-    (!f.location || !!mapOffer(o) === (f.location === 'mapped')) &&
+    (!f.location || !!searchPin() === (f.location === 'mapped')) &&
     listingMatches(o, f.query)
   )
 }

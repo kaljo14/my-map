@@ -40,6 +40,17 @@ test('inventory includes unplaced and missing listings and respects portal ident
   assert(!matches(o, { ...defaults(), location: 'mapped' }))
   assert(!matches(o, { ...defaults(), max: 1000 }))
 })
+test('sloping saved area edges match ST_Covers without rounding an outside point onto the edge', () => {
+  const triangle = [[23.2, 42.6], [23.36, 42.76], [23.56, 42.5]]
+  for (const polygon of [triangle, [...triangle].reverse(), [...triangle, triangle[0]]]) {
+    const f = { ...defaults(), polygon }
+    for (const [lng, lat, keep] of [[23.24, 42.64, false], [23.28, 42.68, true],
+      [23.24, 42.63, true], [23.24, 42.65, false], [23.2, 42.6, true]]) {
+      assert.equal(matches({lng, lat}, f), keep)
+    }
+  }
+})
+
 test('saved areas only match coordinates inside the polygon', () => {
   const f = {
     ...defaults(),
@@ -51,6 +62,11 @@ test('saved areas only match coordinates inside the polygon', () => {
     ],
   }
   assert(matches({ lat: 42.7, lng: 23.32 }, f))
+  for (const [lng, lat] of [...f.polygon, [24, 42.5], [23.5, 43]]) {
+    assert(matches({ lat, lng }, f))
+  }
+  assert(!matches({ lat: 43.000001, lng: 23.5 }, f))
+  assert(!matches({ lat: 42.5, lng: 23 }, { ...f, polygon: [[23, 42], [23, 43]] }))
   assert(!matches({ lat: 43.1, lng: 23.32 }, f))
   assert(!matches({ lat: null, lng: null }, f))
 })

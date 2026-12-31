@@ -44,6 +44,10 @@ const latin = Object.fromEntries(
     )[i],
   ]),
 )
+
+// The API checks the same district keys before commercial pagination.
+// The offline exporter takes copies so it cannot change the live policy.
+export const districtKeyRules = () => ({ latin: { ...latin }, aliases: { ...aliases } })
 // Compare the original script with the portal spelling in one direction.
 // The reverse mapping would conflate different Bulgarian street names.
 export function streetSpelling(label: string) {

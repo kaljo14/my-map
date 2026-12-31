@@ -95,6 +95,29 @@ test('discard pin-derived candidates and preserve confirmed building and unit po
   assert.deepEqual(clean.events, [1])
 })
 
+test('a commercial veto from the API survives missing coordinates and clears provisional buildings', () => {
+  const hiddenPin = 'Outside the advertised neighborhood'
+  const candidate = {
+    ...wrong, lat: null, lng: null, hiddenPin,
+    resolution: { status: 'needs_review', building_id: 'p', lat: 42.71, lng: 23.3,
+      candidates: [{ building_id: 'p' }], shared: true },
+  }
+  const clean = checkPortalPin(candidate)
+  assert.equal(clean.hiddenPin, hiddenPin)
+  assert.deepEqual(clean.resolution.candidates, [])
+  assert.equal(mapOffer(clean), undefined)
+  assert(!matches(clean, { ...defaults(), location: 'mapped' }))
+  assert(matches(clean, { ...defaults(), location: 'unplaced' }))
+  assert.deepEqual(checkPortalPin(clean), clean)
+  const confirmed = checkPortalPin({ ...candidate, resolution: {
+    ...candidate.resolution, status: 'building_confirmed',
+  } })
+  assert.equal(mapOffer(confirmed).lng, 23.3)
+  assert(matches(confirmed, { ...defaults(), location: 'unplaced' }))
+  assert(!matches(confirmed, { ...defaults(), location: 'mapped' }))
+  assert(!matches(confirmed, { ...defaults(), polygon: [[22,42],[25,42],[25,44],[22,44]] }))
+})
+
 test('monitor, companion map and legacy fallback sanitize both markets before display', async (t) => {
   const { default: http } = await import('../src/api/httpClient.ts')
   t.mock.method(http, 'get', async (url) => ({

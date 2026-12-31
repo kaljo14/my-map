@@ -11,9 +11,15 @@ This update uses a separate commercial subset of the 30 December snapshot. The b
 
 ПЗ Илиянци, ПЗ Хладилника and ж.гр.Зоопарк now resolve to the corresponding existing outlines. These 15 offers have area-level coverage. No coordinates were added. Broader district matches and ambiguous industrial areas remain unresolved.
 
+The paired backend now applies the commercial portal-point check before loading a page, grouping map cells or counting results. Four rentals whose saved points conflict with the advertised neighborhood remain accessible under No pin. The rental split is 42 mapped and 4,667 without a usable point. For the 204-shop pilot it is five and 199. A passing point remains approximate. These counts do not represent verified entrances or include later manual building choices.
+
+The app also checks coordinates on receipt. An API veto clears provisional building matches. Independent confirmations survive. A delayed map style now renders the latest loaded snapshot once ready. The companion API uses the same district groups and polygons. Export them from this worktree using `node local/export-market-pins.mjs` and compare against `internal/handler/commercial_pins.json` in the backend before deployment. See its `quality/README.md` for historical and synthetic parity checks.
+
+Use the screened listing point for commercial search membership, including a replacement that has passed the separate location approval workflow. An explicit building selection on the review screen can open on request and does not change the listing's filter. A drawn search includes boundary points at the server's coordinate precision. District coverage uses the original SofiaPlan buffers and a separate boundary convention. Filtering a small area cannot establish the position of an unplaced offer.
+
 Commercial detail can show an attributed street hint, a dated level or VAT note and explicit building fields. The viewer distinguishes source labels from provisional text and contradictions. It keeps non-charge separate from included and excluded VAT, leaves the saved price intact, and rejects stale evidence and contradictory street spellings. Neither a street nor a possible duplicate affects the selected point. A duplicate suggestion is for a separate review of the other listing. Never borrow its pin, area, price, floor or VAT.
 
-Use `npm test` for component and data guards. With Google Chrome and a local Playwright package, `node tests/commercial-smoke.mjs /path/to/playwright-project` runs the bilingual synthetic presentation checks at mobile and desktop widths. The path is the directory containing the Playwright project's package.json. An optional second directory receives two-language screenshots. The test only loads a local fixture.
+Use `npm test` for component and data guards. With Google Chrome and a local Playwright package, `node tests/commercial-smoke.mjs /path/to/playwright-project` runs the bilingual synthetic presentation checks at mobile and desktop widths. The path is the directory containing the Playwright project's package.json. An optional second directory receives two-language screenshots. Run `node tests/commercial-map-smoke.mjs /path/to/playwright-project` to test the guest map with delayed tiles and delayed listings. Both tests only load local fixtures.
 
 ## Implementation results on 23 December 2026
 

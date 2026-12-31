@@ -77,6 +77,100 @@ function setup(t, respond) {
   return { calls, map, layer: useAdresLocationsLayer() }
 }
 
+function delayStyle(map) {
+  const events = new Map()
+  let ready = false
+  map.isStyleLoaded = () => ready
+  map.on = (event, f) => {
+    if (typeof f !== 'function') return
+    if (!events.has(event)) events.set(event, new Set())
+    events.get(event).add(f)
+  }
+  map.off = (event, f) => events.get(event)?.delete(f)
+  return {
+    emit(event, loaded = ready) {
+      ready = loaded
+      for (const f of [...(events.get(event) ?? [])]) f()
+    },
+    subscribed: event => events.get(event)?.size ?? 0,
+  }
+}
+
+test('slow map style renders the latest commercial points once without another request', async t => {
+  let response = shop
+  const { calls, map, layer } = setup(t, q => page(q.view, { offers: [response] }))
+  const style = delayStyle(map)
+  const visible = new Set()
+  map.getLayer = () => true
+  map.setLayoutProperty = (id, _, value) => {
+    if (value === 'visible') visible.add(id)
+    else visible.delete(id)
+  }
+  await layer.toggleAdresLocations(map)
+  assert.equal(map.source, undefined)
+  style.emit('idle', false)
+  assert.equal(map.source, undefined)
+  response = office
+  await layer.refresh(map, true)
+  style.emit('idle', true)
+  assert.equal(map.source?.data.features.length, 1)
+  assert.equal(map.source.data.features[0].properties.offer_id, office.offer_id)
+  assert.equal(visible.size, 3)
+  assert.equal(style.subscribed('idle'), 0)
+  style.emit('idle')
+  assert.equal(calls.length, 2)
+  await layer.toggleAdresLocations(map)
+})
+
+test('style replacements keep a single click target and release all delegated events on disposal', async t => {
+  const scope = effectScope()
+  t.after(() => scope.stop())
+  const { map, layer } = scope.run(() => setup(t, q => page(q.view, {offers: [shop]})))
+  const handlers = new Map()
+  map.on = (event, target, fn) => {
+    if (typeof fn !== 'function') return
+    const key = event + ':' + target
+    if (!handlers.has(key)) handlers.set(key, [])
+    handlers.get(key).push(fn)
+  }
+  map.off = (event, target, fn) => {
+    const list = handlers.get(event + ':' + target)
+    if (list?.includes(fn)) list.splice(list.indexOf(fn), 1)
+  }
+  await layer.toggleAdresLocations(map)
+  for (let reload = 0; reload < 2; reload++) {
+    map.source = undefined
+    await layer.refresh(map)
+    assert.equal(map.source.data.features.length, 1)
+  }
+  const counts = () => ['click','mouseenter','mouseleave'].map(e => handlers.get(e + ':adres-locations-circle')?.length)
+  assert.deepEqual(counts(), [1,1,1])
+  await layer.refresh(null)
+  assert.deepEqual(counts(), [0,0,0])
+  await layer.refresh(map)
+  assert.deepEqual(counts(), [1,1,1])
+  scope.stop()
+  assert.deepEqual(counts(), [0,0,0])
+})
+
+test('a late style event cannot revive a closed or detached commercial layer', async t => {
+  const { map, layer } = setup(t, q => page(q.view, { offers: [shop] }))
+  const style = delayStyle(map)
+  await layer.toggleAdresLocations(map)
+  await layer.toggleAdresLocations(map)
+  style.emit('idle', true)
+  assert.equal(style.subscribed('idle'), 0)
+  assert.equal(map.source, undefined)
+  style.emit('idle', false)
+  await layer.toggleAdresLocations(map)
+  await layer.refresh(null)
+  style.emit('load', true)
+  style.emit('idle', true)
+  assert.equal(style.subscribed('idle'), 0)
+  assert.equal(style.subscribed('load'), 0)
+  assert.equal(map.source, undefined)
+})
+
 test('business mode uses exact commercial categories with bilingual labels', () => {
   assert.equal(businessSelector, true)
   const rules = JSON.parse(commercialSearches)

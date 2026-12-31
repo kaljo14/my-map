@@ -82,7 +82,8 @@ test('conflicting positions, invalid terms and broad area labels veto review', (
   const a = { ...ad, commercial_evidence: null, lat: 42.7, lng: 23.3, floor: 2, offer_id: 1 }
   const b = { ...a, source: 'address', offer_id: 2, lat: 42.7002 }
   assert.ok(allowsLocalReview(a, b))
-  for (const change of [{ lat: 42.71 }, { lat: null }, { lng: NaN }, { area_sqm: 101 }]) {
+  for (const change of [{ lat: 42.71 }, { lat: null }, { lng: NaN }, { area_sqm: 101 },
+    { lat: null, lng: null, hiddenPin: 'Outside the advertised neighborhood' }]) {
     assert.equal(allowsLocalReview(a, { ...b, ...change }), false)
     assert.equal(matchListings([a, { ...b, ...change }]).size, 0)
   }

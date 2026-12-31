@@ -288,7 +288,7 @@ export function allowsLocalReview(a: AddressOffer, b: AddressOffer) {
         !Number.isFinite(a.area_sqm) || !Number.isFinite(a.price_eur)) return false
     if ((a.vat ?? 'unknown') !== (b.vat ?? 'unknown') || (a.floor != null && b.floor != null && a.floor !== b.floor)) return false
     for (const o of [a, b]) {
-        if (o.missing_count || (o.lifecycle && o.lifecycle !== 'active') || o.other_listings?.length ||
+        if (o.hiddenPin || o.missing_count || (o.lifecycle && o.lifecycle !== 'active') || o.other_listings?.length ||
             o.price_from || o.price_usd != null || o.area_max_sqm != null) return false
         if ((o.lat == null) !== (o.lng == null) || (o.floor != null && !Number.isInteger(o.floor)) ||
             (o.vat != null && !['included', 'excluded', 'unknown'].includes(o.vat))) return false
