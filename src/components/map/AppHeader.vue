@@ -26,6 +26,7 @@
           <RouterLink :to="{path: '/business/activity', query: {market: businessMarket}}">{{ tr('Activity') }}</RouterLink>
           <RouterLink :to="{path: '/business/sites', query: {market: businessMarket}}">{{ tr('Saved sites') }}</RouterLink>
           <RouterLink to="/business/shops">{{ tr('Find a shop') }}</RouterLink>
+          <a v-if="!localGuest" href="/property-history/">{{ tr('Shop price history') }}</a>
           <a class="exit-mode" :href="modeHref"><span class="material-symbols-outlined" aria-hidden="true">logout</span>{{ tr('Exit business mode') }}</a>
         </nav>
       </details>

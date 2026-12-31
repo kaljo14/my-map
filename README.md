@@ -13,6 +13,12 @@ The production build registers a service worker over HTTPS (or localhost). After
 first online visit, a failed page load shows a retry screen in Bulgarian or English.
 The map, listings and sign-in require a connection. The worker stores no account or map data.
 
+## Shop price history
+
+Sign in and open **Business → Shop price history** or visit the [history page](https://lonctus.com/property-history/). Choose rent or sale, then a year or quarter. Select a neighborhood on the map or in the filters. An area and tolerance narrow the sample. Medians require ten comparable advertisements.
+
+The history view reads the PostgreSQL-backed service at `/api/property-history/report`. The app requests it with a Clerk session and clears it on sign-out. The local guest preview has no access to the private service. For authenticated Vite development, set `PROPERTY_HISTORY_API_URL` to an approved local history gateway.
+
 ## Run locally
 
 From this checkout (`my-map-retail`), run

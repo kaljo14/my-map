@@ -33,6 +33,10 @@ export const bulgarian: Readonly<Record<string, string>> = {
   'Price data for shops and offices': 'Цени на магазини и офиси',
 
   "Find a shop": "Търси магазин",
+  "Shop price history": "История на цените",
+  "Loading shop price history…": "Зареждане на историята на цените…",
+  "Could not load shop prices.": "Неуспешно зареждане на цените на магазините.",
+  "Return to the business map": "Към бизнес картата",
   "Property monitor": "Имотен монитор",
   "Shops for rent in Sofia": "Магазини под наем в София",
   "Matching shops": "Намерени магазини",

@@ -30,6 +30,12 @@ export default defineConfig(({ mode }) => {
     server: {
       port: 8888,
       proxy: {
+        ...(env.PROPERTY_HISTORY_API_URL ? {
+          '/api/property-history/report': {
+            target: env.PROPERTY_HISTORY_API_URL,
+            changeOrigin: true,
+          },
+        } : {}),
         '/api/places': {
           target: process.env.PLACES_API_URL || env.PLACES_API_URL || 'http://localhost:8080',
           changeOrigin: true,
