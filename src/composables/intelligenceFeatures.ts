@@ -56,7 +56,7 @@ export function featureLayers(
         source,
         filters.footfall,
         filters.minPlaces,
-        filters.byPlaces,
+        filters.streetBy,
       )
     case 'Destinations': {
       const filter = geometryFilter(filters, source)

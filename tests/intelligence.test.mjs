@@ -15,6 +15,9 @@ const {
   placeBands,
   streetFilter,
   footfallBands,
+  cityBands,
+  cityPeak,
+  trafficLegend,
   streetSection,
   compareStreets,
 } = await import('../src/composables/streetFootfall.ts')
@@ -115,7 +118,9 @@ test('MapLibre accepts every vector style and only destination points produce ci
           geometry,
           destination: 'mall',
           collision: 'major',
-          streetBy: geometry === 'areas' ? 'places' : '',
+          streetBy: { areas: 'places', points: 'city', both: 'local' }[
+            geometry
+          ],
           minPlaces: geometry === 'areas' ? '10' : '',
         }),
       )
@@ -129,7 +134,12 @@ test('MapLibre accepts every vector style and only destination points produce ci
               },
       }
       assert.deepEqual(
-        validateStyleMin({ version: 8, layers, sources }).map((e) => e.message),
+        validateStyleMin({
+          version: 8,
+          layers,
+          sources,
+          glyphs: 'https://example.com/fonts/{fontstack}/{range}.pbf',
+        }).map((e) => e.message),
         [],
       )
       if (key !== 'Destinations') continue
@@ -309,32 +319,118 @@ test('the property map omits the business catalogue and never activates its sour
 })
 
 test('street filters distinguish missing evidence from low traffic and preserve only declared thresholds', () => {
-  for (const value of ['0', '50', '75', '95']) {
+  for (const value of ['0', '50', '75', '90', '95']) {
     const min = parse({ footfall: value }).footfall
     assert.equal(min, Number(value))
     for (const score of [0, 1, 24, 25, 49, 50, 74, 75, 94, 95, 100]) {
       const layer = streetFilter(min, !score)
       const visible = featureFilter(layer, 'layers[0].filter').filter
       assert.equal(
-        visible({ zoom: 16 }, { type: 2, properties: { score } }),
+        visible({ zoom: 16 }, { type: 2, properties: { local: score } }),
         score >= min,
       )
-      const en = streetSummary({ score }, 'en'),
-        bg = streetSummary({ score }, 'bg')
+      const en = streetSummary(score, 'en'),
+        bg = streetSummary(score, 'bg')
       assert.notEqual(en.label, bg.label)
       if (score === 0) {
         assert.equal(en.label, 'Insufficient data')
         continue
       }
-      assert.equal(
-        en.color,
-        footfallBands.findLast((b) => b.min <= score).color,
-      )
+      assert.equal(en.color, cityBands.findLast((b) => b.min <= score).color)
       assert.ok(en.label.includes(score + '/100'))
     }
   }
   for (const footfall of ['1', '-1', '25', '50.0', '95x', '100'])
     assert.equal(parse({ footfall }).footfall, 0)
+})
+
+test('a local hotspot keeps its colour and filter on old links while the city view uses its Sofia rating', () => {
+  const properties = {
+    local: 96,
+    score: 56,
+    density: 10,
+    corridor: 4,
+    shops: 12,
+    food: 4,
+    services: 11,
+    attractions: 6,
+  }
+  const point = streetSection({ id: 51392, properties }, [23.259257, 42.71475])
+  assert.equal(point.local, 96)
+  assert.equal(point.score, 56)
+  assert.equal(point.density, 10)
+  assert.equal(point.corridor, 4)
+  assert.equal(streetSummary(point.local, 'en', true).label, 'Local hotspot')
+  const enabled = new Set(['StreetFootfall'])
+  for (const [streetBy, band, width] of [
+    [undefined, footfallBands[4], 4.8],
+    ['city', cityBands[2], 2.5],
+    ['places', placeBands[2], 2.5],
+  ]) {
+    const options = parse({ streetBy, footfall: '95', minPlaces: '25' })
+    assert.equal(intelligenceParams(enabled, options).streetBy, streetBy)
+    const layer = featureLayers('StreetFootfall', options).find(
+      (layer) => layer.id === sourceId('StreetFootfall'),
+    )
+    const feature = { type: 2, properties }
+    const visible = featureFilter(layer.filter, 'layers[1].filter').filter
+    assert.equal(visible({ zoom: 15 }, feature), streetBy !== 'city')
+    const paint = (key) =>
+      createExpression(
+        layer.paint[key],
+        'layers[1].paint.' + key,
+      ).value.evaluate({ zoom: 15 }, feature)
+    assert.equal(paint('line-color'), band.color)
+    assert.equal(paint('line-width'), width)
+  }
+})
+
+test('main street outlines and names follow visible sections and keep their original colours', () => {
+  const properties = {
+    main: 2,
+    local: 96,
+    score: 56,
+    shops: 12,
+    food: 4,
+    services: 11,
+    attractions: 6,
+    name: 'Neighbourhood street',
+  }
+  const feature = { type: 2, properties }
+  assert.equal(streetSection(feature, [23.259, 42.714]).main, true)
+  for (const [streetBy, footfall, minPlaces, show] of [
+    ['local', '95', '25', true],
+    ['local', '95', '50', false],
+    ['city', '50', '25', true],
+    ['city', '75', '25', false],
+    ['places', '50', '25', false],
+  ]) {
+    const layers = featureLayers(
+      'StreetFootfall',
+      parse({ streetBy, footfall, minPlaces }),
+    )
+    const outline = layers.find((layer) => layer.id.endsWith('-outline'))
+    const label = layers.find((layer) => layer.type === 'symbol')
+    const matches = (layer, main) =>
+      featureFilter(layer.filter, 'layers[0].filter').filter(
+        { zoom: 15 },
+        { type: 2, properties: { ...properties, main } },
+      )
+    assert.equal(matches(outline, 0), false)
+    assert.equal(matches(outline, 1), show)
+    assert.equal(matches(outline, 2), show)
+    assert.equal(matches(label, 1), false)
+    assert.equal(matches(label, 2), show)
+    const style = streetStyle(streetBy)
+    const evaluate = (rule, main) =>
+      createExpression(rule, 'test').value.evaluate(
+        { zoom: 15 },
+        { properties: { ...properties, main } },
+      )
+    assert.equal(evaluate(style.color, 2), evaluate(style.color, 0))
+    for (const rule of [style.width, style.order])
+      assert.equal(evaluate(rule, 1) > evaluate(rule, 0), streetBy !== 'places')
+  }
 })
 
 test('destination threshold matches the card and ignores transit and mall tenants', () => {
@@ -343,7 +439,8 @@ test('destination threshold matches the card and ignores transit and mall tenant
   for (const minPlaces of ['1', '-10', '10x', '25.0', '01', '500'])
     assert.equal(parse({ minPlaces }).minPlaces, 0)
   const properties = {
-    score: 75,
+    local: 75,
+    score: 80,
     shops: 10,
     food: 6,
     services: 4,
@@ -356,13 +453,13 @@ test('destination threshold matches the card and ignores transit and mall tenant
   assert.equal(section.id, 9)
   assert.equal(section.total, 25)
   const visible = (p) =>
-    featureFilter(streetFilter(75, !p.score, 25), 'layers[0].filter').filter(
+    featureFilter(streetFilter(75, !p.local, 25), 'layers[0].filter').filter(
       { zoom: 16 },
       { type: 2, properties: p },
     )
   assert.equal(visible(properties), true)
-  assert.equal(visible({ ...properties, score: 0 }), false)
-  assert.equal(visible({ ...properties, score: 74 }), false)
+  assert.equal(visible({ ...properties, local: 0, score: 0 }), false)
+  assert.equal(visible({ ...properties, local: 74 }), false)
   assert.equal(visible({ ...properties, shops: 9 }), false)
 })
 
@@ -387,9 +484,25 @@ test('street comparisons flag close scores, missing evidence and conflicting ind
   }
 })
 
+test('city peaks stand out above local hotspots without overriding destination counts', () => {
+  for (const by of ['local', 'city']) {
+    const style = streetStyle(by)
+    const feature = { properties: { local: 95, score: 90 } }
+    const width = createExpression(style.width, 'layers[1].paint.line-width')
+    const color = createExpression(style.color, 'layers[1].paint.line-color')
+    assert.equal(color.value.evaluate({}, feature), cityPeak.color)
+    assert.equal(width.value.evaluate({ zoom: 15 }, feature), 7)
+    const legend = trafficLegend(by)
+    assert.equal(legend.at(-1).color, cityPeak.color)
+    assert.equal(legend.at(-1).min, 90)
+    feature.properties.score = 89
+    assert.notEqual(color.value.evaluate({}, feature), cityPeak.color)
+  }
+})
+
 test('street colour and drawing order use the selected measure at each threshold', () => {
-  for (const byPlaces of [true, false]) {
-    const style = streetStyle(byPlaces)
+  for (const by of ['local', 'city', 'places']) {
+    const style = streetStyle(by)
     const color = createExpression(style.color, 'layers[0].paint.line-color')
     const order = createExpression(
       style.order,
@@ -397,9 +510,11 @@ test('street colour and drawing order use the selected measure at each threshold
     )
     assert.equal(color.result, 'success')
     assert.equal(order.result, 'success')
-    const bands = byPlaces ? placeBands : footfallBands
+    const bands = { places: placeBands, local: footfallBands, city: cityBands }[
+      by
+    ]
     for (const shops of [
-      0, 9, 10, 24, 25, 49, 50, 74, 75, 94, 95, 99, 100, 391,
+      0, 9, 10, 11, 24, 25, 35, 36, 49, 50, 74, 75, 94, 95, 99, 100, 391,
     ]) {
       const properties = {
         shops,
@@ -409,12 +524,21 @@ test('street colour and drawing order use the selected measure at each threshold
         indoor: 99,
         transit: 23,
         score: Math.max(1, 100 - shops),
+        local: Math.min(100, shops),
       }
-      const expected = byPlaces ? shops : properties.score
-      assert.equal(order.value.evaluate({}, { properties }), expected)
+      const expected =
+        by === 'places'
+          ? shops
+          : by === 'city'
+            ? properties.score
+            : properties.local
+      const peak = by !== 'places' && properties.score >= cityPeak.min
+      const drawOrder = order.value.evaluate({}, { properties })
+      if (peak) assert.ok(drawOrder > 100)
+      else assert.equal(drawOrder, expected)
       assert.equal(
         color.value.evaluate({}, { properties }),
-        bands.findLast((b) => b.min <= expected).color,
+        peak ? cityPeak.color : bands.findLast((b) => b.min <= expected).color,
       )
     }
   }

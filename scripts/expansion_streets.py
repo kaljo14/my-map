@@ -11,7 +11,7 @@ from pyproj import Transformer
 import shapely as sh
 
 PBF_SHA = '9ade89a9058c0f50d3f73e682bc80fec5cc49bda99c7565bdcc5fc32a089e2bc'
-TILE_SHA = 'f452dcbbd6749fb95427a594dcad9f234295afb9f5a6cdc2474ac60241f6f5ad'
+TILE_SHA = 'f0f1b6d73cc865b7a3a78d07bdcef0be49995aaa39d11a6ec4a9a7b040044f79'
 PUBLIC = Path('public/intelligence')
 FACTORS = ['shops', 'food', 'services', 'attractions', 'transit', 'people']
 
@@ -50,7 +50,7 @@ def sections(directory):
     project = Transformer.from_crs(3857, 32634, always_xy=True).transform
     paths = sorted(directory.glob('*.pbf'))
     if len(paths) != 36 or hashlib.sha256(b''.join(p.read_bytes() for p in paths)).hexdigest() != TILE_SHA:
-        raise ValueError('Expected the 30 Dec 2026 street tiles with mall exclusions')
+        raise ValueError('Expected the 31 Dec 2026 street tiles with local and city ratings')
     for f in paths:
         x, y = map(int, f.stem.split('-'))
         layer = mvt.decode(f.read_bytes())['streets']

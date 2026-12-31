@@ -29,7 +29,7 @@ import {
   type StreetSection,
   footfallSource,
   nearestStreet,
-  streetFilter,
+  streetLayers,
   streetStyle,
 } from './streetFootfall'
 import {
@@ -412,7 +412,12 @@ export function useIntelligence(
           definitions.map((layer) => layer.id),
         )
         for (const layer of definitions)
-          map.addLayer(layer, layer.type === 'circle' ? undefined : before)
+          map.addLayer(
+            layer,
+            layer.type === 'circle' || layer.type === 'symbol'
+              ? undefined
+              : before,
+          )
       }
     } catch {
       if (request.signal.aborted) return
@@ -483,29 +488,27 @@ export function useIntelligence(
     },
   )
   watch(
-    () => options.byPlaces,
-    (byPlaces) => {
+    () => options.streetBy,
+    (by) => {
       const map = instance.value
       const id = sourceId('StreetFootfall')
       if (!map || !enabled.has('StreetFootfall') || !map.getLayer(id)) return
-      const { order, color, width } = streetStyle(byPlaces)
+      const { order, color, width } = streetStyle(by)
       map.setLayoutProperty(id, 'line-sort-key', order)
       map.setPaintProperty(id, 'line-color', color)
       map.setPaintProperty(id, 'line-width', width)
     },
   )
   watch(
-    [() => options.footfall, () => options.minPlaces],
-    ([min, minPlaces]) => {
+    [() => options.footfall, () => options.minPlaces, () => options.streetBy],
+    ([min, minPlaces, by]) => {
       const map = instance.value
       if (!map || !enabled.has('StreetFootfall')) return
       close()
-      for (const id of rendered.get('StreetFootfall') ?? [])
-        if (map.getLayer(id))
-          map.setFilter(
-            id,
-            streetFilter(min, id.endsWith('-unknown'), minPlaces),
-          )
+      const source = sourceId('StreetFootfall')
+      for (const layer of streetLayers(source, min, minPlaces, by))
+        if ('filter' in layer && map.getLayer(layer.id))
+          map.setFilter(layer.id, layer.filter)
     },
   )
   watch(lang, close)

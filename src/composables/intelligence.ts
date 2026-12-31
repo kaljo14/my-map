@@ -29,11 +29,18 @@ export const collisions = {
   pedestrian: ['Pedestrian involved', 'С пешеходец'],
   bike: ['Cyclist involved', 'С велосипедист'],
 } as const
+export const streetMeasures = {
+  local: ['Local activity', 'Местен поток'],
+  city: ['Sofia rating', 'Оценка за София'],
+  places: ['Places in 200 m', 'Обекти до 200 м'],
+} as const
+export type StreetMeasure = keyof typeof streetMeasures
 export const footfallPlaces = [0, 10, 25, 50, 100] as const
 export const footfallThresholds = [
   { value: 0, label: ['All streets', 'Всички улици'] },
   { value: 50, label: ['Moderate · 50+', 'Умерен · 50+'] },
   { value: 75, label: ['Busy · 75+', 'Силен · 75+'] },
+  { value: 90, label: ['90+', '90+'] },
   { value: 95, label: ['Busiest only · 95+', 'Само най-оживените · 95+'] },
 ] as const
 export const destinationShapes = {
@@ -115,8 +122,8 @@ export const details: Record<
     zoom: 12,
     review: '2027-01-26',
     note: [
-      'Use for scouting. Colours show relative potential across Sofia, without live counts. Check both pavements during opening hours.',
-      'Цветът показва относителния потенциал в София. Няма измервания в реално време. Проверете двата тротоара в работно време.',
+      'A dark outline marks the street with the strongest sustained walking activity within 500 m. Purple marks Sofia ratings of 90+. Local activity also shows neighbourhood hotspots in red.',
+      'Тъмният контур показва улицата с най-силен устойчив пешеходен поток в радиус от 500 м според модела. Лилавото показва оценка за София 90+. „Местен поток“ откроява в червено и оживените места в кварталите.',
     ],
   },
   Destinations: {
@@ -345,7 +352,7 @@ export function filters(get: (name: string) => string) {
   const footfall = get('footfall')
   const minimum = get('minPlaces')
   return {
-    byPlaces: get('streetBy') === 'places',
+    streetBy: one('streetBy', streetMeasures, 'local'),
     minPlaces: footfallPlaces.find((n) => String(n) === minimum) ?? 0,
     footfall:
       footfallThresholds.find(({ value }) => String(value) === footfall)
@@ -362,7 +369,9 @@ export type IntelFilters = ReturnType<typeof filters>
 export function intelligenceParams(enabled: Set<IntelKey>, o: IntelFilters) {
   return {
     streetBy:
-      enabled.has('StreetFootfall') && o.byPlaces ? 'places' : undefined,
+      enabled.has('StreetFootfall') && o.streetBy !== 'local'
+        ? o.streetBy
+        : undefined,
     minPlaces:
       enabled.has('StreetFootfall') && o.minPlaces
         ? String(o.minPlaces)

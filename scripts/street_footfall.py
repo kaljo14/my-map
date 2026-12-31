@@ -313,12 +313,95 @@ def signals(midpoints, places, anchors, homes, pop, radius):
     return (percentiles(poi), percentiles(population), percentiles(transit)), counts
 
 
-def ranking(routes, context, route_weight=0.40, place_weight=0.35):
+def local_activity(routes, context, route_weight=0.40, place_weight=0.35):
     places, population, stops = context
-    value = (
+    return (
         route_weight * routes + place_weight * places + 0.15 * population + 0.10 * stops
     )
-    return np.ceil(percentiles(value))
+
+
+def relative_to_peak(values):
+    """Keep the gaps between very busy streets instead of rounding the top 1% up."""
+    peak = np.max(values, initial=0)
+    return 100 * values / peak if peak > 0 else np.zeros_like(values, dtype=float)
+
+
+def area_density(midpoints, destinations):
+    """Scale distance-weighted destination counts to 0–100 without ranking them."""
+    # A full 1 km distance matrix is large. Sum in blocks using the same
+    # linear decay as the local signals, with one vote per destination.
+    weights = np.ones(len(destinations))
+    mass = np.zeros(len(midpoints))
+    for start in range(0, len(midpoints), 2048):
+        block = slice(start, start + 2048)
+        mass[block], _ = nearby(midpoints[block], destinations, weights, 1000)
+    return relative_to_peak(mass)
+
+
+def street_averages(midpoints, lengths, names, pedestrian, values):
+    """Return the sustained signal and the mean along the available street."""
+    groups = defaultdict(list)
+    for i, name in enumerate(names):
+        if name:
+            groups[name, pedestrian[i]].append(i)
+
+    radius = 400
+    sustained = np.zeros(len(midpoints))
+    mean = np.zeros(len(midpoints))
+    # Length weighting keeps several short OSM pieces from outweighing one
+    # long block. A triangular kernel along a straight street spans 400
+    # effective metres. Short stubs get only their share of that exposure.
+    weights = np.column_stack((lengths * values, lengths))
+    for group in groups.values():
+        points = midpoints[group]
+        totals, _ = nearby(points, points, weights[group], radius)
+        sustained[group] = totals[:, 0] / np.maximum(radius, totals[:, 1])
+        mean[group] = totals[:, 0] / totals[:, 1]
+    return sustained, mean
+
+
+def corridor_strength(midpoints, lengths, names, pedestrian, flow, density):
+    """Sustained walking demand on a street in a destination-rich area."""
+    result, _ = street_averages(midpoints, lengths, names, pedestrian, flow)
+    # Give pedestrian streets twice the corridor weight of mixed traffic.
+    return relative_to_peak(result * density * np.where(pedestrian, 1, 0.5))
+
+
+def city_rating(activity, density, corridor):
+    value = activity * (1 + 0.25 * density / 100) + 0.5 * corridor
+    scaled = relative_to_peak(np.where(activity > 0, value, 0))
+    # Reserve zero for sections without any local evidence.
+    return np.where(activity > 0, np.maximum(1, np.rint(scaled)), 0)
+
+
+def main_streets(midpoints, lengths, names, pedestrian, score, supported):
+    """Mark sustained local maxima for display without changing either rating."""
+    strength, mean = street_averages(midpoints, lengths, names, pedestrian, score)
+    candidates = (strength > 0) & supported
+    tree = cKDTree(midpoints)
+    main = np.zeros(len(score), dtype=int)
+    # Compare against every eligible neighbour, including those outside the
+    # map viewport. Stable order provides a single label for a flat peak.
+    for i in np.argsort(-strength, kind="stable"):
+        if not candidates[i]:
+            continue
+        ids = np.asarray(tree.query_ball_point(midpoints[i], 500))
+        if np.any(main[ids] == 2) or np.any(
+            candidates[ids] & (strength[ids] > strength[i])
+        ):
+            continue
+        # Follow a strong street to its ends. There can be less than 400 m
+        # of street near an endpoint even when the last blocks are busy.
+        stretch = ids[
+            (names[ids] == names[i])
+            & (pedestrian[ids] == pedestrian[i])
+            & (score[ids] > 0)
+            & (mean[ids] >= 0.85 * mean[i])
+        ]
+        if lengths[stretch].sum() >= 200:
+            main[stretch] = 1
+            main[i] = 2  # One name label per highlighted stretch.
+    return main
 
 
 def projected(places):
@@ -329,7 +412,7 @@ def projected(places):
     )
 
 
-def score_segments(lines, shown, flow, places, anchors, homes, pop, excluded):
+def score_segments(lines, shown, flow, places, anchors, homes, pop, excluded, pedestrian):
     indices = np.array(list(shown))
     midpoints = sh.get_coordinates(
         sh.line_interpolate_point(lines[indices], 0.5, normalized=True)
@@ -350,23 +433,30 @@ def score_segments(lines, shown, flow, places, anchors, homes, pop, excluded):
     )
     raw = street_flow(lines, indices, flow)
     total = sum(counts[k] for k in KINDS if k != "transit")
-    # Keep the independent count check separate from the model. A dense area
-    # can have many destinations but very few near the chosen street section.
+    # A dense area can have few destinations near the chosen street section.
     destinations = anchors[[p[2] != "transit" for p in places]]
     counts["near"] = cKDTree(destinations).query_ball_point(
         midpoints, 50, return_length=True
     )
     routes = percentiles(raw)
     counts.update(routes=routes, places=local[0], residents=local[1], stops=local[2])
-    score = ranking(routes, local)
+    activity = local_activity(routes, local)
+    counts["local"] = np.ceil(percentiles(activity))
+    density = area_density(midpoints, destinations)
+    counts["density"] = density
+    lengths = sh.length(lines[indices])
+    names = np.array(list(shown.values()))
+    corridor = corridor_strength(midpoints, lengths, names, pedestrian, raw, density)
+    counts["corridor"] = corridor
+    score = city_rating(activity, density, corridor)
     # Stress-test the ordering, never interpret this envelope as a confidence interval.
     variants = np.stack(
         [
             score,
-            ranking(routes, local, 0.60, 0.15),
-            ranking(routes, local, 0.20, 0.55),
-            ranking(routes, context(100)[0]),
-            ranking(routes, context(300)[0]),
+            city_rating(local_activity(routes, local, 0.60, 0.15), density, corridor),
+            city_rating(local_activity(routes, local, 0.20, 0.55), density, corridor),
+            city_rating(local_activity(routes, context(100)[0]), density, corridor),
+            city_rating(local_activity(routes, context(300)[0]), density, corridor),
         ]
     )
     counts["score"] = score
@@ -384,12 +474,15 @@ def score_segments(lines, shown, flow, places, anchors, homes, pop, excluded):
             (counts["indoor"] >= 10) & (counts["indoor"] >= total),
             raw == 0,
             total == 0,
-            sh.length(lines[indices]) < 10,
+            lengths < 10,
             counts["high"] - counts["low"] >= 20,
         ],
         [1, 2, 3, 4, 5, 6],
         default=0,
     )
+    # Avoid promoting an isolated road solely because its surroundings are quiet.
+    supported = (counts["local"] >= 50) & (total >= 3) & (counts["risk"] == 0)
+    counts["main"] = main_streets(midpoints, lengths, names, pedestrian, score, supported)
     return {k: np.rint(v).astype(int) for k, v in counts.items()}
 
 
@@ -462,7 +555,10 @@ def build(path, directory):
         "destination vertices",
     )
     flow = assign_routes(edges, origins, stops, targets)
-    data = score_segments(lines, shown, flow, places, anchors, homes, pop, excluded)
+    pedestrian = np.array(street_types) == "pedestrian"
+    data = score_segments(
+        lines, shown, flow, places, anchors, homes, pop, excluded, pedestrian
+    )
     # Describe the mapped street type without assuming a pavement exists or
     # that a frontage on either side gets the same traffic.
     data["road"] = np.array(

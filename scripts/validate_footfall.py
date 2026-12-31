@@ -119,6 +119,8 @@ def match(coords, directory):
         scores = {
             k: props[k] for k in ("score", "places", "routes", "residents", "stops")
         }
+        if "local" in props:
+            scores["local"] = props["local"]
         scores["poi_count"] = sum(
             props[k] for k in ("shops", "food", "services", "attractions")
         )

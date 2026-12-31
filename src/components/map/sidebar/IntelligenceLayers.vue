@@ -17,11 +17,13 @@ import {
   kinds,
   say,
   sections,
+  streetMeasures,
   type IntelKey,
 } from '@/composables/intelligence'
 import { gridLegend } from '@/composables/intelligenceGrid'
-import { footfallBands, placeBands } from '@/composables/streetFootfall'
+import { trafficLegend, placeBands } from '@/composables/streetFootfall'
 import StreetEvidence from './StreetEvidence.vue'
+import MainStreetKey from '../MainStreetKey.vue'
 import SidebarSection from '../SidebarSection.vue'
 import ToggleRow from '../../ui/ToggleRow.vue'
 
@@ -30,10 +32,6 @@ const r = store.intelligence
 const o = r.options
 const t = (en: string, bg: string) => (lang.value === 'bg' ? bg : en)
 const linked = String(useRoute().query.layers ?? '').split(',')
-const trafficLegend = footfallBands.map((band, i) => ({
-  ...band,
-  range: `${band.min || 1}–${(footfallBands[i + 1]?.min ?? 101) - 1}`,
-}))
 function legend(k: IntelKey) {
   if (isGrid(k)) return gridLegend(k, lang.value)
   if (k === 'CollisionHistory')
@@ -112,22 +110,21 @@ function legend(k: IntelKey) {
             :aria-label="t('Colour streets by', 'Оцветяване на улиците')"
           >
             <button
+              v-for="(label, measure) in streetMeasures"
+              :key="measure"
               type="button"
-              :aria-pressed="!o.byPlaces"
-              @click="o.byPlaces = false"
+              :aria-pressed="o.streetBy === measure"
+              @click="o.streetBy = measure"
             >
-              {{ t('Activity score', 'Оценка') }}
-            </button>
-            <button
-              type="button"
-              :aria-pressed="o.byPlaces"
-              @click="o.byPlaces = true"
-            >
-              {{ t('Places in 200 m', 'Обекти до 200 м') }}
+              {{ say(label, lang) }}
             </button>
           </div>
           <label>
-            {{ t('Minimum activity', 'Минимален пешеходен поток') }}
+            {{
+              o.streetBy === 'city'
+                ? t('Minimum Sofia rating', 'Минимална оценка за София')
+                : t('Minimum local rank', 'Минимален местен ранг')
+            }}
             <select v-model="o.footfall">
               <option
                 v-for="{ value, label } in footfallThresholds"
@@ -232,7 +229,7 @@ function legend(k: IntelKey) {
           }}
         </div>
         <template v-if="k === 'StreetFootfall'">
-          <ul v-if="o.byPlaces" class="place-key">
+          <ul v-if="o.streetBy === 'places'" class="place-key">
             <li
               v-for="band in placeBands"
               :key="band.min"
@@ -243,9 +240,11 @@ function legend(k: IntelKey) {
           </ul>
           <ul class="traffic-key">
             <li
-              v-for="band in o.byPlaces ? [] : trafficLegend"
+              v-for="band in o.streetBy === 'places'
+                ? []
+                : trafficLegend(o.streetBy)"
               :key="band.min"
-              :class="{ muted: band.min < o.footfall }"
+              :class="{ muted: band.max < o.footfall }"
             >
               <i :style="{ background: band.color }"></i>
               {{ say(band.title, lang) }}
@@ -254,6 +253,9 @@ function legend(k: IntelKey) {
             <li v-if="!o.footfall && !o.minPlaces">
               <i class="insufficient"></i>
               {{ t('Insufficient data', 'Недостатъчно данни') }}
+            </li>
+            <li v-if="o.streetBy !== 'places'" class="main-street">
+              <MainStreetKey />
             </li>
           </ul>
           <p>
@@ -279,7 +281,7 @@ function legend(k: IntelKey) {
             ><i :style="{ background: step.color }"></i>{{ step.label }}</span
           >
         </div>
-        <p v-if="k === 'StreetFootfall' && o.byPlaces">
+        <p v-if="k === 'StreetFootfall' && o.streetBy === 'places'">
           {{
             t(
               'Colours show mapped destinations within 200 m of each section’s midpoint. Transit and separate mall tenants are excluded. Check which entrances face the street.',
@@ -327,24 +329,24 @@ function legend(k: IntelKey) {
             <p>
               {{
                 t(
-                  'In June 2024 data from 27 counters in Lozenets, the score agreed with the busier location in 63% of 348 comparisons. Counting mapped places within 200 m alone reached 66%.',
-                  'При 348 сравнения по данни от 27 брояча в Лозенец през юни 2024 г. оценката посочи по-оживеното място в 63% от случаите. Само броят обекти до 200 м даде 66%.',
+                  'In 348 comparisons from 27 counters in Lozenets in June 2024, the Sofia rating agreed with the busier location 64% of the time. Counting places within 200 m alone reached 66%.',
+                  'При 348 сравнения по данни от 27 брояча в Лозенец през юни 2024 г. оценката за София посочи по-оживеното място в 64% от случаите. Само броят обекти до 200 м даде 66%.',
                 )
               }}
             </p>
             <p>
               {{
                 t(
-                  'Agreement was 56% for gaps of 1–19 points and 76% for larger gaps. Counters repeat, and matching them to streets is uncertain. Results apply only to this sample.',
-                  'Съвпаденията са 56% при разлика 1–19 точки и 76% при по-голяма разлика. Броячите се повтарят и е трудно да се свържат с точната улица. Резултатите важат само за тази извадка.',
+                  'Agreement was 57% for gaps of 1–19 points and 86% for larger gaps. Counters repeat, and matching them to streets is uncertain. Results apply only to this sample.',
+                  'Съвпаденията са 57% при разлика 1–19 точки и 86% при по-голяма разлика. Броячите се повтарят и е трудно да се свържат с точната улица. Резултатите важат само за тази извадка.',
                 )
               }}
             </p>
             <p>
               {{
                 t(
-                  'The comparison tool flagged a higher score and more places in just 37 pairs. Counters agreed in 25 of those.',
-                  'Само при 37 двойки инструментът открои участък с по-висока оценка и повече обекти. При 25 от тях броячите потвърдиха избора.',
+                  'The comparison tool flagged a higher Sofia rating and more places in just 16 pairs. Counters agreed in 11 of those.',
+                  'Само при 16 двойки инструментът открои участък с по-висока оценка за София и повече обекти. При 11 от тях броячите потвърдиха избора.',
                 )
               }}
             </p>
@@ -574,6 +576,12 @@ button {
 .traffic-key i {
   height: 5px;
   border-radius: 3px;
+}
+.traffic-key .main-street {
+  display: flex;
+  border-top: 1px solid #ffffff24;
+  margin-top: 4px;
+  padding-top: 4px;
 }
 .traffic-key .insufficient {
   height: 0;
