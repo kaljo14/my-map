@@ -1,5 +1,6 @@
 import { tr, regionalLocale } from '@/language'
 import { houseLocation } from '@/api/houseLocations'
+import { streetSpelling } from '@/api/districts'
 import { category, hasMapPin, locationLabel, portalName, rentLabel, sofiaDate, type AddressOffer, type Portal } from '@/api/adresLocations'
 import { localDay, type Filters, type MarketPage } from '@/api/monitor'
 import { isCommercialOffer } from '@/composables/commercialListings'
@@ -102,7 +103,12 @@ export function offerTerms(offer: AddressOffer, sale: boolean) {
 export function commercialNotes(offer: AddressOffer, now: number) {
   if (offer.source !== 'imot' || offer.lifecycle !== 'active' || offer.missing_count !== 0 ||
       offer.lat != null || offer.lng != null || !isCommercialOffer(offer)) return
-  const street = offer.street_clue?.source === 'imot_url' ? offer.street_clue : undefined
+  const clue = offer.street_clue
+  const street = clue?.source === 'imot_url' && ['ul', 'bul', 'pl'].includes(clue.kind) &&
+    typeof clue.name === 'string' && clue.name.length >= 2 && clue.name.length <= 65 &&
+    (/^[a-z]+(?: [a-z]+)*$/.test(clue.name) ||
+      (clue.kind === 'ul' && ['6 ti septemvri', '8 mi dekemvri', '11 ti avgust'].includes(clue.name)))
+    ? clue : undefined
   const detail = offer.commercial_evidence
   const fresh = (date?: string) => {
     const age = now - Date.parse(date ?? '')
@@ -161,8 +167,12 @@ export function commercialNotes(offer: AddressOffer, now: number) {
     if (services.length) add(services.join(' · '), 'structured')
   }
   const label = detail.street_label
-  const numbered = !!label && /^ул\. [1-9]\d{0,2}$/iu.test(label) && !!detail.street_dataset
-  const named = !!street && !!label && /^(?:(?:ул|бул|пл)\. [а-я][а-я .-]{1,61}(?: i{1,3}| iv)?|ул\. (?:6-ти септември|8-ми декември|11-ти август))$/iu.test(label)
+  const numbered = typeof label === 'string' && !street && /^ул\. [1-9]\d{0,2}$/iu.test(label) &&
+    typeof detail.street_dataset === 'string' && !!detail.street_dataset.trim()
+  const named = !!street && typeof label === 'string' && !detail.street_dataset &&
+    /^(?:(?:ул|бул|пл)\. [а-я][а-я .-]{1,61}(?: i{1,3}| iv)?|ул\. (?:6-ти септември|8-ми декември|11-ти август))$/iu.test(label) &&
+    streetSpelling(label) === street.kind + ' ' + street.name
+  if (street && label && !named) return { notes, checked: sofiaDate(detail.checked_at) }
   return { street, notes, checked: sofiaDate(detail.checked_at), direct: numbered || named ? label : undefined }
 }
 

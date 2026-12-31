@@ -56,6 +56,7 @@ export const bulgarian: Readonly<Record<string, string>> = {
   "Street named in the Imot.bg ad": "Улица, посочена в обявата в Imot.bg",
   "Imot.bg detail": "Проверка на обявата в Imot.bg",
   "Ad field": "Поле в обявата",
+  "Saved terms": "Запазени условия",
   "Building storeys": "Етажи в сградата",
   "Brick": "Тухла",
   "Panel construction": "Панел",

@@ -1,5 +1,20 @@
 # Sofia listing location plan
 
+## Sofia commercial review on 31 December 2026
+
+This update uses a separate commercial subset of the 30 December snapshot. The backend worktree contains the full methods and tables in `quality/REPORT.md` and reproduction commands in `quality/README.md`. The detail fields require API migration 72. Older responses without the fields still work.
+
+| Commercial market | Active | Saved approximate points | Points passing map validation | Without an outline or valid pin before → after |
+|---|---:|---:|---:|---:|
+| Rent | 4,709 | 46 | 42 | 313 → 302 |
+| Sale | 2,574 | 0 | 0 | 231 → 227 |
+
+ПЗ Илиянци, ПЗ Хладилника and ж.гр.Зоопарк now resolve to the corresponding existing outlines. These 15 offers have area-level coverage. No coordinates were added. Broader district matches and ambiguous industrial areas remain unresolved.
+
+Commercial detail can show an attributed street hint, a dated level or VAT note and explicit building fields. The viewer distinguishes source labels from provisional text and contradictions. It keeps non-charge separate from included and excluded VAT, leaves the saved price intact, and rejects stale evidence and contradictory street spellings. Neither a street nor a possible duplicate affects the selected point. A duplicate suggestion is for a separate review of the other listing. Never borrow its pin, area, price, floor or VAT.
+
+Use `npm test` for component and data guards. With Google Chrome and a local Playwright package, `node tests/commercial-smoke.mjs /path/to/playwright-project` runs the bilingual synthetic presentation checks at mobile and desktop widths. The path is the directory containing the Playwright project's package.json. An optional second directory receives two-language screenshots. The test only loads a local fixture.
+
 ## Implementation results on 23 December 2026
 
 The local build includes area groups, coverage by portal, the offline map check and a separate review process for proposed points. The API repository documents the review process in `scraper/location_review.md`. Its sample of 100 readable rentals and 100 readable sales produced no eligible property points. The existing cross-portal pair for Толстой had a donor point in Център. It failed district validation. No derived pins were released.

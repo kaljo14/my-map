@@ -135,6 +135,14 @@ test('direct street names are optional and numbers need district registry suppor
   }, now)
   assert.equal(numbered().direct, undefined)
   assert.equal(numbered('test-set').direct, 'ул. 328')
+  for (const street_label of ['ул. Случайна', 'бул. 6-ти септември', 'ул. 328']) {
+    const mismatch = review({ street_label, street_dataset: street_label === 'ул. 328' ? 'set' : undefined })
+    assert.equal(mismatch.direct, undefined)
+    assert.equal(mismatch.street, undefined)
+  }
+  for (const name of ['88', 'test 88', 'a', 'unknown #', 'a'.repeat(66)]) {
+    assert.equal(commercialNotes({ ...ad, street_clue: { ...street, name } }, now).street, undefined)
+  }
   assert.equal(offerLocation(ad), 'Neighborhood only')
 })
 

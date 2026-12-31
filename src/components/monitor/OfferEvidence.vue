@@ -20,7 +20,7 @@ const review = computed(() => props.detail && !props.oblast ? commercialNotes(pr
 
 <template>
   <span class="evidence">
-    <small>{{ offerTerms(offer, sale) }}</small>
+    <small><strong v-if="review?.notes?.length">{{ tr('Saved terms') }} · </strong>{{ offerTerms(offer, sale) }}</small>
     <small>{{ offerLocation(offer, oblast) }}<template v-if="offer.lifecycle"> · {{ tr(offer.lifecycle) }}</template></small>
     <TimeOnMarket :offer="offer" :detail="detail" />
     <small>{{ tr('Last seen') }} · {{ observation.lastSeen ?? '—' }}{{ observation.lastSeen ? ' ' + tr('Sofia') : '' }}</small>
@@ -29,7 +29,7 @@ const review = computed(() => props.detail && !props.oblast ? commercialNotes(pr
     </small>
     <small v-if="detail && observation.clock">{{ tr('Last successful portal scan') }} · {{ sofiaDate(observation.clock) }} {{ tr('Sofia') }}</small>
     <span v-if="review?.notes?.length || review?.direct" class="review">
-      <small>{{ tr('Imot.bg detail') }} · {{ review.checked }} {{ tr('Sofia') }}</small>
+      <small><strong>{{ tr('Imot.bg detail') }}</strong> · {{ review.checked }} {{ tr('Sofia') }}</small>
       <small v-for="note in review.notes" :key="note">{{ note }}</small>
       <small v-if="review.notes?.length" class="bad">{{ tr('Confirm with the advertiser. Saved terms stay unchanged.') }}</small>
     </span>
@@ -48,6 +48,13 @@ const review = computed(() => props.detail && !props.oblast ? commercialNotes(pr
 .evidence, .evidence small { display: block; }
 .evidence small { margin-top: 3px; }
 .evidence .bad { color: #efb875; }
-.evidence .review { display: block; margin-top: 8px; padding-left: 9px; border-left: 2px solid currentColor; }
+.evidence .review {
+  display: block;
+  margin-top: 8px;
+  padding-left: 9px;
+  border-left: 2px solid currentColor;
+  overflow-wrap: anywhere;
+}
+.evidence .review, .evidence .review small { font-size: 12px; line-height: 1.45; }
 .review b { text-transform: capitalize; }
 </style>

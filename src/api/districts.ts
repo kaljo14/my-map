@@ -44,6 +44,15 @@ const latin = Object.fromEntries(
     )[i],
   ]),
 )
+// Compare the original script with the portal spelling in one direction.
+// The reverse mapping would conflate different Bulgarian street names.
+export function streetSpelling(label: string) {
+  return label
+    .toLowerCase()
+    .replace(/[а-я]/gu, (c) => latin[c] ?? c)
+    .match(/[a-z0-9]+/g)?.join(' ')
+}
+
 export function districtKey(name: string) {
   const value = name
     .trim()
