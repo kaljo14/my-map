@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { lang } from '@/language'
 import { businessSelector } from '@/businessSelector'
-import { footfallBands, placeBands } from '@/composables/streetFootfall'
-import { details, say } from '@/composables/intelligence'
+import { trafficLegend, placeBands } from '@/composables/streetFootfall'
+import { details, say, streetMeasures } from '@/composables/intelligence'
 import { useLayerStore } from '@/stores/layerStore'
 import { alternatives, closeCards } from '@/composables/mapHits'
 import { retiredNotice } from '@/composables/layerCatalog'
 import { askingPrices } from '@/composables/askingPrices'
+import MainStreetKey from './MainStreetKey.vue'
 const emit = defineEmits<{ prices: [] }>()
 function prices() {
   askingPrices.visible = true
@@ -92,8 +93,10 @@ function select(open: () => void) {
       "
       class="street-key"
     >
-      <template v-if="intelligence.options.byPlaces">
-        <span>{{ lang === 'bg' ? 'Обекти до 200 м' : 'Places in 200 m' }}</span>
+      <span>{{
+        say(streetMeasures[intelligence.options.streetBy], lang)
+      }}</span>
+      <template v-if="intelligence.options.streetBy === 'places'">
         <i
           v-for="band in placeBands"
           :key="band.min"
@@ -104,17 +107,15 @@ function select(open: () => void) {
         <span>100+</span>
       </template>
       <template v-else>
-        <span>{{
-          lang === 'bg' ? 'Пешеходен поток' : 'Est. foot traffic'
-        }}</span>
         <i
-          v-for="band in footfallBands"
+          v-for="band in trafficLegend(intelligence.options.streetBy)"
           :key="band.min"
           :aria-label="say(band.title, lang)"
-          :class="{ muted: band.min < store.intelligence.options.footfall }"
+          :class="{ muted: band.max < intelligence.options.footfall }"
           :style="{ background: band.color }"
         ></i>
-        <span>{{ lang === 'bg' ? 'Силен' : 'Busy' }}</span>
+        <span>{{ lang === 'bg' ? 'Пик' : 'Peak' }}</span>
+        <MainStreetKey compact />
       </template>
     </div>
     <div
@@ -142,7 +143,8 @@ function select(open: () => void) {
           intelligence.referenceStreet.name ||
           (lang === 'bg' ? 'Улица без име' : 'Unnamed street')
         }}
-        · {{ intelligence.referenceStreet.score }}
+        · {{ lang === 'bg' ? 'София' : 'Sofia' }}
+        {{ intelligence.referenceStreet.score }}
       </button>
       <span>{{
         lang === 'bg' ? 'Докоснете друга улица' : 'Tap another street'
@@ -210,6 +212,11 @@ function select(open: () => void) {
   min-width: 0;
   padding: 0 4px;
 }
+.street-key .main-street-key {
+  margin-left: 4px;
+  padding-left: 10px;
+  border-left: 1px solid #ffffff50;
+}
 .street-key i {
   width: 14px;
   height: 6px;
@@ -223,6 +230,20 @@ function select(open: () => void) {
     left: 10px;
     bottom: auto;
     top: 64px;
+  }
+}
+@media (max-width: 420px) {
+  .street-key:has(.main-street-key) {
+    display: grid;
+    grid-template-columns: auto repeat(6, 14px) auto;
+    row-gap: 6px;
+  }
+  .street-key .main-street-key {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    margin-left: 0;
+    padding-left: 4px;
+    border: 0;
   }
 }
 .notice {

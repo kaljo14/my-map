@@ -1,11 +1,24 @@
-Пешеходен поток по улици · София · 30.12.2026
-Pedestrian traffic by street · Sofia · 30 December 2026
+Пешеходен поток по улици · София · 31.12.2026
+Pedestrian traffic by street · Sofia · 31 December 2026
 
 Как да използвате оценката
 
-Оценката от 1 до 100 сравнява участъка с другите оценени улици в района
-на София. Сивият пунктир означава недостатъчно данни. Използвайте картата
-за подбор на места. Тя не измерва хора на час, посещения или продажби.
+„Местен поток“ показва оживените улици в кварталите в червено.
+„Оценка за София“ сравнява участъците по скала от 1 до 100. В двата
+изгледа лилавото показва участъците с оценка за София поне 90.
+Изберете „Оценка за София“ и филтър 90+, за да видите само тях.
+При избор на участък виждате оценката за София и категорията за местен
+поток. Сивият пунктир означава недостатъчно данни.
+По-дебелите линии с тъмен контур показват главните улици в района
+според прогнозния пешеходен поток. Цветът запазва значението си.
+Сравняваме потока по няколко съседни участъка на една и съща улица
+с този по други улици в радиус от 500 м. Открояваме поне 200 м обща
+дължина около местен максимум с достатъчно данни. Един квартал може
+да има няколко такива улици или да няма нито една. Контурът не променя
+оценката за София. Докоснете участък, за да видите името на улицата.
+
+Използвайте картата за подбор на места. Тя не измерва хора на час,
+посещения или продажби.
 Сравнете витрините на място по едно и също време през работни и почивни дни.
 Проверете от коя страна на улицата вървят хората и къде са входовете.
 
@@ -15,10 +28,29 @@ Pedestrian traffic by street · Sofia · 30 December 2026
 да имат вход отвън. Спирките в различни посоки и входовете на метрото се
 броят поотделно. Оценката за жителите е за 2021 г.
 
-Моделът съчетава пешеходни маршрути (40%), обекти (35%), жители (15%) и
-транспорт (10%). По-близките обекти имат по-голяма тежест. Диапазонът
-показва как се променя оценката при пет варианта на модела. Променяме
-тежестите на маршрутите и обектите или радиуса от 200 м на 100 или 300 м.
+Местният поток съчетава пешеходни маршрути (40%), обекти (35%), жители
+(15%) и транспорт (10%). По-близките обекти имат по-голяма тежест.
+
+За оценката за София увеличаваме първоначалната стойност с до 25%
+според гъстотата на обектите в радиус от 1 км. Изключваме спирките.
+Тежестта на обектите намалява равномерно до нула на 1 км.
+
+Отчитаме и дали потокът по изчислените маршрути остава силен по
+протежение на улицата. Включваме участъци със същото име до 400 м,
+като даваме по-голяма тежест на по-близките и по-дългите участъци.
+Отчитаме гъстотата на обектите наоколо. Изчисляваме този показател
+отделно за пешеходните участъци и им даваме двойна тежест спрямо
+тези със смесено движение. За улици без име не добавяме този показател.
+
+Участъкът с най-висока обща стойност получава 100. Останалите оценки
+са пропорционални на тази стойност и се закръглят до цяло число.
+Прилагаме една и съща формула за всички улици. Без местни данни
+участъкът остава без оценка.
+
+Диапазонът показва как се променя оценката за София при пет варианта.
+Запазваме гъстотата до 1 км и показателя за поток по улицата.
+Променяме тежестите на маршрутите и обектите или местния радиус
+от 200 м на 100 или 300 м.
 Тесният диапазон не гарантира точност.
 
 Предупреждаваме при близост до границата на картата, много обекти в мол,
@@ -26,9 +58,10 @@ Pedestrian traffic by street · Sofia · 30 December 2026
 къс участък или голяма разлика между вариантите. Възможни са пропуски в
 картата и без предупреждение.
 
-При проверка с 27 брояча в „Лозенец“ през юни 2024 г. моделът подрежда
-участъците в същия ред като броячите в 63,2% от 348 сравнения. Простото
-сравнение на броя обекти до 200 м дава 65,9%. При равни прогнози отчитаме
+При 348 сравнения с данни от 27 брояча в „Лозенец“ през юни 2024 г.
+оценката за София съвпада с измереното подреждане в 63,6% от случаите.
+При местния поток съвпаденията са 63,2%. Простото сравнение на броя
+обекти до 200 м дава 65,9%. При равни прогнози отчитаме
 половин точка. Сравняваме само общи 10-минутни интервали между 08:00 и
 20:00 ч. Едни и същи броячи участват многократно. Това е ограничена местна
 проверка. Не разчитайте на малки разлики в оценките.
@@ -36,13 +69,24 @@ Pedestrian traffic by street · Sofia · 30 December 2026
 Изберете „Обекти до 200 м“, за да оцветите улиците по броя на обектите.
 Този показател остана пред модела при последователно изключване на всеки
 от 27-те брояча. Само броят обекти до 50 м даде 51,1% съвпадения.
-Инструментът за сравнение открои един от двата участъка само в 37 от 348
-случая. В 25 от тях броячите потвърдиха избора.
+Инструментът за сравнение открои един от двата участъка само в 16 от 348
+случая. В 11 от тях броячите потвърдиха избора.
 
 How to use the estimate
 
-Scores from 1 to 100 rank sections across the Sofia extract. Grey dashes
-mean insufficient data. Use the map to shortlist sites. It cannot measure
+“Local activity” shows neighbourhood hotspots in red. “Sofia rating”
+compares sections on a 1–100 scale. In both views, purple highlights
+sections rated at least 90 across Sofia. Choose “Sofia rating” and the
+90+ filter to see only those sections. Tap a street to see its Sofia
+rating and local activity band. Grey dashes mean insufficient data.
+Thicker lines with a dark outline mark local main streets. The colour
+keeps its usual meaning. We compare estimated activity along several
+blocks of the same street with nearby streets within 500 m. We require
+at least 200 m of qualifying sections around a well-supported local peak.
+A neighbourhood may have several highlights or none. The outline leaves
+the Sofia rating unchanged. Tap a section to see the street name.
+
+Use the map to shortlist sites. It cannot measure
 people per hour, visits or sales. Count passers-by outside each storefront
 at matching times on weekdays and weekends. Check which pavement people
 use and where they can actually enter.
@@ -53,19 +97,37 @@ malls and exclude 969 destinations inside mapped mall outlines. Some may
 have outside entrances. Opposite stop directions and metro entrances count
 separately. Resident estimates use 2021 population data.
 
-The model ranks walking routes (40%), destinations (35%), residents (15%)
-and transit (10%). It gives nearby places more weight. The range shows how
-the score varies across five scenarios. We change the route and destination
-weights or replace the 200 m radius with 100 or 300 m. A narrow range cannot
-establish accuracy.
+Local activity combines walking routes (40%), destinations (35%), residents
+(15%) and transit (10%). It gives nearby places more weight.
+
+For the Sofia rating we increase the underlying activity value by up
+to 25% based on destination density within 1 km. We exclude transit.
+Each place’s weight falls evenly to zero at 1 km.
+
+We also estimate how much walking activity continues along the street.
+We combine modelled route flow on sections with the same name within
+400 m, giving more weight to longer, closer sections and areas with
+many destinations. We calculate this component separately for pedestrian
+sections and give them twice the weight of mixed traffic. We omit this
+component for unnamed streets.
+
+The highest combined value sets the scale at 100. Other ratings are
+proportional to that value and rounded to whole points. We use the same
+formula for every street. Sections without local evidence remain unrated.
+
+The range shows how the Sofia rating varies across five scenarios.
+We keep the 1 km density and flow along the street fixed. We change
+the local route and destination weights or replace the 200 m radius
+with 100 or 300 m. A narrow range cannot establish accuracy.
 
 Check for warnings about map edges, concentrations of mall tenants, missing
 modelled route flow, no nearby destinations, short sections or wide variation
 across scenarios. Missing paths or outdated places can affect any section.
 
-In June 2024 data from 27 counters in Lozenets, the model agreed with the
-observed order in 63.2% of 348 comparisons. Counting destinations within
-200 m alone gave 65.9%. Tied predictions received half credit. We compared
+In June 2024 data from 27 counters in Lozenets, the Sofia rating agreed with
+the observed order in 63.6% of 348 comparisons. Local activity agreed in
+63.2% of comparisons. Counting destinations within 200 m alone gave 65.9%.
+Tied predictions received half credit. We compared
 only shared ten-minute clock bins between 08:00 and 20:00. The same counters
 appear in many pairs and predate the map. This small local check cannot
 establish citywide accuracy. Treat near ties as inconclusive.
@@ -73,8 +135,8 @@ establish citywide accuracy. Treat near ties as inconclusive.
 Switch to “Places in 200 m” to colour streets by destination count. This
 measure stayed ahead of the model when we left out each of the 27 counters
 in turn. The count within 50 m alone agreed in only 51.1% of comparisons.
-The comparison tool highlighted a section in just 37 of the 348 pairs.
-Counters agreed in 25 of those. We used the same sample while designing
+The comparison tool highlighted a section in just 16 of the 348 pairs.
+Counters agreed in 11 of those. We used the same sample while designing
 these checks.
 
 Проверка с броячи / Aggregate counter check

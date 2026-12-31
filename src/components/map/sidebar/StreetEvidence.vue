@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { lang } from '@/language'
+import MainStreetKey from '../MainStreetKey.vue'
+import { say, streetMeasures } from '@/composables/intelligence'
 import {
   compareStreets,
   streetSummary,
@@ -10,7 +12,16 @@ import {
 const props = defineProps<{ point: StreetSection; first?: StreetSection }>()
 const emit = defineEmits<{ compare: [point?: StreetSection] }>()
 const t = (en: string, bg: string) => (lang.value === 'bg' ? bg : en)
-const summary = computed(() => streetSummary(props.point, lang.value))
+const ratings = computed(() =>
+  (['score', 'local'] as const).map((field) => ({
+    field,
+    title: say(
+      streetMeasures[field === 'score' ? 'city' : 'local'],
+      lang.value,
+    ),
+    ...streetSummary(props.point[field], lang.value, field === 'local'),
+  })),
+)
 const warning = computed(
   () =>
     [
@@ -107,28 +118,22 @@ const factors = computed(
       [t('Destinations', 'Обекти'), props.point.places],
       [t('Residents', 'Жители'), props.point.residents],
       [t('Transit', 'Транспорт'), props.point.stops],
+      [t('Flow along street', 'Поток по улицата'), props.point.corridor],
+      [
+        t('Place density · 1 km', 'Гъстота на обектите · 1 км'),
+        props.point.density,
+      ],
     ] as const,
 )
 const distance = (metres: number) =>
   t('Within ' + metres + ' m', 'До ' + metres + ' м')
+const localLabel = (rank: number) =>
+  rank ? streetSummary(rank, lang.value, true).label : '—'
 </script>
 
 <template>
   <div class="evidence">
-    <div class="street-score" :style="{ borderColor: summary.color }">
-      <span>{{ summary.label }}</span>
-      <span v-if="point.road === 1">{{
-        t('Pedestrian street', 'Пешеходна улица')
-      }}</span>
-    </div>
-    <div class="hint">
-      {{
-        t(
-          'Relative rank in Sofia. No pedestrian counts.',
-          'Относителна оценка за София. Няма преброяване.',
-        )
-      }}
-    </div>
+    <MainStreetKey v-if="point.main && !first" />
     <table v-if="first" class="comparison">
       <thead>
         <tr>
@@ -140,10 +145,18 @@ const distance = (metres: number) =>
         </tr>
       </thead>
       <tbody>
-        <tr>
-          <th>{{ t('Score', 'Оценка') }}</th>
-          <td>{{ first.score || '—' }}</td>
-          <td>{{ point.score || '—' }}</td>
+        <tr v-for="{ field, title } in ratings" :key="field">
+          <th>{{ title }}</th>
+          <td>
+            {{
+              field === 'local' ? localLabel(first.local) : first.score || '—'
+            }}
+          </td>
+          <td>
+            {{
+              field === 'local' ? localLabel(point.local) : point.score || '—'
+            }}
+          </td>
         </tr>
         <tr v-for="radius in [50, 200]" :key="radius">
           <th>{{ distance(radius) }}</th>
@@ -152,7 +165,30 @@ const distance = (metres: number) =>
         </tr>
       </tbody>
     </table>
-    <div v-else class="totals">
+    <div v-else-if="point.score" class="ratings">
+      <div
+        v-for="{ field, title, color, label } in ratings"
+        :key="field"
+        class="street-score"
+        :style="{ borderColor: color }"
+      >
+        {{ title }}
+        <strong>{{ label }}</strong>
+      </div>
+    </div>
+    <strong v-else>{{ streetSummary(0, lang).label }}</strong>
+    <div v-if="point.score" class="hint">
+      <span v-if="point.road === 1">
+        {{ t('Pedestrian street', 'Пешеходна улица') }} ·
+      </span>
+      {{
+        t(
+          'Estimated activity. The busiest section in Sofia sets the scale at 100.',
+          'Прогноза за пешеходния поток. Най-оживеният участък в София получава 100.',
+        )
+      }}
+    </div>
+    <div v-if="!first" class="totals">
       <div>
         {{ distance(50) }} <span>{{ point.near }}</span>
       </div>
@@ -196,14 +232,16 @@ const distance = (metres: number) =>
     </details>
     <details v-if="point.score">
       <summary>
-        {{ t('Score with other settings', 'При други настройки') }} ·
-        {{ point.low }}–{{ point.high }}
+        {{ t('Sofia rating by scenario', 'Оценка за София по сценарии') }} ·
+        {{
+          point.low === point.high ? point.score : point.low + '–' + point.high
+        }}
       </summary>
       <div class="hint">
         {{
           t(
-            'Five scenarios vary radius or weights. This range shows sensitivity. The bars show the default inputs out of 100.',
-            'Пет варианта с различен радиус или тежести. Диапазонът показва чувствителност. Лентите показват изходните оценки от 100.',
+            'Five scenarios vary local weights or distance. Sustained walking routes along the street and places within 1 km also influence the rating. Inputs are scaled to 100.',
+            'Пет варианта с различни местни тежести или радиус. Влияят също потокът по съседни участъци на същата улица и обектите до 1 км. Показателите са по скала до 100.',
           )
         }}
       </div>
@@ -237,18 +275,19 @@ const distance = (metres: number) =>
   color: #525f72;
   font-size: 12px;
 }
-.street-score {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-size: 12px;
+.ratings {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 5px;
-  border-left: 6px solid;
+}
+.street-score {
+  font-size: 12px;
+  border-left: 4px solid;
   padding-left: 7px;
 }
-.street-score span:first-child {
-  font-size: 14px;
-  font-weight: 700;
+.street-score strong {
+  display: block;
+  font-size: 13px;
 }
 .totals,
 .street-nearby {
