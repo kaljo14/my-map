@@ -10,7 +10,8 @@
   "theme_color": "#101013",
   "background_color": "#101013",
   "icons": [
-    { "src": "/icons/lonctus-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "/icons/lonctus-512.png", "sizes": "512x512", "type": "image/png" }
+    { "src": "/icons/lonctus-roof-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/lonctus-roof-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/lonctus-roof-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

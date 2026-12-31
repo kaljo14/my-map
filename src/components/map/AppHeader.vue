@@ -3,11 +3,11 @@
     <div class="header-left" :class="{ 'has-overview': hasOverview }">
       <RouterLink v-if="hasOverview" class="logo" :to="businessSelector ? businessListings : { name: 'monitor' }"
         :aria-label="businessSelector ? tr('Commercial listings') : $t('workspace.overviewLink')">
-        <img src="/log.png" alt="" class="logo-img" />
+        <AppLogo class="logo-img" />
         <span class="logo-text">Lonctus</span>
       </RouterLink>
       <div v-else class="logo">
-        <img src="/log.png" alt="" class="logo-img" />
+        <AppLogo class="logo-img" />
         <span class="logo-text">Lonctus</span>
       </div>
     </div>
@@ -52,6 +52,7 @@
 
 <script setup lang="ts">
 import LanguageSwitcher from '../LanguageSwitcher.vue'
+import AppLogo from '../ui/AppLogo.vue'
 import { tr } from '@/language'
 import { UserButton, useAuth } from '@clerk/vue'
 import { computed, onMounted, onUnmounted, ref } from 'vue'

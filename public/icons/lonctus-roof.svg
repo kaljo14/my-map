@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="16 16 232 232" width="1024" height="1024">
+  <title>Lonctus</title>
+  <!-- The full 264 × 264 artboard provides the Android maskable icon's margin. -->
+  <rect width="264" height="264" fill="#ff502d"/>
+  <path fill="#171616" d="M47 184V176C78 171 90 154 104 120L125 69Q127 64 132 64H147Q152 64 154 69L203 184H170L136 103L105 184Z"/>
+  <rect x="125" y="152" width="24" height="24" fill="#fff3d9"/>
+</svg>

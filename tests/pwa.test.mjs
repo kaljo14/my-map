@@ -8,20 +8,25 @@ const read = path => readFileSync(new URL('../' + path, import.meta.url))
 test('Home Screen launches the overview with square icons at their advertised sizes', () => {
   const html = read('index.html').toString()
   assert.ok(html.includes('rel="manifest" href="/manifest.webmanifest"'))
-  assert.ok(html.includes('rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"'))
+  const favicon = html.match(/rel="icon" type="image\/png" sizes="48x48" href="([^"]+)"/)
+  const apple = html.match(/rel="apple-touch-icon" sizes="180x180" href="([^"]+)"/)
+  assert.ok(favicon && apple)
   const manifest = JSON.parse(read('public/manifest.webmanifest'))
   assert.equal(manifest.display, 'standalone')
   assert.equal(manifest.scope, '/')
   assert.equal(manifest.start_url, '/monitor')
 
-  const icons = [{ src: '/apple-touch-icon.png', sizes: '180x180' }, ...manifest.icons]
-  for (const size of [180, 192, 512]) {
-    const icon = icons.find(icon => icon.sizes === `${size}x${size}`)
-    assert.ok(icon, `Missing ${size}px icon`)
+  for (const size of [192, 512]) {
+    assert.ok(manifest.icons.some(icon => icon.sizes === `${size}x${size}` &&
+      (icon.purpose ?? 'any').split(' ').includes('any')), `Missing ${size}px icon`)
+  }
+  assert.ok(manifest.icons.some(icon => icon.purpose?.split(' ').includes('maskable')))
+  const icons = [{ src: favicon[1], sizes: '48x48' }, { src: apple[1], sizes: '180x180' }, ...manifest.icons]
+  for (const icon of icons) {
     const png = read('public' + icon.src)
     assert.equal(png.toString('ascii', 1, 4), 'PNG')
-    assert.equal(png.readUInt32BE(16), size)
-    assert.equal(png.readUInt32BE(20), size)
+    assert.equal(`${png.readUInt32BE(16)}x${png.readUInt32BE(20)}`, icon.sizes)
+    assert.equal(png[25], 2, `${icon.src} should be opaque RGB`)
   }
 })
 

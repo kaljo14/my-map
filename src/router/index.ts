@@ -1,10 +1,11 @@
 import { createRouter, createWebHistory, type RouteLocationNormalized } from 'vue-router'
 import { shallowRef, watch } from 'vue'
-import LandingView from '../views/LandingView.vue'
+import { isStandaloneApp } from '../pwa'
 import auth from '../services/auth'
 import { businessRoutes, registerWorkspaceRoutes } from './business'
 import { monitorRoutes } from './monitor'
 
+const LandingView = () => import('../views/LandingView.vue')
 const MapView = () => import('../views/MapView.vue')
 const SignInView = () => import('../views/SignInView.vue')
 const FeaturesView = () => import('../views/FeaturesView.vue')
@@ -53,23 +54,30 @@ registerWorkspaceRoutes(router)
 export const pendingRoute = shallowRef<RouteLocationNormalized>()
 export const initialRouteFailed = shallowRef(false)
 
+function clearPendingRoute(to: RouteLocationNormalized) {
+  if (pendingRoute.value === to) pendingRoute.value = undefined
+}
+
 router.beforeEach(async (to) => {
+  // Home Screen shortcuts can reopen the saved URL instead of the manifest start URL.
+  if (to.name === 'home' && isStandaloneApp()) return { path: '/monitor', replace: true }
+
   pendingRoute.value = to
   if (!to.meta.requiresAuth) return
 
   await waitForClerk()
 
   if (!auth.isAuthenticated.value) {
+    // Redirecting back to the current sign-in page won't start another navigation.
+    clearPendingRoute(to)
     return { name: 'sign-in', query: { returnTo: to.fullPath } }
   }
 })
 
-router.afterEach(to => {
-  if (pendingRoute.value === to) pendingRoute.value = undefined
-})
+router.afterEach(clearPendingRoute)
 
 router.onError((_error, to) => {
-  if (pendingRoute.value === to) pendingRoute.value = undefined
+  clearPendingRoute(to)
   if (!router.currentRoute.value.matched.length) initialRouteFailed.value = true
 })
 

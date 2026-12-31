@@ -3,8 +3,11 @@
 ## Install on iPhone
 
 Open [Lonctus](https://lonctus.com/) in Safari and tap **Share → Add to Home Screen**.
-Leave **Open as Web App** on if shown, then tap **Add**. Launch **Lonctus** from the
-Home Screen to open the overview at `/monitor`. Sign in if prompted.
+Leave **Open as Web App** on if shown, then tap **Add**.
+
+The installed app opens **Overview** (`/monitor`) even if you saved the landing page
+to your Home Screen. If you need to sign in, you’ll return to Overview or the specific
+page you opened. Visiting `/` in a browser still shows the landing page.
 
 The production build registers a service worker over HTTPS (or localhost). After the
 first online visit, a failed page load shows a retry screen in Bulgarian or English.
