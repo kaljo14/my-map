@@ -1,0 +1,38 @@
+// GeoPulse uses exact, case-sensitive category names after normalising portal
+// aliases. Keep mixed-use land, standalone buildings and residential types out.
+export const commercialLabels = new Map<string, [string, string]>([
+  ['Shop', ['Shop', 'Магазин']],
+  ['Office', ['Office', 'Офис']],
+  ['Заведение', ['Food service', 'Заведение']],
+  ['Склад', ['Warehouse', 'Склад']],
+  ['Търговско помещение', ['Commercial space', 'Търговско помещение']],
+  ['Commercial building', ['Commercial building', 'Търговска сграда']],
+  ['Търговски комплекс', ['Shopping complex', 'Търговски комплекс']],
+  ['Bar & Restaurant', ['Bar or restaurant', 'Бар или ресторант']],
+  ['Workshop / warehouse', ['Workshop or warehouse', 'Цех или склад']],
+  ['Пром. помещение', ['Industrial space', 'Промишлено помещение']],
+  ['Фабрика/завод', ['Factory', 'Фабрика или завод']],
+  ['Автомивка', ['Car wash', 'Автомивка']],
+  ['Автосервиз', ['Auto repair shop', 'Автосервиз']],
+  [
+    'Бензиностанция/газстанция',
+    ['Fuel station', 'Бензиностанция или газстанция'],
+  ],
+  ['Аптека', ['Pharmacy', 'Аптека']],
+  ['Клиника', ['Clinic', 'Клиника']],
+  ['Лекарски кабинет', ['Medical office', 'Лекарски кабинет']],
+  ['Стоматологичен кабинет', ['Dental office', 'Стоматологичен кабинет']],
+  ['Банков офис', ['Bank branch', 'Банков офис']],
+  ['Детски център', ['Children’s centre', 'Детски център']],
+  ['Дом за възрастни хора', ['Care home', 'Дом за възрастни хора']],
+  ['Фитнес зала', ['Gym', 'Фитнес зала']],
+  [
+    'Фризьорски/козметичен салон',
+    ['Hair or beauty salon', 'Фризьорски или козметичен салон'],
+  ],
+  ['Спа/соларно студио', ['Spa or tanning studio', 'Спа или соларно студио']],
+  ['Фотографско студио', ['Photography studio', 'Фотографско студио']],
+  ['Хотел', ['Hotel', 'Хотел']],
+  ['Ферма', ['Farm', 'Ферма']],
+  ['Соларен парк', ['Solar park', 'Соларен парк']],
+])

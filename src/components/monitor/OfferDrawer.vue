@@ -20,6 +20,7 @@ import type { ShopSite } from './shopSite'
 import { askingChange, typeLabel } from './offerEvidence'
 import {
   addressLink,
+  allowsLocalReview,
   areaLabel,
   category,
   locationLabel,
@@ -52,14 +53,13 @@ const props = defineProps<{
 const { offerHistories, historyLoading, historyError, loadHistory, clearHistory } =
   useOfferHistories(toRef(props, 'sale'), undefined, toRef(props, 'oblast', false))
 const eligible = computed(() => !businessSelector || isCommercialOffer(props.offer))
-const matches = computed(() => businessSelector
-  ? props.similar.filter(o => isCommercialOffer(o, props.offer.property_type))
-  : props.similar)
+const matches = computed(() => props.similar.filter(o =>
+  (!businessSelector || isCommercialOffer(o, props.offer.property_type)) && allowsLocalReview(props.offer, o)))
 // Repost URLs and grouped ad IDs carry no independent property type.
 const related = computed(() => businessSelector ? undefined : props.offer)
 const duplicates = computed(() => businessSelector
   ? props.offer.possible_duplicates?.filter(other => props.market.offers?.some(o =>
-      key(o) === key(other) && o.url === other.url && isCommercialOffer(o, 'Shop')))
+      key(o) === key(other) && o.url === other.url && isCommercialOffer(o, 'Shop') && allowsLocalReview(props.offer, o)))
   : props.offer.possible_duplicates)
 const visibleEvent = (event: Event) => !businessSelector ||
   (key(event) === key(props.offer) && isCommercialEvent(event))

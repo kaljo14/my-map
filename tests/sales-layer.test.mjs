@@ -103,12 +103,17 @@ test('full map renders listing circles and cluster counts for rentals and sales'
         const source = map.sources.get('adres-locations');
         const style = {
             version: 8,
-            sources: { 'adres-locations': { type: 'geojson', data: source.data } },
+            sources: Object.fromEntries([...map.sources].map(([id, source]) => [id, { type: 'geojson', data: source.data }])),
             layers: [...map.layers.values()],
         };
         assert.deepEqual(validateStyleMin(style).map(error => error.message), []);
         assert.equal(map.visibility.get('adres-locations-circle'), 'visible');
         assert.equal(map.visibility.get('adres-locations-count'), 'visible');
+        const labelSource = map.layers.get('adres-locations-count').source;
+        assert.notEqual(labelSource, map.layers.get('adres-locations-circle').source);
+        const labels = map.sources.get(labelSource).data.features;
+        assert.deepEqual(labels.map(f => f.properties), [{ count: 2, aggregate: false }, { count: 125, aggregate: true }]);
+        assert.deepEqual(labels.map(f => f.geometry), [source.data.features[0].geometry, source.data.features[2].geometry]);
 
         const circles = map.layers.get('adres-locations-circle');
         const radius = createPropertyExpression(circles.paint['circle-radius'], 'layers[0].paint.circle-radius', latest.paint_circle['circle-radius']);

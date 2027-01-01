@@ -14,6 +14,11 @@ const groups = new Map([
   ['krasnapolyana', ['ЖК. КРАСНА ПОЛЯНА 1', 'ЖК. КРАСНА ПОЛЯНА 2', 'ЖК. КРАСНА ПОЛЯНА 3']],
   ['nadezhda', [1, 2, 3, 4].map(n => 'ЖК. НАДЕЖДА ' + n)],
   ['druzhba', ['ЖК. ДРУЖБА 1', 'ЖК. ДРУЖБА 2']],
+  // Whole abbreviations only. Each zone borders a different outline
+  // with the same base name. Never use these to validate a portal pin.
+  ['pziliyantsi', ['ПРОМИШЛЕНА ЗОНА ИЛИЯНЦИ']],
+  ['pzhladilnika', ['ПРОМИШЛЕНА ЗОНА ХЛАДИЛНИКА']],
+  ['zhgrzoopark', ['ЖИЛИЩНА ГРУПА - ЗООПАРК']],
 ])
 
 export function reviewedOutlines(names: string[]) {

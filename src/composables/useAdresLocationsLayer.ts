@@ -2,8 +2,8 @@ import { offerHit } from './mapHits'
 import { businessSelector } from '@/businessSelector'
 import { commercialKind, commercialKinds, commercialSearches, isCommercialOffer } from './commercialListings'
 import { pickingBuilding } from './buildingPicker';
-import { computed, reactive, ref, shallowRef, watch } from 'vue';
-import type { ExpressionSpecification, GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
+import { computed, getCurrentScope, onScopeDispose, reactive, ref, shallowRef, watch } from 'vue';
+import type { ExpressionSpecification, GeoJSONSource, Map as MapLibreMap, MapLayerMouseEvent } from 'maplibre-gl';
 import { mapOffer, category, listingMatches, ListingsRequestError, type Portal, type AddressOffer, type AdresLocation } from '@/api/adresLocations';
 
 import { useOfferHistories } from './useOfferHistories';
@@ -173,6 +173,7 @@ export function useAdresLocationsLayer() {
     let mapRequest: AbortController | undefined;
     let extraRequest: AbortController | undefined;
     let currentMap: MapLibreMap | null = null;
+    let waitingForStyle: MapLibreMap | undefined;
     let viewportTimer: ReturnType<typeof setTimeout>;
     let viewportQuery: URLSearchParams | undefined;
     let lastQuery = '';
@@ -186,12 +187,63 @@ export function useAdresLocationsLayer() {
         hasSnapshot.value = !!next;
     }
 
+    function canAddLayers(map: MapLibreMap) {
+        // MapLibre exposes the style once layers can be registered.
+        // isStyleLoaded() can still be false while other sources fetch tiles.
+        return map.isStyleLoaded() || !!map.getStyle?.();
+    }
+
+    function stopWaitingForStyle() {
+        waitingForStyle?.off('style.load', renderWhenReady);
+        waitingForStyle?.off('load', renderWhenReady);
+        waitingForStyle?.off('idle', renderWhenReady);
+        waitingForStyle = undefined;
+    }
+
+    function renderWhenReady() {
+        const map = waitingForStyle;
+        if (!map || !canAddLayers(map)) return;
+        stopWaitingForStyle();
+        if (map !== currentMap || !showAdresLocations.value || !hasSnapshot.value) return;
+        // Read the latest snapshot. An earlier viewport may have completed
+        // while the first set of tiles was still loading.
+        syncLayers(map);
+        updateVisibility(map);
+    }
+
     function syncLayers(map: MapLibreMap) {
-        if (!map.isStyleLoaded() && !map.getSource('adres-locations')) return;
-        if (!map.getSource('adres-locations') && (!showAdresLocations.value || !hasSnapshot.value)) return;
+        if (!map.getSource('adres-locations')) {
+            if (!showAdresLocations.value || !hasSnapshot.value) {
+                stopWaitingForStyle();
+                return;
+            }
+            if (!canAddLayers(map)) {
+                if (waitingForStyle !== map) {
+                    stopWaitingForStyle();
+                    waitingForStyle = map;
+                    map.on('style.load', renderWhenReady);
+                    map.on('load', renderWhenReady);
+                    map.on('idle', renderWhenReady);
+                }
+                return;
+            }
+        }
+        stopWaitingForStyle();
         const geoJSON = buildGeoJSON(listings.value);
+        // A pending glyph request stalls its entire MapLibre source tile,
+        // including circle layers using that source. Isolate the labels.
+        const counts: GeoJSON.FeatureCollection = {
+            type: 'FeatureCollection',
+            features: geoJSON.features.flatMap(({ geometry, properties }) => {
+                if (!properties || (!properties.aggregate && !(properties.count > 1))) return [];
+                return [{ type: 'Feature', geometry, properties: {
+                    count: properties.count, aggregate: !!properties.aggregate,
+                } }];
+            }),
+        };
 
         if (!map.getSource('adres-locations')) {
+            map.addSource('adres-location-counts', { type: 'geojson', data: counts });
             map.addSource('adres-locations', {
                 type: 'geojson',
                 data: geoJSON,
@@ -249,33 +301,15 @@ export function useAdresLocationsLayer() {
             map.addLayer({
                 id: 'adres-locations-count',
                 type: 'symbol',
-                source: 'adres-locations',
+                source: 'adres-location-counts',
                 filter: ['any', ['==', ['get', 'aggregate'], true], ['>', ['get','count'], 1]],
                 layout: { visibility:'none', 'text-font':['Noto Sans Bold'], 'text-field':['to-string',['get','count']], 'text-size':13,
                     'text-allow-overlap': true, 'text-ignore-placement':true },
                 paint: {'text-color':'#fff', 'text-halo-color':'#182c35','text-halo-width':1},
             });
 
-            // Click handler
-            map.on('click', 'adres-locations-circle', (e) => {
-                const feature = e.features?.[0];
-                if (!feature || pickingDistrict.value || pickingBuilding(map)) return;
-                if (feature.properties.aggregate) {
-                    const point = feature.geometry;
-                    if (point.type === 'Point') offerHit(map, e, 99, '+', () => map.easeTo({ center: [point.coordinates[0]!, point.coordinates[1]!], zoom: map.getZoom() + 2 }));
-                    return;
-                }
-                const offer = listings.value.find(row => row.offer_id === feature.properties.offer_id && (row.source ?? "address") === feature.properties.portal);
-                if (offer) offerHit(map, e, 99, offer.property_type || String(offer.offer_id), () => pickOffer(offer));
-            });
-
-            map.on('mouseenter', 'adres-locations-circle', () => {
-                map.getCanvas().style.cursor = 'pointer';
-            });
-            map.on('mouseleave', 'adres-locations-circle', () => {
-                map.getCanvas().style.cursor = '';
-            });
         } else {
+            map.getSource<GeoJSONSource>('adres-location-counts')?.setData(counts);
             const source = map.getSource('adres-locations') as GeoJSONSource | undefined;
             if (source) source.setData(geoJSON);
         }
@@ -318,6 +352,7 @@ export function useAdresLocationsLayer() {
     }, { flush: businessSelector ? 'sync' : 'pre' });
 
     function cancelRequests() {
+        stopWaitingForStyle();
         facets?.abort();
         facets = undefined;
         clearTimeout(viewportTimer);
@@ -331,6 +366,34 @@ export function useAdresLocationsLayer() {
         loading.value = false;
         failed.value = false;
     }
+
+    // Delegated map listeners survive style changes, unlike the source.
+    // Bind exactly once per map and detach even when the style is gone.
+    const circle = 'adres-locations-circle';
+    function selectListing(e: MapLayerMouseEvent) {
+        const map = e.target;
+        const feature = e.features?.[0];
+        if (!feature || pickingDistrict.value || pickingBuilding(map)) return;
+        if (feature.properties.aggregate) {
+            const point = feature.geometry;
+            if (point.type === 'Point') offerHit(map, e, 99, '+', () => map.easeTo({ center: [point.coordinates[0]!, point.coordinates[1]!], zoom: map.getZoom() + 2 }));
+            return;
+        }
+        const offer = listings.value.find(row => row.offer_id === feature.properties.offer_id && (row.source ?? "address") === feature.properties.portal);
+        if (offer) offerHit(map, e, 99, offer.property_type || String(offer.offer_id), () => pickOffer(offer));
+    }
+    function enterListing(e: MapLayerMouseEvent) { e.target.getCanvas().style.cursor = 'pointer'; }
+    function leaveListing(e: MapLayerMouseEvent) { e.target.getCanvas().style.cursor = ''; }
+    function detachMap() {
+        currentMap?.off('moveend', scheduleViewport);
+        currentMap?.off('style.load', scheduleViewport);
+        currentMap?.off('click', circle, selectListing);
+        currentMap?.off('mouseenter', circle, enterListing);
+        currentMap?.off('mouseleave', circle, leaveListing);
+        currentMap = null;
+        cancelRequests();
+    }
+    if (getCurrentScope()) onScopeDispose(detachMap);
 
     function clearListings() {
         cancelRequests();
@@ -377,12 +440,13 @@ export function useAdresLocationsLayer() {
 
     async function refresh(map: MapLibreMap | null, force = false) {
         if (currentMap !== map) {
-            currentMap?.off('moveend', scheduleViewport);
-            currentMap?.off('style.load', scheduleViewport);
-            cancelRequests();
+            detachMap();
             currentMap = map;
             currentMap?.on('moveend', scheduleViewport);
             currentMap?.on('style.load', scheduleViewport);
+            currentMap?.on('click', circle, selectListing);
+            currentMap?.on('mouseenter', circle, enterListing);
+            currentMap?.on('mouseleave', circle, leaveListing);
         }
         if (!map || !showAdresLocations.value) return;
         const b = map.getBounds();

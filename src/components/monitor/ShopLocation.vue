@@ -17,7 +17,6 @@ const portal = computed(() => {
   const p = mapOffer(props.offer)
   return p && inSofia(p) ? p : undefined
 })
-const clue = computed(() => props.offer.street_clue)
 const open = ref(false)
 const lat = ref('')
 const lng = ref('')
@@ -106,10 +105,6 @@ async function analyse() {
       <span v-if="saved">{{ tr(evidenceOptions.find(e => e.value === saved!.evidence)!.label) }}</span>
     </div>
     <p v-if="offer.address_text">{{ offer.address_text }}</p>
-    <p v-if="clue?.source === 'imot_url'" class="clue">
-      {{ tr('Street clue from Imot.bg link') }} · <b>{{ clue.kind }}. {{ clue.name }}</b>
-      <small>{{ tr('Unverified street name. Ask for the exact entrance.') }}</small>
-    </p>
     <small v-if="older">{{ tr('The ad details changed. Review the saved pin before replacing it.') }}</small>
     <small v-if="saved">{{ saved.lat.toFixed(5) }}, {{ saved.lng.toFixed(5) }} · {{ sofiaDate(saved.savedAt) }}</small>
     <small v-else-if="!portal">{{ tr('No reliable pin. Choose a possible site or enter coordinates from the advertiser.') }}</small>
@@ -178,7 +173,6 @@ async function analyse() {
 .place-label { flex-wrap: wrap; }
 .place-label span, .shop-location a { color: var(--accent); font-size: 12px; }
 .shop-location small { display: block; font-size: 12px; line-height: 1.5; }
-.clue b { text-transform: capitalize; }
 .shop-location p, .shop-location .tools { margin: 0; }
 .monitor button.launch { text-align: left; color: var(--accent); }
 .coords, .breakdown { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
